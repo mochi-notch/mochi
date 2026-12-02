@@ -14,7 +14,7 @@ struct CodexHookSetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12 * panelScale) {
             Text(message)
-                .panelFont(size: 10)
+                .panelFont(.caption)
                 .foregroundColor(TerminalColors.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -54,7 +54,7 @@ struct CodexHookSetupView: View {
 
             if launchFailed {
                 Text("Couldn’t open Terminal. Copy the command and paste it into your terminal instead.")
-                    .panelFont(size: 10)
+                    .panelFont(.caption)
                     .foregroundColor(TerminalColors.amber)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -66,14 +66,14 @@ struct CodexHookSetupView: View {
     private func setupStep<Content: View>(_ number: Int, @ViewBuilder content: () -> Content) -> some View {
         HStack(alignment: .top, spacing: 8 * panelScale) {
             Text(number.formatted())
-                .panelFont(size: 8, weight: .semibold)
+                .panelFont(.caption, weight: .semibold)
                 .foregroundColor(TerminalColors.secondaryText)
                 .frame(width: 16 * panelScale, height: 16 * panelScale)
                 .background(TerminalColors.hoverBackground, in: Circle())
                 .accessibilityHidden(true)
 
             content()
-                .panelFont(size: 10)
+                .panelFont(.caption)
                 .foregroundColor(TerminalColors.primaryText)
                 .padding(.top, 1 * panelScale)
         }
@@ -131,7 +131,7 @@ private struct CodexSetupButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .panelFont(size: 10, weight: .medium)
+            .panelFont(.caption, weight: .medium)
             .foregroundColor(TerminalColors.primaryText)
             .lineLimit(1)
             .padding(.horizontal, 8 * panelScale)

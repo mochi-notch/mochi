@@ -34,15 +34,15 @@ struct CodexAppearanceSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Codex").panelFont(size: 14, weight: .semibold)
-            Text("Accent color").panelFont(size: 11, weight: .medium)
+            Text("Codex").panelFont(.title, weight: .semibold)
+            Text("Accent color").panelFont(.footnote, weight: .medium)
             HStack(spacing: 9) {
                 swatch("", name: String(localized: "Default"), color: TerminalColors.codexAccent)
                 ForEach(ClaudeAccountColor.allCases, id: \.self) { option in
                     swatch(option.rawValue, name: option.displayName, color: option.color)
                 }
             }
-            Text("Mascot").panelFont(size: 11, weight: .medium)
+            Text("Mascot").panelFont(.footnote, weight: .medium)
             HStack(spacing: 8) {
                 ForEach(CodexMascot.allCases, id: \.self) { option in
                     Button {
@@ -54,7 +54,7 @@ struct CodexAppearanceSettingsView: View {
                                             columns: state.columns, fps: state.animationFPS)
                                 .frame(width: 64, height: 64)
                                 .accessibilityHidden(true)
-                            Text(option.title).panelFont(size: 11, weight: .medium)
+                            Text(option.title).panelFont(.footnote, weight: .medium)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(8)

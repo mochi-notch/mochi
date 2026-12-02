@@ -12,13 +12,13 @@ struct GitBranchLabel: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(branch, forType: .string)
             copyConfirmationTask?.cancel()
-            withAnimation(.easeInOut(duration: 0.15)) {
+            withAnimation(MochiMotion.quick) {
                 showsCopyConfirmation = true
             }
             copyConfirmationTask = Task {
                 try? await Task.sleep(for: .seconds(1.2))
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.3)) {
+                withAnimation(MochiMotion.standard) {
                     showsCopyConfirmation = false
                 }
             }
@@ -30,7 +30,7 @@ struct GitBranchLabel: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(height: 10)
                 Text(showsCopyConfirmation ? String(localized: "Copied!") : branch)
-                    .panelFont(size: 11, weight: .medium)
+                    .panelFont(.footnote, weight: .medium)
                     .lineLimit(1)
                     .contentTransition(.opacity)
             }

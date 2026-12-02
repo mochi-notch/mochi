@@ -83,7 +83,7 @@ struct PanelSettingsView: View {
                     ))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: path)
+        .animation(MochiMotion.standard, value: path)
         .padding(.horizontal, SettingsLayout.panelHorizontalPadding)
         .padding(.top, SettingsLayout.topPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -143,7 +143,7 @@ struct PanelSettingsView: View {
         Button(action: { path.append(screen) }) {
             SettingsRowView(icon: icon, title: title) {
                 Image(systemName: "chevron.right")
-                    .panelFont(size: 9, weight: .semibold)
+                    .panelFont(.caption, weight: .semibold)
                     .foregroundColor(TerminalColors.dimmedText)
             }
         }
@@ -160,7 +160,7 @@ struct PanelSettingsView: View {
                             statusBadge(status)
                         }
                         Image(systemName: areHooksExpanded ? "chevron.up" : "chevron.down")
-                            .panelFont(size: 9, weight: .semibold)
+                            .panelFont(.caption, weight: .semibold)
                             .foregroundColor(TerminalColors.dimmedText)
                     }
                 }
@@ -265,7 +265,7 @@ struct PanelSettingsView: View {
                                 .foregroundColor(TerminalColors.secondaryText)
                         }
                     }
-                    .panelFont(size: 11)
+                    .panelFont(.footnote)
                     .lineLimit(1)
 
                     Spacer()
@@ -284,7 +284,7 @@ struct PanelSettingsView: View {
                 if let open {
                     Button(action: open) {
                         Image(systemName: "chevron.right")
-                            .panelFont(size: 9, weight: .semibold)
+                            .panelFont(.caption, weight: .semibold)
                             .foregroundColor(TerminalColors.dimmedText)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(Rectangle())
@@ -323,7 +323,7 @@ struct PanelSettingsView: View {
                         statusBadge(emotionAnalysisStatus)
                     }
                     Image(systemName: "chevron.right")
-                        .panelFont(size: 9, weight: .semibold)
+                        .panelFont(.caption, weight: .semibold)
                         .foregroundColor(TerminalColors.dimmedText)
                 }
             }
@@ -335,7 +335,7 @@ struct PanelSettingsView: View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
             SettingsRowView(icon: "info.circle", title: "Mochi") {
                 Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
-                    .panelFont(size: 10)
+                    .panelFont(.caption)
                     .foregroundColor(TerminalColors.dimmedText)
             }
         }
@@ -347,9 +347,9 @@ struct PanelSettingsView: View {
         }) {
             HStack {
                 Image(systemName: "xmark.circle")
-                    .panelFont(size: 13)
+                    .panelFont(.headline)
                 Text("Quit Mochi")
-                    .panelFont(size: 12, weight: .medium)
+                    .panelFont(.body, weight: .medium)
             }
             .foregroundColor(TerminalColors.red)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -374,7 +374,7 @@ struct PanelSettingsView: View {
     }
 
     private func toggleHooksExpanded() {
-        withAnimation(.spring(response: 0.3)) {
+        withAnimation(MochiMotion.standard) {
             areHooksExpanded.toggle()
         }
         if areHooksExpanded {

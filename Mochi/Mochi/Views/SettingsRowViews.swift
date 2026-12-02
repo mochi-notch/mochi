@@ -15,7 +15,7 @@ struct SettingsStatusBadge: View {
 
     var body: some View {
         Text(text)
-            .panelFont(size: 10, weight: .medium)
+            .panelFont(.caption, weight: .medium)
             .foregroundColor(color)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -64,7 +64,7 @@ struct SettingsRowView<Trailing: View>: View {
                 .frame(width: Self.iconColumnWidth * panelScale)
 
             Text(title)
-                .panelFont(size: 12)
+                .panelFont(.body)
                 .foregroundColor(TerminalColors.primaryText)
 
             Spacer()
@@ -105,7 +105,7 @@ struct ToggleSwitch: View {
                 .frame(width: 14, height: 14)
                 .padding(2)
         }
-        .animation(.easeInOut(duration: 0.15), value: isOn)
+        .animation(MochiMotion.quick, value: isOn)
     }
 }
 
@@ -147,12 +147,12 @@ struct SettingsPickerValue: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(value)
-                .panelFont(size: 11)
+                .panelFont(.footnote)
                 .foregroundColor(TerminalColors.secondaryText)
                 .lineLimit(lineLimit)
                 .truncationMode(truncationMode)
             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                .panelFont(size: 9)
+                .panelFont(.caption)
                 .foregroundColor(TerminalColors.dimmedText)
         }
     }
@@ -197,13 +197,13 @@ struct SettingsPickerOption: View {
                     .fill(isSelected ? TerminalColors.green : Color.clear)
                     .frame(width: 6, height: 6)
                 Text(title)
-                    .panelFont(size: 11, weight: .medium)
+                    .panelFont(.footnote, weight: .medium)
                     .foregroundColor(isSelected ? TerminalColors.primaryText : TerminalColors.secondaryText)
                     .lineLimit(1)
                 Spacer()
                 if let hint {
                     Text(hint)
-                        .panelFont(size: 9)
+                        .panelFont(.caption)
                         .foregroundColor(TerminalColors.dimmedText)
                 }
             }

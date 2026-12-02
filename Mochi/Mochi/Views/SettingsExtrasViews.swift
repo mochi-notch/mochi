@@ -9,7 +9,7 @@ private struct SettingsGroupHeader: View {
             .textCase(.uppercase)
             .tracking(0.8)
             .foregroundColor(TerminalColors.dimmedText)
-            .panelFont(size: 9, weight: .semibold)
+            .panelFont(.caption, weight: .semibold)
             .padding(.top, 4)
     }
 }
@@ -61,7 +61,7 @@ struct HoverTimingSettingsView: View {
                     } label: {
                         Text(preset.title)
                             .foregroundColor(selected ? .black : TerminalColors.primaryText)
-                            .panelFont(size: 10, weight: .semibold)
+                            .panelFont(.caption, weight: .semibold)
                             .frame(maxWidth: .infinity)
                             .frame(height: 22)
                             .background(Capsule().fill(selected ? MochiAccent.lavender : Color.white.opacity(0.06)))
@@ -79,7 +79,7 @@ struct HoverTimingSettingsView: View {
         HStack(spacing: 8) {
             Text(title)
                 .foregroundColor(TerminalColors.secondaryText)
-                .panelFont(size: 10)
+                .panelFont(.caption)
                 .frame(width: 62, alignment: .leading)
             Slider(
                 value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Int(($0 / 10).rounded() * 10) }),
@@ -90,7 +90,7 @@ struct HoverTimingSettingsView: View {
             Text("\(value.wrappedValue) ms")
                 .foregroundColor(TerminalColors.primaryText)
                 .monospacedDigit()
-                .panelFont(size: 10, weight: .medium)
+                .panelFont(.caption, weight: .medium)
                 .frame(width: 48, alignment: .trailing)
         }
     }
@@ -132,7 +132,7 @@ struct VolumeKeySettingsView: View {
                 Button(action: interceptor.openAccessibilitySettings) {
                     Text("Needs Accessibility permission. Open Settings ›")
                         .foregroundColor(MochiAccent.peach)
-                        .panelFont(size: 10, weight: .medium)
+                        .panelFont(.caption, weight: .medium)
                         .padding(.leading, 28)
                 }
                 .buttonStyle(.plain)
@@ -198,11 +198,11 @@ struct CalendarSettingsView: View {
                 Text(info.title)
                     .foregroundColor(TerminalColors.primaryText)
                     .lineLimit(1)
-                    .panelFont(size: 11)
+                    .panelFont(.footnote)
                 Text(info.source)
                     .foregroundColor(TerminalColors.dimmedText)
                     .lineLimit(1)
-                    .panelFont(size: 10)
+                    .panelFont(.caption)
                 Spacer()
                 ToggleSwitch(isOn: isShown)
             }
@@ -221,7 +221,7 @@ struct CalendarSettingsView: View {
             SettingsRowView(icon: "calendar", title: "Choose Calendars") {
                 Text(notAsked ? "Allow Access" : "Open Settings")
                     .foregroundColor(MochiAccent.lavender)
-                    .panelFont(size: 10, weight: .semibold)
+                    .panelFont(.caption, weight: .semibold)
             }
         }
         .buttonStyle(.plain)
@@ -239,18 +239,18 @@ struct GlassStrengthSettingsView: View {
                 Text(strength < 0.05 ? "Solid" : "\(Int((strength * 100).rounded()))%")
                     .foregroundColor(TerminalColors.secondaryText)
                     .monospacedDigit()
-                    .panelFont(size: 10, weight: .medium)
+                    .panelFont(.caption, weight: .medium)
             }
             HStack(spacing: 8) {
                 Text("Solid")
                     .foregroundColor(TerminalColors.dimmedText)
-                    .panelFont(size: 9)
+                    .panelFont(.caption)
                 Slider(value: $strength, in: 0...1)
                     .controlSize(.mini)
                     .tint(MochiAccent.lavender)
                 Text("Glass")
                     .foregroundColor(TerminalColors.dimmedText)
-                    .panelFont(size: 9)
+                    .panelFont(.caption)
             }
             .padding(.leading, 28)
         }

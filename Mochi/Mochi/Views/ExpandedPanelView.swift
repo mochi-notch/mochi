@@ -352,12 +352,12 @@ struct ExpandedPanelView: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: showingSettings)
-        .animation(.easeInOut(duration: 0.25), value: showingUsageDetail)
-        .animation(.easeInOut(duration: 0.25), value: shouldShowSessionPicker)
-        .animation(.easeInOut(duration: 0.25), value: panelTab)
-        .animation(.easeInOut(duration: 0.25), value: showingSessionActivity)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: showingFullPlayer)
+        .animation(MochiMotion.standard, value: showingSettings)
+        .animation(MochiMotion.standard, value: showingUsageDetail)
+        .animation(MochiMotion.standard, value: shouldShowSessionPicker)
+        .animation(MochiMotion.standard, value: panelTab)
+        .animation(MochiMotion.standard, value: showingSessionActivity)
+        .animation(MochiMotion.panel, value: showingFullPlayer)
         .onChange(of: showingSettings) { _, isShowing in
             if !isShowing {
                 settingsPath = []
@@ -587,7 +587,7 @@ struct ExpandedPanelView: View {
                 } : nil,
                 onRetry: state.provider == .claude && state.isProviderSpecific ? { claudeUsageService.retryNow() } : nil,
                 onOpenDetail: hasUsageDetailData ? {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    withAnimation(MochiMotion.panel) {
                         isActivityCollapsed = false
                         showingUsageDetail = true
                     }
@@ -713,7 +713,7 @@ struct ExpandedPanelView: View {
                         }
                         .onChange(of: activityItems.last?.id) { _, newId in
                             if let id = newId {
-                                withAnimation(.easeOut(duration: 0.2)) {
+                                withAnimation(MochiMotion.quick) {
                                     proxy.scrollTo(id, anchor: .bottom)
                                 }
                             }
@@ -949,17 +949,17 @@ struct ExpandedPanelView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text("No agents running")
                 .foregroundColor(TerminalColors.secondaryText)
-                .panelFont(size: 13, weight: .medium)
+                .panelFont(.headline, weight: .medium)
             Text("Start Claude Code, Codex, or Gemini CLI and it shows up here.")
                 .foregroundColor(TerminalColors.dimmedText)
-                .panelFont(size: 11)
+                .panelFont(.footnote)
         }
         .frame(maxWidth: .infinity, minHeight: HomeLayout.emptyStateHeight * panelScale, alignment: .leading)
     }
 
     private func openSessionFeed(_ session: SessionData) {
         sessionStore.selectSession(matchingStableId: session.id)
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+        withAnimation(MochiMotion.panel) {
             showingFullPlayer = false
             showingSessionActivity = true
         }
@@ -973,7 +973,7 @@ struct ExpandedPanelView: View {
         Task { @MainActor in
             await Task.yield()
             let anchor: UnitPoint = expanded ? .top : .bottom
-            withAnimation(.easeInOut(duration: 0.22)) {
+            withAnimation(MochiMotion.standard) {
                 proxy.scrollTo(id, anchor: anchor)
             }
         }
@@ -982,7 +982,7 @@ struct ExpandedPanelView: View {
     private func scrollToQuestionPrompt(proxy: ScrollViewProxy) {
         Task { @MainActor in
             await Task.yield()
-            withAnimation(.easeOut(duration: 0.2)) {
+            withAnimation(MochiMotion.quick) {
                 proxy.scrollTo("question-prompt", anchor: .bottom)
             }
         }

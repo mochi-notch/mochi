@@ -10,7 +10,7 @@ struct ScreenPickerRow: View {
                 expandedPicker
             }
         }
-        .animation(.spring(response: 0.3), value: screenSelector.isPickerExpanded)
+        .animation(MochiMotion.standard, value: screenSelector.isPickerExpanded)
     }
 
     private var collapsedRow: some View {
@@ -19,12 +19,12 @@ struct ScreenPickerRow: View {
         }) {
             HStack {
                 Image(systemName: "display")
-                    .panelFont(size: 12)
+                    .panelFont(.body)
                     .foregroundColor(TerminalColors.secondaryText)
                     .frame(width: 20)
 
                 Text("Screen")
-                    .panelFont(size: 12)
+                    .panelFont(.body)
                     .foregroundColor(TerminalColors.primaryText)
 
                 Spacer()
@@ -86,12 +86,12 @@ struct ScreenPickerRow: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(label)
-                        .panelFont(size: 11)
+                        .panelFont(.footnote)
                         .foregroundColor(isSelected ? TerminalColors.primaryText : TerminalColors.secondaryText)
 
                     if let sublabel = sublabel {
                         Text(sublabel)
-                            .panelFont(size: 9)
+                            .panelFont(.caption)
                             .foregroundColor(TerminalColors.dimmedText)
                     }
                 }
@@ -100,7 +100,7 @@ struct ScreenPickerRow: View {
 
                 if isSelected {
                     Image(systemName: "checkmark")
-                        .panelFont(size: 10, weight: .bold)
+                        .panelFont(.caption, weight: .bold)
                         .foregroundColor(TerminalColors.green)
                 }
             }

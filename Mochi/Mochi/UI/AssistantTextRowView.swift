@@ -34,7 +34,7 @@ struct AssistantTextRowView: View {
 
             if isTruncatable {
                 Image(systemName: "chevron.right")
-                    .panelFont(size: 12, weight: .semibold)
+                    .panelFont(.body, weight: .semibold)
                     .foregroundColor(TerminalColors.secondaryText)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
             }
@@ -44,7 +44,7 @@ struct AssistantTextRowView: View {
         .onTapGesture {
             guard isTruncatable else { return }
             let nextExpandedState = !isExpanded
-            withAnimation(.easeInOut(duration: 0.2)) {
+            withAnimation(MochiMotion.standard) {
                 isExpanded = nextExpandedState
             }
             onExpansionChange?(nextExpandedState)
@@ -53,7 +53,7 @@ struct AssistantTextRowView: View {
 
     private var inlineMarkdownText: some View {
         Text(FileChipText.inlineAttributed(truncatedText))
-            .panelFont(size: 13)
+            .panelFont(.headline)
             .foregroundColor(.white)
             .lineLimit(2)
             .multilineTextAlignment(.leading)

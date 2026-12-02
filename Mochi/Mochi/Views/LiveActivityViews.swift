@@ -6,19 +6,36 @@ import SwiftUI
 struct ApprovalWingView: View {
     let provider: AgentProvider
     let isPermission: Bool
-    @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var arrived = false
+    @State private var glow = false
+
+    /// Reduce Motion gets a static glow that still reads as "needs you".
+    private var glowOpacity: Double { reduceMotion ? 0.35 : (glow ? 0.55 : 0.15) }
+    private var glowRadius: CGFloat { reduceMotion ? 4 : (glow ? 6 : 2) }
 
     var body: some View {
+        // Size stays 9: the wing width is a fixed constant (liveWingWidth) that "Allow?" at 10 would crowd.
         Text(isPermission ? "Allow?" : "Reply?")
             .font(.system(size: 9, weight: .bold))
             .foregroundColor(.black.opacity(0.85))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Capsule().fill(provider.accentColor))
-            .opacity(pulse ? 0.65 : 1)
+            .shadow(color: provider.accentColor.opacity(glowOpacity), radius: glowRadius)
+            .scaleEffect(reduceMotion || arrived ? 1 : 0.6)
+            .opacity(arrived ? 1 : 0)
             .fixedSize()
             .onAppear {
-                withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { pulse = true }
+                if reduceMotion {
+                    withAnimation(.easeOut(duration: 0.15)) { arrived = true }
+                } else {
+                    withAnimation(MochiMotion.attention, completionCriteria: .logicallyComplete) {
+                        arrived = true
+                    } completion: {
+                        withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { glow = true }
+                    }
+                }
             }
             .accessibilityLabel(Text("\(provider.displayName) needs your answer"))
     }
@@ -46,14 +63,14 @@ struct VolumeWingIcon: View {
                 }
             }
             Text(isSilent ? String(localized: "Off") : "\(Int((level * 100).rounded()))")
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .font(.system(size: PanelTextStyle.body.rawValue, weight: .semibold))
                 .foregroundColor(isSilent ? .white.opacity(0.45) : .white)
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
                 .contentTransition(.numericText())
         }
-        .animation(.easeOut(duration: 0.15), value: level)
+        .animation(MochiMotion.quick, value: level)
         .accessibilityLabel(Text(isSilent ? "Volume off" : "Volume \(Int((level * 100).rounded())) percent"))
     }
 }
@@ -75,7 +92,7 @@ struct VolumeWingBar: View {
                         .frame(width: max(7, geometry.size.width * fill))
                 }
             }
-            .animation(.spring(response: 0.25, dampingFraction: 0.85), value: fill)
+            .animation(MochiMotion.quick, value: fill)
         }
         .frame(height: 7)
         .accessibilityHidden(true)
@@ -114,7 +131,8 @@ struct TimerWingText: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = timer.remaining(at: context.date)
             Text(timer.isShowingDone ? String(localized: "Done") : FocusTimer.format(remaining))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: PanelTextStyle.footnote.rawValue, weight: .semibold))
+                .monospacedDigit()
                 .foregroundColor(timer.isShowingDone ? MochiAccent.lavender : (remaining < 60 ? MochiAccent.peach : .white))
                 .lineLimit(1)
                 .fixedSize()
@@ -132,6 +150,8 @@ struct ApprovalPeekView: View {
     let onAnswer: (Int) -> Void
     let onOpenFeed: () -> Void
 
+    @State private var hoveredIndex: Int?
+
     private var question: PendingQuestion? { session.pendingQuestions.first }
     private var tint: Color { session.provider.accentColor }
     private var providerName: String { session.provider == .codex ? "Codex" : session.provider.displayName }
@@ -142,14 +162,14 @@ struct ApprovalPeekView: View {
                 Circle().fill(tint).frame(width: 7, height: 7)
                 Text("\(providerName) needs approval")
                     .foregroundColor(.white)
-                    .panelFont(size: 14, weight: .semibold)
+                    .panelFont(.title, weight: .semibold)
                 Spacer()
                 Button(action: onOpenFeed) {
                     Text("Details")
                         .foregroundColor(.white.opacity(0.55))
-                        .panelFont(size: 11, weight: .medium)
+                        .panelFont(.footnote, weight: .medium)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
             }
 
             if let question {
@@ -163,13 +183,13 @@ struct ApprovalPeekView: View {
             if canAnswerHere, let question {
                 HStack(spacing: 8) {
                     ForEach(Self.buttonOrder(for: question), id: \.index) { option in
-                        answerButton(option.title, style: option.style) { onAnswer(option.index) }
+                        answerButton(option.title, style: option.style, index: option.index) { onAnswer(option.index) }
                     }
                 }
             } else {
                 Text("Reply in \(providerName) to continue.")
                     .foregroundColor(.white.opacity(0.55))
-                    .panelFont(size: 11)
+                    .panelFont(.footnote)
             }
         }
     }
@@ -197,7 +217,7 @@ struct ApprovalPeekView: View {
                     .textCase(.uppercase)
                     .tracking(0.8)
                     .foregroundColor(tint)
-                    .panelFont(size: 9, weight: .bold)
+                    .panelFont(.caption, weight: .bold)
             }
             Group {
                 if Self.isLong(request) {
@@ -218,14 +238,14 @@ struct ApprovalPeekView: View {
                 Text(question.question)
                     .foregroundColor(.white.opacity(0.55))
                     .fixedSize(horizontal: false, vertical: true)
-                    .panelFont(size: 11)
+                    .panelFont(.footnote)
             }
         }
     }
 
     private func requestText(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12, weight: .medium, design: .monospaced))
+            .panelFont(.body, weight: .medium, design: .monospaced)
             .foregroundColor(.white.opacity(0.92))
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
@@ -243,17 +263,17 @@ struct ApprovalPeekView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("“Always allow” saves")
                 .foregroundColor(.white.opacity(0.55))
-                .panelFont(size: 10, weight: .semibold)
+                .panelFont(.caption, weight: .semibold)
             ForEach(scope.rules, id: \.self) { rule in
                 Text(rule)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .panelFont(.footnote, weight: .medium, design: .monospaced)
                     .foregroundColor(.white.opacity(0.9))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(scope.destination)
                 .foregroundColor(.white.opacity(0.5))
-                .panelFont(size: 10)
+                .panelFont(.caption)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
@@ -264,25 +284,56 @@ struct ApprovalPeekView: View {
         )
     }
 
-    private func answerButton(_ title: String, style: AnswerStyle, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .foregroundColor(style == .primary ? .black.opacity(0.85) : .white)
-                .lineLimit(1)
-                .panelFont(size: 13, weight: .semibold)
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(style == .primary ? tint : Color.white.opacity(style == .secondary ? 0.12 : 0.08))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(style == .secondary ? tint.opacity(0.6) : .clear, lineWidth: 1)
-                )
-                .contentShape(Rectangle())
+    @ViewBuilder
+    private func answerButton(_ title: String, style: AnswerStyle, index: Int, action: @escaping () -> Void) -> some View {
+        if style == .primary {
+            answerButtonBody(title, style: style, index: index, action: action)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityHint("Press Return")
+        } else {
+            answerButtonBody(title, style: style, index: index, action: action)
         }
-        .buttonStyle(.plain)
+    }
+
+    private func answerButtonBody(_ title: String, style: AnswerStyle, index: Int, action: @escaping () -> Void) -> some View {
+        let isHovered = hoveredIndex == index
+        let showsReturnHint = style == .primary && canAnswerHere
+        return Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .lineLimit(1)
+                if showsReturnHint {
+                    Text("↩")
+                        .panelFont(.caption, weight: .semibold)
+                        .opacity(0.55)
+                }
+            }
+            .foregroundColor(style == .primary ? .black.opacity(0.85) : .white)
+            .panelFont(.headline, weight: .semibold)
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(style == .primary
+                          ? tint
+                          : Color.white.opacity((style == .secondary ? 0.12 : 0.08) + (isHovered ? 0.04 : 0)))
+                    .brightness(style == .primary && isHovered ? 0.04 : 0)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(style == .secondary ? tint.opacity(0.6) : .clear, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .onHover { hovering in
+            if hovering {
+                hoveredIndex = index
+            } else if hoveredIndex == index {
+                hoveredIndex = nil
+            }
+        }
+        .animation(MochiMotion.quick, value: isHovered)
     }
 
     enum AnswerStyle { case primary, secondary, plain }
@@ -322,7 +373,7 @@ struct HomeTimerRow: View {
             TimerWingRing(timer: timer)
             Text(timer.isShowingDone ? String(localized: "Timer done") : (timer.isPaused ? String(localized: "Timer paused") : String(localized: "Timer")))
                 .foregroundColor(.white.opacity(0.95))
-                .panelFont(size: 13, weight: .semibold)
+                .panelFont(.headline, weight: .semibold)
             Spacer()
             TimerWingText(timer: timer)
             if timer.isActive {

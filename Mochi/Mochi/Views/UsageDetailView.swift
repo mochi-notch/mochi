@@ -330,11 +330,11 @@ struct UsageDetailView: View {
         if showsUnlimitedCredits {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("No spending cap")
-                    .panelFont(size: 14, weight: .semibold)
+                    .panelFont(.title, weight: .semibold)
                     .foregroundColor(TerminalColors.primaryText)
                 if showsStaleUnlimitedCredits {
                     Text("stale data")
-                        .panelFont(size: 10)
+                        .panelFont(.caption)
                         .foregroundColor(TerminalColors.secondaryText)
                 }
             }
@@ -394,14 +394,14 @@ struct UsageDetailView: View {
             // The highlighted All chip already says it, so no label then.
             if !isShowingAllClaudeAccounts, let selected = selectedClaudeAccount {
                 Text(selected.name)
-                    .panelFont(size: 11, weight: .semibold)
+                    .panelFont(.footnote, weight: .semibold)
                     .foregroundColor(TerminalColors.secondaryText)
                     .lineLimit(1)
             }
             HStack(spacing: 2) {
                 Button(action: { selectedClaudeAccountId = Self.allClaudeAccountsId }) {
                     Text("All")
-                        .panelFont(size: 10, weight: .semibold)
+                        .panelFont(.caption, weight: .semibold)
                         .foregroundColor(isShowingAllClaudeAccounts ? TerminalColors.primaryText : TerminalColors.dimmedText)
                         .padding(.horizontal, 4)
                         .frame(height: Self.accountDotHitSize * panelScale)
@@ -446,7 +446,7 @@ struct UsageDetailView: View {
                 providerToggle
             } else {
                 Text(resolvedProvider.displayName)
-                    .panelFont(size: 16, weight: .bold)
+                    .panelFont(.title, weight: .bold)
                     .foregroundColor(TerminalColors.primaryText)
             }
 
@@ -468,7 +468,7 @@ struct UsageDetailView: View {
                 ForEach(costsByProvider.filter { !$0.buckets.isEmpty }, id: \.provider) { entry in
                     if entry.provider == .claude, canExpandClaudeAccounts {
                         Button {
-                            withAnimation(.easeInOut(duration: 0.15)) { isClaudeAccountsExpanded.toggle() }
+                            withAnimation(MochiMotion.standard) { isClaudeAccountsExpanded.toggle() }
                         } label: {
                             providerBreakdownRow(
                                 name: entry.provider.displayName,
@@ -525,7 +525,7 @@ struct UsageDetailView: View {
             HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 6, height: 6)
                 Text(name)
-                    .panelFont(size: 13, weight: .semibold)
+                    .panelFont(.headline, weight: .semibold)
                     .foregroundColor(TerminalColors.primaryText)
                     .lineLimit(1)
                 if let isExpanded {
@@ -536,7 +536,7 @@ struct UsageDetailView: View {
                 }
                 Spacer(minLength: 8)
                 Text(Self.breakdownDetail(report))
-                    .panelFont(size: 11)
+                    .panelFont(.footnote)
                     .foregroundColor(TerminalColors.secondaryText)
                     .lineLimit(1)
             }
@@ -566,7 +566,7 @@ struct UsageDetailView: View {
             ForEach(tabs, id: \.self) { tab in
                 Button(action: { selectedTab = tab }) {
                     Text(Self.tabTitle(tab))
-                        .panelFont(size: 14, weight: .semibold)
+                        .panelFont(.title, weight: .semibold)
                         .foregroundColor(
                             resolvedTab == tab
                                 ? TerminalColors.primaryText
@@ -614,24 +614,24 @@ struct UsagePeriodRowView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(display.title)
-                    .panelFont(size: 14, weight: .semibold)
+                    .panelFont(.title, weight: .semibold)
                     .foregroundColor(TerminalColors.primaryText)
                     .lineLimit(1)
                     .layoutPriority(1)
                 if display.isStale {
                     Text("stale data")
-                        .panelFont(size: 10)
+                        .panelFont(.caption)
                         .foregroundColor(TerminalColors.secondaryText)
                         .lineLimit(1)
                 } else if let resetText = display.resetText {
                     Text(resetText)
-                        .panelFont(size: 10)
+                        .panelFont(.caption)
                         .foregroundColor(TerminalColors.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Text("\(display.percentUsed)%")
-                    .panelFont(size: 11, weight: .semibold, design: .monospaced)
+                    .panelFont(.footnote, weight: .semibold) { $0.monospacedDigit() }
                     .foregroundColor(color)
                     .lineLimit(1)
                     .fixedSize()
@@ -649,17 +649,17 @@ struct ExtraUsageRowView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("Extra usage")
-                    .panelFont(size: 14, weight: .semibold)
+                    .panelFont(.title, weight: .semibold)
                     .foregroundColor(TerminalColors.primaryText)
                     .lineLimit(1)
                     .layoutPriority(1)
                 Text(verbatim: "\(Self.currency(display.usedUSD)) / \(Self.currency(display.monthlyLimitUSD))")
-                    .panelFont(size: 10)
+                    .panelFont(.caption)
                     .foregroundColor(TerminalColors.secondaryText)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text("\(display.percentUsed)%")
-                    .panelFont(size: 11, weight: .semibold, design: .monospaced)
+                    .panelFont(.footnote, weight: .semibold) { $0.monospacedDigit() }
                     .foregroundColor(color)
                     .lineLimit(1)
                     .fixedSize()
@@ -684,14 +684,14 @@ struct CodexCreditsRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("Extra usage")
-                .panelFont(size: 14, weight: .semibold)
+                .panelFont(.title, weight: .semibold)
                 .foregroundColor(TerminalColors.primaryText)
             HStack {
                 Text(String(localized: "\(String(format: "$%.2f", remainingUSD)) remaining"))
                     .foregroundColor(TerminalColors.secondaryText)
                 Spacer()
             }
-            .panelFont(size: 10)
+            .panelFont(.caption)
         }
     }
 }

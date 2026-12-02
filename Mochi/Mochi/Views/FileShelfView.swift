@@ -58,7 +58,7 @@ struct FileShelfView: View {
                             .textCase(.uppercase)
                             .tracking(1)
                             .foregroundColor(.white.opacity(0.55))
-                            .panelFont(size: 10, weight: .semibold)
+                            .panelFont(.caption, weight: .semibold)
                         Spacer()
                         textButton(String(localized: "AirDrop all"), emphasized: true) {
                             store.airDrop(store.items.map(\.url))
@@ -80,7 +80,7 @@ struct FileShelfView: View {
         }
         .padding(.top, Self.topPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(.spring(response: 0.3, dampingFraction: 0.86), value: hasItems)
+        .animation(MochiMotion.standard, value: hasItems)
     }
 
     @ViewBuilder
@@ -96,12 +96,12 @@ struct FileShelfView: View {
                 Text(title(for: zone, isHovered: isHovered))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                    .panelFont(size: hasItems ? 12 : 13, weight: .semibold)
+                    .panelFont(hasItems ? .body : .headline, weight: .semibold)
                 if !hasItems || isHovered {
                     Text(subtitle(for: zone, isHovered: isHovered))
                         .foregroundColor(.white.opacity(isHovered ? 0.75 : 0.55))
                         .lineLimit(1)
-                        .panelFont(size: 10)
+                        .panelFont(.caption)
                 }
             }
         }
@@ -114,7 +114,7 @@ struct FileShelfView: View {
             )
         )
         .scaleEffect(isHovered ? 1.02 : 1)
-        .animation(.spring(response: 0.22, dampingFraction: 0.8), value: isHovered)
+        .animation(MochiMotion.quick, value: isHovered)
     }
 
     private func title(for zone: FileShelfStore.DropZone, isHovered: Bool) -> String {
@@ -138,7 +138,7 @@ struct FileShelfView: View {
         Button(action: action) {
             Text(title)
                 .foregroundColor(.white.opacity(emphasized ? 0.85 : 0.5))
-                .panelFont(size: 11, weight: .semibold)
+                .panelFont(.footnote, weight: .semibold)
                 .padding(.horizontal, 6)
                 .frame(height: Self.shelfHeaderHeight + 6)
                 .contentShape(Rectangle())
@@ -163,7 +163,7 @@ private struct ShelfTile: View {
                 .foregroundColor(.white.opacity(0.9))
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .panelFont(size: 10, weight: .medium)
+                .panelFont(.caption, weight: .medium)
         }
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity)

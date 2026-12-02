@@ -63,7 +63,7 @@ struct MarkdownText: View {
         case .codeBlock(let code):
             ScrollView(.horizontal, showsIndicators: false) {
                 SwiftUI.Text(code)
-                    .panelFont(size: 11, design: .monospaced)
+                    .panelFont(.footnote, design: .monospaced)
                     .foregroundColor(.white.opacity(0.85))
                     .padding(10)
             }

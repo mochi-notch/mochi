@@ -169,15 +169,13 @@ struct GrassIslandView: View {
 struct IslandHiddenSessionsBadge: View {
     let count: Int
 
-    private static let fontSize: CGFloat = 10
-
     static func tooltip(count: Int, bundle: Bundle = .main) -> String {
         String(localized: "+\(count) sessions", bundle: bundle)
     }
 
     var body: some View {
         Text(verbatim: "+\(count)")
-            .panelFont(size: Self.fontSize, weight: .bold, design: .rounded)
+            .panelFont(.caption, weight: .bold, design: .rounded)
             .foregroundColor(.white)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -240,6 +238,7 @@ private struct SpriteTapTarget: View {
     var onTap: (() -> Void)?
 
     @Environment(\.panelScale) private var panelScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tapScale: CGFloat = 1.0
 
     var body: some View {
@@ -262,10 +261,12 @@ private struct SpriteTapTarget: View {
     }
 
     private func handleTap() {
-        withAnimation(.spring(response: 0.2, dampingFraction: 0.5)) { tapScale = 1.15 }
-        Task {
-            try? await Task.sleep(for: .milliseconds(150))
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.7)) { tapScale = 1.0 }
+        if !reduceMotion {
+            withAnimation(MochiMotion.attention) { tapScale = 1.15 }
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                withAnimation(MochiMotion.quick) { tapScale = 1.0 }
+            }
         }
         onTap?()
     }

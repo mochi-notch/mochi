@@ -84,7 +84,7 @@ private struct PanelSizeSettingsView: View {
                 }
             }
         }
-        .animation(.spring(response: 0.3), value: isExpanded)
+        .animation(MochiMotion.standard, value: isExpanded)
     }
 }
 
@@ -116,7 +116,7 @@ private struct MainUsageBarSettingsView: View {
                 }
             }
         }
-        .animation(.spring(response: 0.3), value: isExpanded)
+        .animation(MochiMotion.standard, value: isExpanded)
     }
 }
 
@@ -136,8 +136,8 @@ private struct NotchLayoutSettingsView: View {
             sideRow(.left, icon: "rectangle.lefthalf.filled", title: "Notch Left", isExpanded: $isLeftExpanded)
             sideRow(.right, icon: "rectangle.righthalf.filled", title: "Notch Right", isExpanded: $isRightExpanded)
         }
-        .animation(.spring(response: 0.3), value: isLeftExpanded)
-        .animation(.spring(response: 0.3), value: isRightExpanded)
+        .animation(MochiMotion.standard, value: isLeftExpanded)
+        .animation(MochiMotion.standard, value: isRightExpanded)
     }
 
     @ViewBuilder
@@ -210,7 +210,7 @@ private struct IslandBackgroundSettingsView: View {
             SettingsRowView(icon: "photo", title: "Island Background") {
                 if selection == .automatic {
                     Text("Cycles every 30 min")
-                        .panelFont(size: 11)
+                        .panelFont(.footnote)
                         .foregroundColor(TerminalColors.secondaryText)
                         .lineLimit(1)
                 }
@@ -224,7 +224,7 @@ private struct IslandBackgroundSettingsView: View {
                                 .frame(height: 38)
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                             Text(option.displayName)
-                                .panelFont(size: 10, weight: .medium)
+                                .panelFont(.caption, weight: .medium)
                                 .foregroundStyle(TerminalColors.primaryText)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)

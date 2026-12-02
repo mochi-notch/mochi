@@ -61,12 +61,12 @@ struct HomeSessionRow: View {
                     Text(title)
                         .foregroundColor(.white.opacity(0.95))
                         .lineLimit(1)
-                        .panelFont(size: 13, weight: .semibold)
+                        .panelFont(.headline, weight: .semibold)
                     if let preview = session.activityPreview {
                         Text(preview)
                             .foregroundColor(.white.opacity(0.45))
                             .lineLimit(1)
-                            .panelFont(size: 10)
+                            .panelFont(.caption)
                     }
                 }
 
@@ -102,18 +102,18 @@ struct HomeSessionRow: View {
         if needsYou {
             Text("needs you")
                 .foregroundColor(MochiAccent.warning)
-                .panelFont(size: 11, weight: .semibold)
+                .panelFont(.footnote, weight: .semibold)
         } else if session.isProcessing {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(Self.elapsed(from: session.promptSubmitTime ?? session.lastActivity, to: context.date))
                     .foregroundColor(workingColor)
                     .monospacedDigit()
-                    .panelFont(size: 12, weight: .semibold)
+                    .panelFont(.body, weight: .semibold)
             }
         } else {
             Text("idle")
                 .foregroundColor(.white.opacity(0.4))
-                .panelFont(size: 11)
+                .panelFont(.footnote)
         }
     }
 
@@ -142,11 +142,11 @@ struct MusicStripView: View {
                                 Text(track.title)
                                     .foregroundColor(.white)
                                     .lineLimit(1)
-                                    .panelFont(size: 13, weight: .bold)
+                                    .panelFont(.headline, weight: .bold)
                                 Text(track.artist)
                                     .foregroundColor(spotify.palette.start.opacity(0.9))
                                     .lineLimit(1)
-                                    .panelFont(size: 12, weight: .medium)
+                                    .panelFont(.body, weight: .medium)
                             }
                             progress(for: track)
                         }

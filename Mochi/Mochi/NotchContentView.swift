@@ -233,14 +233,14 @@ struct NotchContentView: View {
     // A little quicker than the original 0.5 s / 0.36 s springs.
     private var panelAnimation: Animation {
         isExpanded
-            ? .spring(response: 0.4, dampingFraction: 0.8)
-            : .spring(response: 0.3, dampingFraction: 0.9)
+            ? MochiMotion.panel
+            : MochiMotion.panelExit
     }
 
     private var collapsedHoverAnimation: Animation {
         panelManager.isCollapsedHovered
-            ? .spring(response: 0.36, dampingFraction: 0.74)
-            : .spring(response: 0.28, dampingFraction: 0.96)
+            ? MochiMotion.standard
+            : MochiMotion.panelExit
     }
 
     private var expandedChromeTransition: AnyTransition {
@@ -561,7 +561,7 @@ struct NotchContentView: View {
         }
         .onChange(of: volume.isShowing) { _, _ in panelManager.refreshIdleMode() }
         .onChange(of: brightness.isShowing) { _, _ in panelManager.refreshIdleMode() }
-        .animation(accessibilityReduceMotion ? .none : .spring(response: 0.38, dampingFraction: 0.9), value: currentWingWidth)
+        .animation(accessibilityReduceMotion ? .none : MochiMotion.standard, value: currentWingWidth)
     }
 
     private var mainBody: some View {
@@ -634,7 +634,15 @@ struct NotchContentView: View {
         .overlay {
             // Thin light edge around the glass.
             notchClipShape
-                .stroke(.white.opacity(isExpanded ? 0.12 : 0), lineWidth: 1)
+                .stroke(
+                    LinearGradient(
+                        colors: [.white.opacity(0.22), .white.opacity(0.06), .white.opacity(0.03)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.5
+                )
+                .opacity(isExpanded ? 1 : 0)
                 .allowsHitTesting(false)
         }
         .overlay {
@@ -650,14 +658,14 @@ struct NotchContentView: View {
             }
         }
         .shadow(
-            color: isExpanded
-                ? .black.opacity(0.7)
-                : (panelManager.isCollapsedHovered ? .black.opacity(0.3) : .clear),
-            radius: 6
+            color: .black.opacity(isExpanded ? 0.45 : (panelManager.isCollapsedHovered ? 0.3 : 0)),
+            radius: 3,
+            y: 1
         )
+        .shadow(color: .black.opacity(isExpanded ? 0.35 : 0), radius: 24, y: 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(panelAnimation, value: isExpanded)
-        .animation(.easeInOut(duration: 0.18), value: collapsedMode)
+        .animation(MochiMotion.quick, value: collapsedMode)
         .animation(collapsedHoverAnimation, value: panelManager.isCollapsedHovered)
         .animation(launchWavePreparationAnimation, value: isLaunchWavePreparing)
         .onAppear(perform: startLaunchGlow)
@@ -700,7 +708,7 @@ struct NotchContentView: View {
         .onChange(of: showingUsageDetail) { _, showing in
             if !showing { usageDetailClaudeAccountId = nil }
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: expandedPanelHeight)
+        .animation(MochiMotion.panel, value: expandedPanelHeight)
         .onChange(of: expandedVisibleHeight, initial: true) { _, height in
             panelManager.setExpandedVisibleHeight(height)
         }
@@ -721,7 +729,7 @@ struct NotchContentView: View {
         .onChange(of: isMusicPlaying) { _, _ in
             panelManager.refreshIdleMode()
         }
-        .animation(.easeInOut(duration: 0.25), value: isMusicPlaying)
+        .animation(MochiMotion.standard, value: isMusicPlaying)
         .environment(\.isAnimationPaused, animationVisibility.isPaused)
     }
 
@@ -863,9 +871,9 @@ struct NotchContentView: View {
         Button(action: goBack) {
             HStack(spacing: 5 * panelScale) {
                 Image(systemName: "chevron.left")
-                    .panelFont(size: 11, weight: .semibold)
+                    .panelFont(.footnote, weight: .semibold)
                 Text("Back")
-                    .panelFont(size: 12, weight: .medium)
+                    .panelFont(.body, weight: .medium)
             }
             .foregroundColor(.white.opacity(0.7))
         }
@@ -1035,7 +1043,7 @@ struct NotchContentView: View {
                 Image(systemName: showingBrightness ? "sun.max.fill" : (indicatorMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"))
                 Text(showingBrightness ? "Brightness" : "Volume")
             }
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: PanelTextStyle.headline.rawValue, weight: .semibold))
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
         case .timer:
@@ -1052,7 +1060,7 @@ struct NotchContentView: View {
                 .frame(width: min(22, notchSize.height - 6), height: min(22, notchSize.height - 6))
                 .clipShape(RoundedRectangle(cornerRadius: 4))
                 Text(spotify.track?.title ?? "")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: PanelTextStyle.headline.rawValue, weight: .medium))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1076,7 +1084,7 @@ struct NotchContentView: View {
                 VolumeWingBar(level: indicatorLevel, isMuted: indicatorMuted)
                     .frame(width: 64)
                 Text("\(Int(((indicatorMuted ? 0 : indicatorLevel) * 100).rounded()))%")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: PanelTextStyle.body.rawValue, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.7))
                     .frame(width: 38, alignment: .trailing)
@@ -1090,7 +1098,7 @@ struct NotchContentView: View {
         case .music:
             HStack(spacing: 10) {
                 Text(spotify.track?.artist ?? "")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: PanelTextStyle.headline.rawValue, weight: .medium))
                     .lineLimit(1)
                 WaveformView(isPlaying: isMusicPlaying, barCount: 5, palette: spotify.palette)
                     .frame(width: 20, height: 16)

@@ -41,7 +41,7 @@ struct PanelTabSwitcher: View {
 
     /// How long the pointer has to rest on a tab before it switches.
     nonisolated static let hoverDwell: Duration = .milliseconds(90)
-    static let switchAnimation: Animation = .spring(response: 0.26, dampingFraction: 0.82)
+    static let switchAnimation: Animation = MochiMotion.standard
 
     var body: some View {
         let buttonScale: CGFloat = panelScale > 1 ? 17 / 16 : 1
@@ -119,7 +119,7 @@ struct WaveformView: View {
                 .frame(width: geometry.size.width, height: geometry.size.height)
             }
         }
-        .animation(.easeOut(duration: 0.25), value: isPlaying)
+        .animation(MochiMotion.standard, value: isPlaying)
         .accessibilityHidden(true)
     }
 
@@ -189,11 +189,11 @@ struct MusicPanelView: View {
                 Text(track.title)
                     .foregroundColor(.white)
                     .lineLimit(1)
-                    .panelFont(size: 15, weight: .bold)
+                    .panelFont(.title, weight: .bold)
                 Text(track.artist)
                     .foregroundColor(spotify.palette.start.opacity(0.85))
                     .lineLimit(1)
-                    .panelFont(size: 13, weight: .medium)
+                    .panelFont(.headline, weight: .medium)
                     .padding(.top, 2)
 
                 progress(for: track)
@@ -257,7 +257,7 @@ struct MusicPanelView: View {
                 }
                 .foregroundColor(TerminalColors.secondaryText)
                 .monospacedDigit()
-                .panelFont(size: 11, weight: .medium)
+                .panelFont(.footnote, weight: .medium)
             }
         }
     }
@@ -288,14 +288,14 @@ struct MusicPanelView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Nothing playing")
                     .foregroundColor(TerminalColors.primaryText)
-                    .panelFont(size: 15, weight: .bold)
+                    .panelFont(.title, weight: .bold)
                 Text("Play something in Spotify and it shows up here.")
                     .foregroundColor(TerminalColors.secondaryText)
-                    .panelFont(size: 12)
+                    .panelFont(.body)
                 Button(action: spotify.openSpotify) {
                     Text("Open Spotify")
                         .foregroundColor(.black)
-                        .panelFont(size: 12, weight: .semibold)
+                        .panelFont(.body, weight: .semibold)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
                         .background(Capsule().fill(Self.spotifyGreen))

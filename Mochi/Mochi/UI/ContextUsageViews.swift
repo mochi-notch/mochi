@@ -51,7 +51,7 @@ struct ContextUsageBar: View {
                         .frame(width: Self.barWidth * panelScale * usage.fraction)
                 }
             Text(usage.usedLabel)
-                .panelFont(size: 10)
+                .panelFont(.caption)
                 .monospacedDigit()
                 .foregroundColor(usage.tint)
         }
@@ -73,7 +73,7 @@ struct ContextUsageRing: View {
         HStack(spacing: 5) {
             if isHovered {
                 Text(usage.usedOfWindowLabel)
-                    .panelFont(size: 11, weight: .medium)
+                    .panelFont(.footnote, weight: .medium)
                     .monospacedDigit()
                     .foregroundColor(usage.tint)
                     .lineLimit(1)
@@ -92,7 +92,7 @@ struct ContextUsageRing: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.15)) { isHovered = hovering }
+            withAnimation(MochiMotion.quick) { isHovered = hovering }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(usage.usedOfWindowLabel)

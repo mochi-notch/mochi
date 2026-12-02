@@ -15,7 +15,7 @@ struct PanelHeaderButton: View {
         Button(action: action) {
             Image(systemName: sfSymbol)
                 .font(.system(size: 16 * buttonScale, weight: .medium))
-                .foregroundColor(.white.opacity(0.7))
+                .foregroundColor(.white.opacity(isHovered ? 0.95 : 0.7))
                 .frame(width: Self.baseSize * buttonScale, height: Self.baseSize * buttonScale)
                 .background(isHovered ? TerminalColors.hoverBackground : TerminalColors.subtleBackground)
                 .clipShape(Circle())
@@ -28,7 +28,9 @@ struct PanelHeaderButton: View {
                     }
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
+        .animation(MochiMotion.quick, value: isHovered)
+        .help(label)
         .accessibilityLabel(label)
         .onHover { hovering in
             isHovered = hovering

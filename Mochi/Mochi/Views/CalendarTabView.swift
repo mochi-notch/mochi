@@ -58,7 +58,7 @@ struct CalendarTabView: View {
             HStack(spacing: 4) {
                 Text(month.formatted(.dateTime.month(.wide).year()))
                     .foregroundColor(.white)
-                    .panelFont(size: 13, weight: .semibold)
+                    .panelFont(.headline, weight: .semibold)
                 Spacer()
                 monthButton("chevron.left", label: "Previous month") { shiftMonth(-1) }
                 Button {
@@ -67,7 +67,7 @@ struct CalendarTabView: View {
                 } label: {
                     Text("Today")
                         .foregroundColor(.white.opacity(0.7))
-                        .panelFont(size: 10, weight: .semibold)
+                        .panelFont(.caption, weight: .semibold)
                         .padding(.horizontal, 6)
                         .frame(height: 20)
                         .contentShape(Rectangle())
@@ -80,7 +80,7 @@ struct CalendarTabView: View {
                 ForEach(Array(MonthGrid.weekdaySymbols(weekStartsOnMonday: weekStartsOnMonday, calendar: calendar).enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
                         .foregroundColor(.white.opacity(0.4))
-                        .panelFont(size: 9, weight: .semibold)
+                        .panelFont(.caption, weight: .semibold)
                         .frame(height: 14)
                 }
                 ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
@@ -105,7 +105,7 @@ struct CalendarTabView: View {
                     .frame(width: 21, height: 21)
                 Text("\(day)")
                     .foregroundColor(isSelected ? .black : .white.opacity(0.85))
-                    .panelFont(size: 10, weight: isToday || isSelected ? .bold : .medium)
+                    .panelFont(.caption, weight: isToday || isSelected ? .bold : .medium)
                     .frame(width: 21, height: 21)
                 if hasEvents && !isSelected {
                     Circle()
@@ -144,13 +144,13 @@ struct CalendarTabView: View {
                 Text(dayTitle)
                     .foregroundColor(.white)
                     .lineLimit(1)
-                    .panelFont(size: 13, weight: .semibold)
+                    .panelFont(.headline, weight: .semibold)
                 Spacer()
                 TimerPresetMenu(timer: timer) {
                     Text(timer.isActive ? FocusTimer.format(timer.remaining()) : String(localized: "+ Timer"))
                         .foregroundColor(MochiAccent.lavender)
                         .monospacedDigit()
-                        .panelFont(size: 11, weight: .semibold)
+                        .panelFont(.footnote, weight: .semibold)
                         .padding(.horizontal, 9)
                         .frame(height: 22)
                         .overlay(Capsule().strokeBorder(MochiAccent.lavender.opacity(0.45), lineWidth: 1))
@@ -161,7 +161,7 @@ struct CalendarTabView: View {
             if events.isEmpty {
                 Text("Nothing scheduled")
                     .foregroundColor(.white.opacity(0.45))
-                    .panelFont(size: 12)
+                    .panelFont(.body)
                     .padding(.top, 8)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
@@ -190,18 +190,18 @@ struct CalendarTabView: View {
                 Text(event.title)
                     .foregroundColor(.white.opacity(0.95))
                     .lineLimit(1)
-                    .panelFont(size: 12, weight: .medium)
+                    .panelFont(.body, weight: .medium)
                 Text(timeText(event) + (event.location.map { " · " + $0 } ?? ""))
                     .foregroundColor(.white.opacity(0.5))
                     .lineLimit(1)
-                    .panelFont(size: 10)
+                    .panelFont(.caption)
             }
             Spacer(minLength: 4)
             if let url = event.joinURL {
                 Button { NSWorkspace.shared.open(url) } label: {
                     Text("Join")
                         .foregroundColor(.black)
-                        .panelFont(size: 11, weight: .semibold)
+                        .panelFont(.footnote, weight: .semibold)
                         .padding(.horizontal, 10)
                         .frame(height: 22)
                         .background(Capsule().fill(Color.white.opacity(0.9)))
@@ -224,14 +224,14 @@ struct CalendarTabView: View {
                 .panelIcon(size: 18, weight: .semibold)
             Text(title)
                 .foregroundColor(.white)
-                .panelFont(size: 14, weight: .semibold)
+                .panelFont(.title, weight: .semibold)
             Text(detail)
                 .foregroundColor(.white.opacity(0.55))
-                .panelFont(size: 11)
+                .panelFont(.footnote)
             Button(action: action) {
                 Text(button)
                     .foregroundColor(.black)
-                    .panelFont(size: 12, weight: .semibold)
+                    .panelFont(.body, weight: .semibold)
                     .padding(.horizontal, 14)
                     .frame(height: 26)
                     .background(Capsule().fill(MochiAccent.lavender))

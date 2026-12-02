@@ -20,7 +20,7 @@ struct SessionRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(title)
-                            .panelFont(size: 12, weight: .medium)
+                            .panelFont(.body, weight: .medium)
                             .foregroundColor(TerminalColors.primaryText)
                             .lineLimit(1)
                             .layoutPriority(1)
@@ -32,7 +32,7 @@ struct SessionRowView: View {
 
                     if let preview = session.activityPreview {
                         Text(preview)
-                            .panelFont(size: 10)
+                            .panelFont(.caption)
                             .foregroundColor(TerminalColors.dimmedText)
                             .lineLimit(1)
                     }
@@ -46,7 +46,7 @@ struct SessionRowView: View {
 
                 Button(action: onDelete) {
                     Image(systemName: "trash")
-                        .panelFont(size: 11)
+                        .panelFont(.footnote)
                         .foregroundColor(TerminalColors.dimmedText.opacity(isTrashHovered ? 1 : 0.9))
                         .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
@@ -102,7 +102,7 @@ private struct ClaudeAccountBadge: View {
 
     var body: some View {
         Text(account.name)
-            .panelFont(size: 9, weight: .semibold)
+            .panelFont(.caption, weight: .semibold)
             .foregroundColor(account.color.color)
             .lineLimit(1)
             .padding(.horizontal, Self.horizontalPadding * panelScale)

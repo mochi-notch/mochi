@@ -17,7 +17,7 @@ struct GitPullRequestLabel: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(height: 10)
                 Text(verbatim: "#\(pullRequest.number)")
-                    .panelFont(size: 11, weight: .medium)
+                    .panelFont(.footnote, weight: .medium)
             }
             .foregroundColor(TerminalColors.pullRequest)
         }
