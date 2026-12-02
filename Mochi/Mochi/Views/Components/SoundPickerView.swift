@@ -19,7 +19,7 @@ struct SoundPickerView: View {
                 expandedPicker
             }
         }
-        .animation(.spring(response: 0.3), value: selector.isPickerExpanded)
+        .animation(MochiMotion.standard, value: selector.isPickerExpanded)
         .onChange(of: focusedRenameSoundID) { _, newValue in
             if newValue == nil {
                 commitInlineRename()
@@ -45,12 +45,12 @@ struct SoundPickerView: View {
         }) {
             HStack {
                 Image(systemName: "speaker.wave.2")
-                    .panelFont(size: 12)
+                    .panelFont(.body)
                     .foregroundColor(TerminalColors.secondaryText)
                     .frame(width: 20)
 
                 Text("Notification Sound")
-                    .panelFont(size: 12)
+                    .panelFont(.body)
                     .foregroundColor(TerminalColors.primaryText)
 
                 Spacer()
@@ -84,12 +84,12 @@ struct SoundPickerView: View {
         Button(action: addCustomSound) {
             HStack {
                 Image(systemName: "plus")
-                    .panelFont(size: 10, weight: .medium)
+                    .panelFont(.caption, weight: .medium)
                     .foregroundColor(TerminalColors.green)
                     .frame(width: 6, height: 6)
 
                 Text("Add")
-                    .panelFont(size: 11)
+                    .panelFont(.footnote)
                     .foregroundColor(TerminalColors.primaryText)
 
                 Spacer()
@@ -112,14 +112,14 @@ struct SoundPickerView: View {
                     .frame(width: 6, height: 6)
 
                 Text(sound.displayName)
-                    .panelFont(size: 11)
+                    .panelFont(.footnote)
                     .foregroundColor(selectedSound == .system(sound) ? TerminalColors.primaryText : TerminalColors.secondaryText)
 
                 Spacer()
 
                 if sound != .none {
                     Image(systemName: "speaker.wave.1")
-                        .panelFont(size: 9)
+                        .panelFont(.caption)
                         .foregroundColor(TerminalColors.dimmedText)
                 }
             }
@@ -142,7 +142,7 @@ struct SoundPickerView: View {
 
                     TextField("", text: $editingSoundName)
                         .textFieldStyle(.plain)
-                        .panelFont(size: 11)
+                        .panelFont(.footnote)
                         .foregroundColor(TerminalColors.primaryText)
                         .accessibilityIdentifier(renameAccessibilityIdentifier(for: sound.id))
                         .focused($focusedRenameSoundID, equals: sound.id)
@@ -165,7 +165,7 @@ struct SoundPickerView: View {
                             .frame(width: 6, height: 6)
 
                         Text(sound.displayName)
-                            .panelFont(size: 11)
+                            .panelFont(.footnote)
                             .lineLimit(1)
                             .foregroundColor(selectedSound == .custom(sound.id) ? TerminalColors.primaryText : TerminalColors.secondaryText)
 
@@ -180,7 +180,7 @@ struct SoundPickerView: View {
                 beginInlineRename(sound)
             }) {
                 Image(systemName: "pencil")
-                    .panelFont(size: 9)
+                    .panelFont(.caption)
                     .foregroundColor(TerminalColors.dimmedText)
                     .frame(width: 16, height: 16)
             }
@@ -191,7 +191,7 @@ struct SoundPickerView: View {
                 deleteCustomSound(sound)
             }) {
                 Image(systemName: "trash")
-                    .panelFont(size: 9)
+                    .panelFont(.caption)
                     .foregroundColor(TerminalColors.dimmedText)
                     .frame(width: 16, height: 16)
             }

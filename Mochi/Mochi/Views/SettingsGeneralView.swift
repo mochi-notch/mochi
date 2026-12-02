@@ -125,7 +125,7 @@ private struct SleepRetirementSettingsView: View {
         VStack(alignment: .leading, spacing: SettingsLayout.pickerInset) {
             SettingsRowView(icon: "moon.zzz", title: "Retire Sleeping Sessions") {
                 Text(retirement.displayName)
-                    .panelFont(size: 11)
+                    .panelFont(.footnote)
                     .foregroundColor(TerminalColors.secondaryText)
                     .lineLimit(1)
             }
@@ -142,7 +142,7 @@ private struct SleepRetirementSettingsView: View {
         let isSelected = retirement == option
         return Button(action: { AppSettings.sleepRetirement = option }) {
             Text(option.shortName)
-                .panelFont(size: 11, weight: .medium)
+                .panelFont(.footnote, weight: .medium)
                 .foregroundColor(isSelected ? TerminalColors.primaryText : TerminalColors.secondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(Self.chipMinimumTextScale)

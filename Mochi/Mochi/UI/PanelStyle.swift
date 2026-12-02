@@ -28,6 +28,16 @@ enum NotchConstants {
     }
 }
 
+/// The panel's five-step type scale. Use with `panelFont(_:)` inside the expanded panel,
+/// or read `rawValue` for views in the closed notch where panel scale must not apply.
+enum PanelTextStyle: CGFloat {
+    case caption  = 10   // badges, uppercase labels, footnotes (was 8-10)
+    case footnote = 11   // secondary text, small buttons
+    case body     = 12   // default body text
+    case headline = 13   // row titles, buttons
+    case title    = 15   // panel/section titles (was 14-16)
+}
+
 enum PanelTypography {
     static let enlargedFontScale: CGFloat = 1.125
 
@@ -59,6 +69,15 @@ extension View {
         transform: @escaping (Font) -> Font = { $0 }
     ) -> some View {
         modifier(PanelFontModifier(size: size, weight: weight, design: design, transform: transform))
+    }
+
+    func panelFont(
+        _ style: PanelTextStyle,
+        weight: Font.Weight = .regular,
+        design: Font.Design = .default,
+        transform: @escaping (Font) -> Font = { $0 }
+    ) -> some View {
+        panelFont(size: style.rawValue, weight: weight, design: design, transform: transform)
     }
 }
 

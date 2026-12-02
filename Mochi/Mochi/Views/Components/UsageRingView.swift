@@ -76,9 +76,9 @@ struct UsageRingView: View {
         .frame(width: isUnlimited ? nil : diameter, height: diameter)
         .fixedSize()
         .onAppear {
-            withAnimation(.spring(response: 0.7, dampingFraction: 0.65)) { drawProgress = 1 }
+            withAnimation(.smooth(duration: 0.6)) { drawProgress = 1 }
         }
-        .animation(.easeInOut(duration: 0.3), value: clampedPercentage)
+        .animation(MochiMotion.standard, value: clampedPercentage)
     }
 }
 

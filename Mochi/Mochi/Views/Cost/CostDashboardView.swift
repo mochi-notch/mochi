@@ -83,14 +83,14 @@ struct CostDashboardView: View {
                     chart(report)
                     if report.entries.contains(where: { $0.requestCount > 0 && $0.pricedFraction < 1 }) {
                         Text("Some models lack pricing, so cost is partial")
-                            .panelFont(size: 10)
+                            .panelFont(.caption)
                             .foregroundStyle(.orange)
                             .padding(.bottom, -9)
                     }
                 }
             } else {
                 Text("Scanning usage…")
-                    .panelFont(size: 13, weight: .semibold)
+                    .panelFont(.headline, weight: .semibold)
                     .foregroundStyle(TerminalColors.secondaryText)
                     .frame(maxWidth: .infinity)
                     .frame(height: scaledStatRowHeight + Self.sectionSpacing + scaledChartHeight)
@@ -176,7 +176,7 @@ struct CostDashboardView: View {
 
     private func stat(_ title: String, _ value: String, valueSize: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).panelFont(size: 10).foregroundStyle(TerminalColors.secondaryText)
+            Text(title).panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
                 .lineLimit(1)
             Text(value).panelFont(size: valueSize, weight: .semibold)
                 .foregroundStyle(TerminalColors.primaryText)
@@ -291,7 +291,7 @@ struct CostDashboardView: View {
                 HStack(spacing: 4) {
                     Circle().fill(row.color).frame(width: 6, height: 6)
                     Text(row.label)
-                        .panelFont(size: 10)
+                        .panelFont(.caption)
                         .foregroundStyle(TerminalColors.primaryText)
                         .lineLimit(1)
                 }
@@ -321,7 +321,7 @@ struct CostDashboardView: View {
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .chartLegend(.hidden)
-        .animation(.easeOut(duration: 0.15), value: selected)
+        .animation(MochiMotion.quick, value: selected)
         .frame(height: scaledChartHeight)
         .chartOverlay { proxy in
             GeometryReader { geo in

@@ -40,13 +40,14 @@ struct SystemStatsView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
                     .foregroundColor(.white)
-                    .panelFont(size: 12, weight: .semibold)
+                    .panelFont(.body, weight: .semibold)
                 Text(detail)
                     .foregroundColor(.white.opacity(0.45))
-                    .panelFont(size: 10)
+                    .panelFont(.caption)
                 Spacer()
                 Text(value)
-                    .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 17, weight: .semibold))
+                    .monospacedDigit()
                     .foregroundColor(color)
                     .contentTransition(.numericText())
             }

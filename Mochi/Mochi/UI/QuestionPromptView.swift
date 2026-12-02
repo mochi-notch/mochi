@@ -174,7 +174,7 @@ struct QuestionPromptView: View {
             optionsList
             if let responseHint {
                 Text(responseHint)
-                    .panelFont(size: 10, weight: .medium) { $0.italic() }
+                    .panelFont(.caption, weight: .medium) { $0.italic() }
                     .foregroundColor(TerminalColors.secondaryText)
                     .padding(.top, 7)
                     .modifier(QuestionHintShake(animatableData: responseHintShakePhase))
@@ -202,7 +202,7 @@ struct QuestionPromptView: View {
         HStack {
             if let header = current.header {
                 Text(header)
-                    .panelFont(size: 10, weight: .semibold)
+                    .panelFont(.caption, weight: .semibold)
                     .foregroundColor(accentColor)
                     .textCase(.uppercase)
                     .tracking(0.5)
@@ -210,7 +210,7 @@ struct QuestionPromptView: View {
 
             if hasMultipleQuestions {
                 Text("(\(clampedIndex + 1)/\(questions.count))")
-                    .panelFont(size: 10, weight: .medium) { $0.monospacedDigit() }
+                    .panelFont(.caption, weight: .medium) { $0.monospacedDigit() }
                     .foregroundColor(TerminalColors.secondaryText)
             }
 
@@ -226,7 +226,7 @@ struct QuestionPromptView: View {
         HStack(spacing: 2) {
             Button(action: { showQuestion(at: currentIndex - 1) }) {
                 Image(systemName: "chevron.left")
-                    .panelFont(size: 9, weight: .semibold)
+                    .panelFont(.caption, weight: .semibold)
                     .foregroundColor(currentIndex > 0 ? TerminalColors.primaryText : TerminalColors.dimmedText)
             }
             .buttonStyle(.plain)
@@ -235,7 +235,7 @@ struct QuestionPromptView: View {
 
             Button(action: { showQuestion(at: currentIndex + 1) }) {
                 Image(systemName: "chevron.right")
-                    .panelFont(size: 9, weight: .semibold)
+                    .panelFont(.caption, weight: .semibold)
                     .foregroundColor(currentIndex < questions.count - 1 ? TerminalColors.primaryText : TerminalColors.dimmedText)
             }
             .buttonStyle(.plain)
@@ -246,7 +246,7 @@ struct QuestionPromptView: View {
 
     private var questionText: some View {
         Text(current.question)
-            .panelFont(size: 12, weight: .medium)
+            .panelFont(.body, weight: .medium)
             .foregroundColor(TerminalColors.primaryText)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -322,7 +322,7 @@ struct QuestionPromptView: View {
 
         return HStack(alignment: .center, spacing: 9) {
             Text("\(index + 1)")
-                .panelFont(size: 9, weight: .semibold) { $0.monospacedDigit() }
+                .panelFont(.caption, weight: .semibold) { $0.monospacedDigit() }
                 .foregroundColor(TerminalColors.primaryText.opacity(0.82))
                 .frame(width: 20, height: 20)
                 .background(
@@ -332,7 +332,7 @@ struct QuestionPromptView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(option.label)
-                    .panelFont(size: 11, weight: .medium)
+                    .panelFont(.footnote, weight: .medium)
                     .foregroundColor(TerminalColors.primaryText)
 
                 InlineAnswerTextField(text: Binding(
@@ -353,7 +353,7 @@ struct QuestionPromptView: View {
                 submitFreeTextAnswer(answer, for: questionIndex)
             } label: {
                 Image(systemName: "arrow.turn.down.left")
-                    .panelFont(size: 9, weight: .semibold)
+                    .panelFont(.caption, weight: .semibold)
                     .foregroundColor(isSelected ? TerminalColors.primaryText : TerminalColors.dimmedText)
                     .frame(width: 20, height: 20)
             }
@@ -384,7 +384,7 @@ struct QuestionPromptView: View {
         .onAppear {
             focusedFreeTextQuestionIndex = questionIndex
         }
-        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .animation(MochiMotion.quick, value: isHovered)
     }
 
     private func highlightedOptionRow(
@@ -398,7 +398,7 @@ struct QuestionPromptView: View {
 
         return HStack(alignment: .center, spacing: 9) {
             Text("\(index + 1)")
-                .panelFont(size: 9, weight: .semibold) { $0.monospacedDigit() }
+                .panelFont(.caption, weight: .semibold) { $0.monospacedDigit() }
                 .foregroundColor(TerminalColors.primaryText.opacity(0.82))
                 .frame(width: 20, height: 20)
                 .background(
@@ -408,11 +408,11 @@ struct QuestionPromptView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(option.label)
-                    .panelFont(size: 11, weight: .medium)
+                    .panelFont(.footnote, weight: .medium)
                     .foregroundColor(TerminalColors.primaryText)
                 if let description = option.description {
                     Text(description)
-                        .panelFont(size: 10)
+                        .panelFont(.caption)
                         .foregroundColor(TerminalColors.secondaryText)
                         .lineLimit(2)
                 }
@@ -441,8 +441,8 @@ struct QuestionPromptView: View {
                 pressedOptionIndex = nil
             }
         }
-        .animation(.easeOut(duration: 0.12), value: isHovered)
-        .animation(.interactiveSpring(response: 0.16, dampingFraction: 0.72, blendDuration: 0.04), value: isPressed)
+        .animation(MochiMotion.quick, value: isHovered)
+        .animation(MochiMotion.quick, value: isPressed)
     }
 
     private func freeTextDescription(for questionIndex: Int) -> String {
@@ -625,7 +625,7 @@ struct QuestionPromptView: View {
 
     private func wiggleResponseHint() {
         guard responseHint != nil else { return }
-        withAnimation(.easeInOut(duration: 0.28)) {
+        withAnimation(MochiMotion.standard) {
             responseHintShakePhase += 1
         }
     }
@@ -668,17 +668,17 @@ struct QuestionPromptView: View {
     ) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Text("\(index + 1).")
-                .panelFont(size: 11, weight: .semibold) { $0.monospacedDigit() }
+                .panelFont(.footnote, weight: .semibold) { $0.monospacedDigit() }
                 .foregroundColor(accentColor)
                 .frame(width: 16, alignment: .trailing)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(option.label)
-                    .panelFont(size: 11, weight: .medium)
+                    .panelFont(.footnote, weight: .medium)
                     .foregroundColor(TerminalColors.primaryText)
                 if let description = option.description {
                     Text(description)
-                        .panelFont(size: 10)
+                        .panelFont(.caption)
                         .foregroundColor(TerminalColors.dimmedText)
                         .lineLimit(2)
                 }

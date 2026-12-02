@@ -32,7 +32,7 @@ struct WorkingIndicatorView: View {
     var body: some View {
         HStack(spacing: 3) {
             Text(displaySymbol)
-                .panelFont(size: 14, weight: .bold)
+                .panelFont(.title, weight: .bold)
                 .foregroundColor(color)
                 .frame(width: 14, alignment: .center)
             ShimmeringText(

@@ -155,9 +155,9 @@ struct UsageBarView: View {
             Button(action: { onConnect?() }) {
                 HStack(spacing: 4) {
                     Image(systemName: "lock.shield")
-                        .panelFont(size: 10)
+                        .panelFont(.caption)
                     Text("Tap to show Claude usage")
-                        .panelFont(size: 11, weight: .medium)
+                        .panelFont(.footnote, weight: .medium)
                 }
                 .foregroundColor(TerminalColors.dimmedText)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,22 +179,22 @@ struct UsageBarView: View {
                 }
                 if let error, usage == nil {
                     Text(error)
-                        .panelFont(size: 11, weight: .medium)
+                        .panelFont(.footnote, weight: .medium)
                         .foregroundColor(TerminalColors.red.opacity(0.8))
                 } else if showsUnlimitedCredits {
                     Text(unlimitedLabel)
-                        .panelFont(size: 11, weight: .medium)
+                        .panelFont(.footnote, weight: .medium)
                         .foregroundColor(unlimitedCreditsColor)
                         .lineLimit(1)
                 } else if let usage, let resetTime = usage.formattedResetTime {
                     HStack(alignment: .center, spacing: 4) {
                         Text(logo == nil ? resetLabelText(for: resetTime) : resetTime)
-                            .panelFont(size: 11, weight: .medium)
+                            .panelFont(.footnote, weight: .medium)
                             .foregroundColor(TerminalColors.secondaryText)
                             .lineLimit(1)
                         if let statusMessage {
                             Text("• \(statusMessage)")
-                                .panelFont(size: 10)
+                                .panelFont(.caption)
                                 .foregroundColor(Color.white.opacity(0.35))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
@@ -202,11 +202,11 @@ struct UsageBarView: View {
                     }
                 } else if let statusMessage, usage != nil {
                     Text(statusMessage)
-                        .panelFont(size: 10)
+                        .panelFont(.caption)
                         .foregroundColor(TerminalColors.dimmedText)
                 } else if logo == nil {
                     Text(label)
-                        .panelFont(size: 11, weight: .medium)
+                        .panelFont(.footnote, weight: .medium)
                         .foregroundColor(TerminalColors.secondaryText)
                 }
                 Spacer(minLength: 4)
@@ -217,24 +217,24 @@ struct UsageBarView: View {
                     HStack(alignment: .center, spacing: 6) {
                         if shouldShowFastModeIndicator {
                             Text("Fast")
-                                .panelFont(size: 10, weight: .medium)
+                                .panelFont(.caption, weight: .medium)
                                 .foregroundColor(TerminalColors.amber)
                                 .lineLimit(1)
                         }
                         if shouldShowExtraUsageIndicator {
                             Text("Extra Usage")
-                                .panelFont(size: 10, weight: .medium)
+                                .panelFont(.caption, weight: .medium)
                                 .foregroundColor(TerminalColors.red.opacity(0.85))
                                 .lineLimit(1)
                         }
                         if onOpenDetail != nil {
                             Image(systemName: "chart.bar.xaxis")
-                                .panelFont(size: 10, weight: .medium)
+                                .panelFont(.caption, weight: .medium)
                                 .foregroundColor(TerminalColors.secondaryText)
                         }
                         if usage != nil {
                             Text("\(effectivePercentage)%")
-                                .panelFont(size: 11, weight: .semibold, design: .monospaced)
+                                .panelFont(.footnote, weight: .semibold) { $0.monospacedDigit() }
                                 .foregroundColor(usageColor)
                         }
                         if shouldShowRecoveryButton {
@@ -257,7 +257,7 @@ struct UsageBarView: View {
     private var recoveryButton: some View {
         Button(action: performRecoveryAction) {
             Image(systemName: "arrow.clockwise")
-                .panelFont(size: 11, weight: .semibold)
+                .panelFont(.footnote, weight: .semibold)
                 .foregroundColor(isStale ? TerminalColors.secondaryText : TerminalColors.red.opacity(0.8))
                 .opacity(isPulsing ? 0.8 : 1.0)
                 .offset(y: -1)
@@ -288,10 +288,13 @@ struct UsageBarView: View {
 }
 
 private struct RecoveryButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.8 : 1.0)
-            .animation(.spring(response: 0.28, dampingFraction: 0.45), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1.0)
+            .brightness(configuration.isPressed ? 0.06 : 0)
+            .animation(MochiMotion.quick, value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed {
                     NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)

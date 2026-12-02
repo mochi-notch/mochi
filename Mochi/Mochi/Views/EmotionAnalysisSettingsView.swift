@@ -81,8 +81,8 @@ struct EmotionAnalysisSettingsView: View {
             saveApiKey(for: provider)
             saveBaseURL(for: provider)
         }
-        .animation(.spring(response: 0.3), value: isProviderPickerExpanded)
-        .animation(.spring(response: 0.3), value: isModelPickerExpanded)
+        .animation(MochiMotion.standard, value: isProviderPickerExpanded)
+        .animation(MochiMotion.standard, value: isModelPickerExpanded)
         .onChange(of: apiKeyInput) { _, _ in
             resetTestState()
             resetCatalogState()
@@ -108,7 +108,7 @@ struct EmotionAnalysisSettingsView: View {
 
     private var descriptionSection: some View {
         Text("Prompts are sent to the selected provider for emotion classification.")
-            .panelFont(size: 11)
+            .panelFont(.footnote)
             .foregroundColor(TerminalColors.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -145,12 +145,12 @@ struct EmotionAnalysisSettingsView: View {
     private var apiKeySection: some View {
         HStack {
             Image(systemName: "key")
-                .panelFont(size: 12)
+                .panelFont(.body)
                 .foregroundColor(TerminalColors.secondaryText)
                 .frame(width: 20)
 
             Text("API Key")
-                .panelFont(size: 12)
+                .panelFont(.body)
                 .foregroundColor(TerminalColors.primaryText)
                 .layoutPriority(1)
 
@@ -174,7 +174,7 @@ struct EmotionAnalysisSettingsView: View {
             ZStack(alignment: .leading) {
                 SecureField("", text: $apiKeyInput)
                     .textFieldStyle(.plain)
-                    .panelFont(size: 11, design: .monospaced)
+                    .panelFont(.footnote, design: .monospaced)
                     .foregroundColor(TerminalColors.primaryText)
                     .padding(.horizontal, SettingsLayout.fieldHorizontalPadding)
                     .padding(.vertical, SettingsLayout.fieldVerticalPadding)
@@ -185,7 +185,7 @@ struct EmotionAnalysisSettingsView: View {
 
                 if apiKeyInput.isEmpty {
                     Text(provider.apiKeyPlaceholder)
-                        .panelFont(size: 11, design: .monospaced)
+                        .panelFont(.footnote, design: .monospaced)
                         .foregroundColor(TerminalColors.dimmedText)
                         .padding(.leading, SettingsLayout.fieldHorizontalPadding)
                         .allowsHitTesting(false)
@@ -198,7 +198,7 @@ struct EmotionAnalysisSettingsView: View {
                 saveApiKey(for: provider)
             }) {
                 Image(systemName: hasApiKey ? "checkmark.circle.fill" : "arrow.right.circle")
-                    .panelFont(size: 14)
+                    .panelFont(.title)
                     .foregroundColor(hasApiKey ? TerminalColors.green : TerminalColors.dimmedText)
             }
             .buttonStyle(.plain)
@@ -209,12 +209,12 @@ struct EmotionAnalysisSettingsView: View {
     private var baseURLSection: some View {
         HStack {
             Image(systemName: "link")
-                .panelFont(size: 12)
+                .panelFont(.body)
                 .foregroundColor(TerminalColors.secondaryText)
                 .frame(width: 20)
 
             Text("Base URL")
-                .panelFont(size: 12)
+                .panelFont(.body)
                 .foregroundColor(TerminalColors.primaryText)
                 .layoutPriority(1)
 
@@ -229,7 +229,7 @@ struct EmotionAnalysisSettingsView: View {
         ZStack(alignment: .leading) {
             TextField("", text: $baseURLInput)
                 .textFieldStyle(.plain)
-                .panelFont(size: 11, design: .monospaced)
+                .panelFont(.footnote, design: .monospaced)
                 .foregroundColor(TerminalColors.primaryText)
                 .padding(.horizontal, SettingsLayout.fieldHorizontalPadding)
                 .padding(.vertical, SettingsLayout.fieldVerticalPadding)
@@ -240,7 +240,7 @@ struct EmotionAnalysisSettingsView: View {
 
             if baseURLInput.isEmpty {
                 Text(provider.apiBaseURLPlaceholder)
-                    .panelFont(size: 11, design: .monospaced)
+                    .panelFont(.footnote, design: .monospaced)
                     .foregroundColor(TerminalColors.dimmedText)
                     .padding(.leading, SettingsLayout.fieldHorizontalPadding)
                     .allowsHitTesting(false)
@@ -253,7 +253,7 @@ struct EmotionAnalysisSettingsView: View {
         Button(action: openAPIKeyPage) {
             SettingsRowView(icon: "arrow.up.right.square", title: "Get API Key") {
                 Image(systemName: "arrow.up.right")
-                    .panelFont(size: 10)
+                    .panelFont(.caption)
                     .foregroundColor(TerminalColors.dimmedText)
             }
             .background(
@@ -271,7 +271,7 @@ struct EmotionAnalysisSettingsView: View {
         }
         .buttonStyle(.plain)
         .modifier(HorizontalShake(animatableData: setupLinkShakePhase))
-        .animation(.easeInOut(duration: 0.15), value: isAPIKeyFocused)
+        .animation(MochiMotion.quick, value: isAPIKeyFocused)
     }
 
     private var testSection: some View {
@@ -294,7 +294,7 @@ struct EmotionAnalysisSettingsView: View {
         case .idle:
             if canTest {
                 Image(systemName: "play.circle")
-                    .panelFont(size: 13)
+                    .panelFont(.headline)
                     .foregroundColor(TerminalColors.dimmedText)
             } else {
                 statusBadge(String(localized: "Missing key"), color: TerminalColors.red)
@@ -305,7 +305,7 @@ struct EmotionAnalysisSettingsView: View {
                 .frame(width: 16, height: 16)
         case .success:
             Image(systemName: "checkmark.circle.fill")
-                .panelFont(size: 13)
+                .panelFont(.headline)
                 .foregroundColor(TerminalColors.green)
         case .failure(let label, _):
             statusBadge(label, color: TerminalColors.red)
@@ -328,7 +328,7 @@ struct EmotionAnalysisSettingsView: View {
 
     private func testDetailText(_ text: String, lineLimit: Int = 1) -> some View {
         Text(text)
-            .panelFont(size: 10)
+            .panelFont(.caption)
             .foregroundColor(TerminalColors.dimmedText)
             .lineLimit(lineLimit)
             .truncationMode(.tail)
@@ -372,7 +372,7 @@ struct EmotionAnalysisSettingsView: View {
                         .controlSize(.mini)
                 } else {
                     Image(systemName: "arrow.clockwise")
-                        .panelFont(size: 11)
+                        .panelFont(.footnote)
                         .foregroundColor(hasApiKey ? TerminalColors.secondaryText : TerminalColors.dimmedText)
                 }
             }
@@ -419,14 +419,14 @@ struct EmotionAnalysisSettingsView: View {
             ZStack(alignment: .leading) {
                 TextField("", text: $customModelInput)
                     .textFieldStyle(.plain)
-                    .panelFont(size: 11, design: .monospaced)
+                    .panelFont(.footnote, design: .monospaced)
                     .foregroundColor(TerminalColors.primaryText)
                     .focused($isCustomModelFocused)
                     .onSubmit(commitCustomModel)
 
                 if customModelInput.isEmpty {
                     Text("Custom model id")
-                        .panelFont(size: 11, design: .monospaced)
+                        .panelFont(.footnote, design: .monospaced)
                         .foregroundColor(TerminalColors.dimmedText)
                         .allowsHitTesting(false)
                 }
@@ -434,7 +434,7 @@ struct EmotionAnalysisSettingsView: View {
 
             Button(action: commitCustomModel) {
                 Image(systemName: "arrow.right.circle")
-                    .panelFont(size: 12)
+                    .panelFont(.body)
                     .foregroundColor(hasCustomModelInput ? TerminalColors.green : TerminalColors.dimmedText)
             }
             .buttonStyle(.plain)

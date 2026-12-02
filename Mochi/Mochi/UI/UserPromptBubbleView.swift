@@ -86,7 +86,7 @@ struct UserPromptBubbleView: View {
         // so clip to the animating frame to keep the overflow from painting outside the bubble.
         .clipShape(bubbleShape)
         .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.15)) {
+            withAnimation(MochiMotion.quick) {
                 isExpanded = hovering
             }
         }

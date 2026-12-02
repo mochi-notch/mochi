@@ -60,7 +60,7 @@ struct SessionSpriteView: View {
             if reduceMotion {
                 animatedVerticalOffset = newValue
             } else {
-                withAnimation(.easeInOut(duration: 0.2)) { animatedVerticalOffset = newValue }
+                withAnimation(MochiMotion.quick) { animatedVerticalOffset = newValue }
             }
         }
     }

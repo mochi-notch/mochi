@@ -15,7 +15,7 @@ struct ActivityRowView: View {
 
             if let description = event.description {
                 Text(description)
-                    .panelFont(size: 12) { $0.italic() }
+                    .panelFont(.body) { $0.italic() }
                     .foregroundColor(TerminalColors.dimmedText)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -41,14 +41,14 @@ struct ActivityRowView: View {
 
     private var toolName: some View {
         Text(event.tool ?? event.type)
-            .panelFont(size: 13, weight: .semibold)
+            .panelFont(.headline, weight: .semibold)
             .foregroundColor(TerminalColors.primaryText)
     }
 
     private var statusLabel: some View {
         let isSuccess = event.status == .success
         return Text(isSuccess ? String(localized: "Completed") : String(localized: "Failed"))
-            .panelFont(size: 12)
+            .panelFont(.body)
             .foregroundColor(isSuccess ? TerminalColors.green : TerminalColors.red)
     }
 }

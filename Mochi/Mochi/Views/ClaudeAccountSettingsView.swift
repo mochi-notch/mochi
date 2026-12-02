@@ -39,14 +39,14 @@ struct ClaudeAccountSettingsView: View {
 
                 SettingsRowView(icon: "folder", title: "Folder") {
                     Text(Self.displayPath(for: account.directory))
-                        .panelFont(size: 10, design: .monospaced)
+                        .panelFont(.caption, design: .monospaced)
                         .foregroundColor(TerminalColors.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
             } else {
                 Text("This account is no longer on this Mac.")
-                    .panelFont(size: 11)
+                    .panelFont(.footnote)
                     .foregroundColor(TerminalColors.secondaryText)
             }
         }
@@ -61,7 +61,7 @@ struct ClaudeAccountSettingsView: View {
     private var nameField: some View {
         TextField("", text: $nameInput)
             .textFieldStyle(.plain)
-            .panelFont(size: 11)
+            .panelFont(.footnote)
             .foregroundColor(TerminalColors.primaryText)
             .padding(.horizontal, SettingsLayout.fieldHorizontalPadding)
             .padding(.vertical, SettingsLayout.fieldVerticalPadding)

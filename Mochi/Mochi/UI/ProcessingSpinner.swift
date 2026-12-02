@@ -14,7 +14,7 @@ struct ProcessingSpinner: View {
 
     var body: some View {
         Text(symbols[phase % symbols.count])
-            .panelFont(size: 12, weight: .bold)
+            .panelFont(.body, weight: .bold)
             .foregroundColor(color)
             .frame(width: 12, alignment: .center)
             .onReceive(timer) { _ in
