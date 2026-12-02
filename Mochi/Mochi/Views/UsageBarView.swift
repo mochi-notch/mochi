@@ -24,6 +24,7 @@ struct UsageBarView: View {
     var logo: UsageLogo?
 
     @State private var isPulsing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         usage: QuotaPeriod?,
@@ -195,7 +196,7 @@ struct UsageBarView: View {
                         if let statusMessage {
                             Text("• \(statusMessage)")
                                 .panelFont(size: 10)
-                                .foregroundColor(Color.white.opacity(0.35))
+                                .foregroundColor(MochiInk.tertiary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
@@ -261,12 +262,12 @@ struct UsageBarView: View {
                 .foregroundColor(isStale ? TerminalColors.secondaryText : TerminalColors.red.opacity(0.8))
                 .opacity(isPulsing ? 0.8 : 1.0)
                 .offset(y: -1)
-                .animation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: isPulsing)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: isPulsing)
         }
         .buttonStyle(RecoveryButtonStyle())
         .help(recoveryActionLabel)
         .accessibilityLabel(recoveryActionLabel)
-        .onAppear { isPulsing = true }
+        .onAppear { isPulsing = !reduceMotion }
     }
 
     private var progressBar: some View {

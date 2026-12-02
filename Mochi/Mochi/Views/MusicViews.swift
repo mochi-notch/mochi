@@ -54,12 +54,12 @@ struct PanelTabSwitcher: View {
                 } label: {
                     Image(systemName: tab.symbol)
                         .font(.system(size: 14 * buttonScale, weight: .medium))
-                        .foregroundColor(selection == tab ? .white : .white.opacity(0.5))
+                        .foregroundColor(selection == tab ? .white : MochiInk.secondary)
                         .frame(width: size, height: size - 4)
                         .background {
                             if selection == tab {
                                 Capsule()
-                                    .fill(Color.white.opacity(0.16))
+                                    .fill(MochiFill.primary)
                                     .matchedGeometryEffect(id: "tab-highlight", in: highlight)
                             }
                         }
@@ -80,7 +80,7 @@ struct PanelTabSwitcher: View {
             }
         }
         .padding(2)
-        .background(Capsule().fill(Color.white.opacity(0.07)))
+        .background(Capsule().fill(MochiFill.secondary))
         .onDisappear { hoverTask?.cancel() }
     }
 
@@ -209,7 +209,7 @@ struct MusicPanelView: View {
     private var artwork: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(0.08))
+                .fill(MochiFill.secondary)
             if let image = spotify.artwork {
                 Image(nsImage: image)
                     .resizable()
@@ -234,6 +234,7 @@ struct MusicPanelView: View {
         .contentShape(Rectangle())
         .onTapGesture { spotify.openSpotify() }
         .help("Open Spotify")
+        .liveActivityMorph(.albumArt)
     }
 
     private func progress(for track: SpotifyTrack) -> some View {
@@ -243,7 +244,7 @@ struct MusicPanelView: View {
             VStack(spacing: 6) {
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.16))
+                        Capsule().fill(MochiFill.primary)
                         Capsule()
                             .fill(Color.white)
                             .frame(width: max(6, geometry.size.width * fraction))
@@ -279,7 +280,7 @@ struct MusicPanelView: View {
     private var emptyState: some View {
         HStack(spacing: 16) {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(0.06))
+                .fill(MochiFill.tertiary)
                 .frame(width: Self.artworkSize, height: Self.artworkSize)
                 .overlay {
                     WaveformView(isPlaying: false, barCount: 7)
@@ -309,7 +310,7 @@ struct MusicPanelView: View {
     private func controlButton(_ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .foregroundColor(.white.opacity(0.92))
+                .foregroundColor(MochiInk.primary)
                 .panelIcon(size: size, weight: .semibold)
                 .frame(width: 32, height: 30)
                 .contentShape(Rectangle())
@@ -320,7 +321,7 @@ struct MusicPanelView: View {
     private func toggleButton(_ symbol: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .foregroundColor(isOn ? Self.spotifyGreen : .white.opacity(0.45))
+                .foregroundColor(isOn ? Self.spotifyGreen : MochiInk.tertiary)
                 .panelIcon(size: 14, weight: .semibold)
                 .frame(width: 28, height: 30)
                 .contentShape(Rectangle())

@@ -7,6 +7,7 @@ struct ApprovalWingView: View {
     let provider: AgentProvider
     let isPermission: Bool
     @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Text(isPermission ? "Allow?" : "Reply?")
@@ -18,6 +19,7 @@ struct ApprovalWingView: View {
             .opacity(pulse ? 0.65 : 1)
             .fixedSize()
             .onAppear {
+                guard !reduceMotion else { return }
                 withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { pulse = true }
             }
             .accessibilityLabel(Text("\(provider.displayName) needs your answer"))
@@ -36,7 +38,7 @@ struct VolumeWingIcon: View {
             ZStack(alignment: .bottomTrailing) {
                 Image(systemName: isSilent ? "speaker.fill" : (level < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.2.fill"))
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(isSilent ? .white.opacity(0.45) : .white)
+                    .foregroundColor(isSilent ? MochiInk.tertiary : .white)
                     .contentTransition(.symbolEffect(.replace))
                 if isSilent {
                     Image(systemName: "xmark")
@@ -47,7 +49,7 @@ struct VolumeWingIcon: View {
             }
             Text(isSilent ? String(localized: "Off") : "\(Int((level * 100).rounded()))")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundColor(isSilent ? .white.opacity(0.45) : .white)
+                .foregroundColor(isSilent ? MochiInk.tertiary : .white)
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
@@ -68,7 +70,7 @@ struct VolumeWingBar: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(isMuted ? 0.12 : 0.2))
+                Capsule().fill(isMuted ? MochiFill.secondary : MochiFill.primary)
                 if fill > 0 {
                     Capsule()
                         .fill(Color.white)
@@ -94,10 +96,10 @@ struct TimerWingRing: View {
                     .foregroundColor(MochiAccent.lavender)
             } else {
                 ZStack {
-                    Circle().stroke(Color.white.opacity(0.18), lineWidth: 2.5)
+                    Circle().stroke(MochiFill.primary, lineWidth: 2.5)
                     Circle()
                         .trim(from: 0, to: timer.fractionRemaining(at: context.date))
-                        .stroke(timer.isPaused ? Color.white.opacity(0.5) : MochiAccent.lavender, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .stroke(timer.isPaused ? MochiInk.secondary : MochiAccent.lavender, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
                 .frame(width: 14, height: 14)
@@ -146,7 +148,7 @@ struct ApprovalPeekView: View {
                 Spacer()
                 Button(action: onOpenFeed) {
                     Text("Details")
-                        .foregroundColor(.white.opacity(0.55))
+                        .foregroundColor(MochiInk.secondary)
                         .panelFont(size: 11, weight: .medium)
                 }
                 .buttonStyle(.plain)
@@ -168,7 +170,7 @@ struct ApprovalPeekView: View {
                 }
             } else {
                 Text("Reply in \(providerName) to continue.")
-                    .foregroundColor(.white.opacity(0.55))
+                    .foregroundColor(MochiInk.secondary)
                     .panelFont(size: 11)
             }
         }
@@ -211,12 +213,12 @@ struct ApprovalPeekView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.07)))
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(MochiFill.secondary))
 
             // The agent's own explanation, when it differs from the exact request.
             if question.question != request, !question.question.isEmpty {
                 Text(question.question)
-                    .foregroundColor(.white.opacity(0.55))
+                    .foregroundColor(MochiInk.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .panelFont(size: 11)
             }
@@ -226,7 +228,7 @@ struct ApprovalPeekView: View {
     private func requestText(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 12, weight: .medium, design: .monospaced))
-            .foregroundColor(.white.opacity(0.92))
+            .foregroundColor(MochiInk.primary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -242,17 +244,17 @@ struct ApprovalPeekView: View {
     private func rememberSection(_ scope: ApprovalDetails.RememberScope) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("“Always allow” saves")
-                .foregroundColor(.white.opacity(0.55))
+                .foregroundColor(MochiInk.secondary)
                 .panelFont(size: 10, weight: .semibold)
             ForEach(scope.rules, id: \.self) { rule in
                 Text(rule)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.9))
+                    .foregroundColor(MochiInk.primary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(scope.destination)
-                .foregroundColor(.white.opacity(0.5))
+                .foregroundColor(MochiInk.secondary)
                 .panelFont(size: 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -274,7 +276,7 @@ struct ApprovalPeekView: View {
                 .frame(height: 34)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(style == .primary ? tint : Color.white.opacity(style == .secondary ? 0.12 : 0.08))
+                        .fill(style == .primary ? tint : (style == .secondary ? MochiFill.primary : MochiFill.secondary))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -321,7 +323,7 @@ struct HomeTimerRow: View {
         HStack(spacing: 10) {
             TimerWingRing(timer: timer)
             Text(timer.isShowingDone ? String(localized: "Timer done") : (timer.isPaused ? String(localized: "Timer paused") : String(localized: "Timer")))
-                .foregroundColor(.white.opacity(0.95))
+                .foregroundColor(MochiInk.primary)
                 .panelFont(size: 13, weight: .semibold)
             Spacer()
             TimerWingText(timer: timer)
@@ -331,14 +333,14 @@ struct HomeTimerRow: View {
                         .foregroundColor(.white)
                         .panelIcon(size: 10, weight: .bold)
                         .frame(width: 26, height: 26)
-                        .background(Circle().fill(Color.white.opacity(0.12)))
+                        .background(Circle().fill(MochiFill.primary))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(timer.isPaused ? "Resume timer" : "Pause timer")
             }
             Button { timer.cancel() } label: {
                 Image(systemName: "xmark")
-                    .foregroundColor(.white.opacity(0.6))
+                    .foregroundColor(MochiInk.secondary)
                     .panelIcon(size: 10, weight: .bold)
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())

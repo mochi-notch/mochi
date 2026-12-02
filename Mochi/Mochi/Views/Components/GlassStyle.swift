@@ -32,6 +32,8 @@ struct ExpandedGlassBackground: View {
     let solidHeight: CGFloat
     /// 0 is solid black, 1 is the full frosted glass.
     var strength: Double = 1
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     /// How dark the glass is below the camera row: 1 at "Solid", about 0.12 at full glass.
     nonisolated static func tintOpacity(strength: Double) -> Double {
@@ -43,12 +45,20 @@ struct ExpandedGlassBackground: View {
         GeometryReader { geometry in
             let total = max(geometry.size.height, 1)
             let solid = min(1, solidHeight / total)
-            let glass = min(1, max(0, strength))
-            let tint = Self.tintOpacity(strength: glass)
+            let effectiveStrength = reduceTransparency ? 0 : strength
+            let glass = min(1, max(0, effectiveStrength))
+            let baseTint = Self.tintOpacity(strength: glass)
+            let tint = contrast == .increased ? min(1, baseTint + 0.3) : baseTint
             ZStack {
                 // A light, clear blur so the desktop really shows through at full strength.
-                BehindWindowBlur(material: .fullScreenUI)
-                    .opacity(glass)
+                if #available(macOS 26.0, *) {
+                    Color.clear
+                        .glassEffect(.regular, in: Rectangle())
+                        .opacity(glass)
+                } else {
+                    BehindWindowBlur(material: .fullScreenUI)
+                        .opacity(glass)
+                }
                 Color.black.opacity(1 - glass)
                 LinearGradient(
                     stops: [
@@ -81,20 +91,27 @@ struct ExpandedGlassBackground: View {
 /// Translucent glass card used inside the panel.
 struct GlassCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 20
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .background(
-                shape.fill(
-                    LinearGradient(
-                        colors: [.white.opacity(0.10), .white.opacity(0.035)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                Group {
+                    if reduceTransparency {
+                        shape.fill(Color(white: 0.13))
+                    } else {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [MochiFill.secondary, MochiFill.tertiary],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    }
+                }
             )
-            .overlay(shape.strokeBorder(.white.opacity(0.10), lineWidth: 1))
+            .overlay(shape.strokeBorder(MochiFill.separator, lineWidth: 1))
     }
 }
 

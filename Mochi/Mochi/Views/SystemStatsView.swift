@@ -17,7 +17,7 @@ struct SystemStatsView: View {
             )
 
             Rectangle()
-                .fill(Color.white.opacity(0.08))
+                .fill(MochiFill.separator)
                 .frame(height: 1)
                 .padding(.vertical, 12)
 
@@ -42,7 +42,7 @@ struct SystemStatsView: View {
                     .foregroundColor(.white)
                     .panelFont(size: 12, weight: .semibold)
                 Text(detail)
-                    .foregroundColor(.white.opacity(0.45))
+                    .foregroundColor(MochiInk.tertiary)
                     .panelFont(size: 10)
                 Spacer()
                 Text(value)
@@ -68,7 +68,7 @@ struct SparklineView: View {
             let points = Self.points(values: values, capacity: capacity, size: geometry.size)
             ZStack(alignment: .bottom) {
                 Rectangle()
-                    .fill(Color.white.opacity(0.1))
+                    .fill(MochiFill.separator)
                     .frame(height: 1)
                 if points.count > 1 {
                     Path { path in

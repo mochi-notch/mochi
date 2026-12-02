@@ -33,7 +33,7 @@ struct SettingsGeneralView: View {
 
             ScreenPickerRow(screenSelector: ScreenSelector.shared)
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             Button(action: { expandOnHover.toggle() }) {
                 SettingsRowView(icon: "cursorarrow.motionlines", title: "Expand on Hover") {
@@ -62,15 +62,15 @@ struct SettingsGeneralView: View {
 
             SleepRetirementSettingsView()
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             VolumeKeySettingsView()
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             NotchContentSettingsView()
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             CalendarSettingsView()
         }

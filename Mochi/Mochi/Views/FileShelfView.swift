@@ -57,7 +57,7 @@ struct FileShelfView: View {
                         Text(String(localized: "Shelf · \(store.items.count)"))
                             .textCase(.uppercase)
                             .tracking(1)
-                            .foregroundColor(.white.opacity(0.55))
+                            .foregroundColor(MochiInk.secondary)
                             .panelFont(size: 10, weight: .semibold)
                         Spacer()
                         textButton(String(localized: "AirDrop all"), emphasized: true) {
@@ -99,17 +99,17 @@ struct FileShelfView: View {
                     .panelFont(size: hasItems ? 12 : 13, weight: .semibold)
                 if !hasItems || isHovered {
                     Text(subtitle(for: zone, isHovered: isHovered))
-                        .foregroundColor(.white.opacity(isHovered ? 0.75 : 0.55))
+                        .foregroundColor(isHovered ? MochiInk.primary : MochiInk.secondary)
                         .lineLimit(1)
                         .panelFont(size: 10)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(shape.fill(isHovered ? tint.opacity(0.16) : Color.white.opacity(0.03)))
+        .background(shape.fill(isHovered ? tint.opacity(0.16) : MochiFill.tertiary))
         .overlay(
             shape.strokeBorder(
-                isHovered ? tint.opacity(0.9) : Color.white.opacity(store.isDragActive ? 0.34 : 0.22),
+                isHovered ? tint.opacity(0.9) : (store.isDragActive ? MochiInk.tertiary : MochiInk.quaternary),
                 style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])
             )
         )
@@ -137,7 +137,7 @@ struct FileShelfView: View {
     private func textButton(_ title: String, emphasized: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .foregroundColor(.white.opacity(emphasized ? 0.85 : 0.5))
+                .foregroundColor(emphasized ? MochiInk.primary : MochiInk.secondary)
                 .panelFont(size: 11, weight: .semibold)
                 .padding(.horizontal, 6)
                 .frame(height: Self.shelfHeaderHeight + 6)
@@ -160,7 +160,7 @@ private struct ShelfTile: View {
                 .interpolation(.high)
                 .frame(width: 34, height: 34)
             Text(item.name)
-                .foregroundColor(.white.opacity(0.9))
+                .foregroundColor(MochiInk.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .panelFont(size: 10, weight: .medium)
@@ -170,7 +170,7 @@ private struct ShelfTile: View {
         .frame(height: FileShelfView.tileHeight)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(isHovered ? 0.07 : 0))
+                .fill(isHovered ? MochiFill.secondary : Color.clear)
         )
         .overlay(alignment: .topTrailing) {
             if isHovered {
