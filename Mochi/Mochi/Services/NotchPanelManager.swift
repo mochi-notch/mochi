@@ -56,7 +56,7 @@ final class NotchPanelManager {
     private var pendingHoverExitTask: Task<Void, Never>?
     private var pendingHoverExpandTask: Task<Void, Never>?
     private var pendingHoverCollapseTask: Task<Void, Never>?
-    private var hasCursorEnteredExpandedPanel = false
+    private(set) var hasCursorEnteredExpandedPanel = false
     private var mouseDownMonitor: EventMonitor?
 
     private(set) var isExpanded = false
