@@ -12,6 +12,8 @@ enum PanelKeyCommand: Equatable {
     case activate
     /// Space, no modifiers.
     case quickLook
+    /// L, no modifiers: switch the music player between the player and lyrics only.
+    case toggleLyrics
 
     enum MoveDirection: Equatable {
         case up, down, left, right
@@ -37,6 +39,7 @@ enum PanelKeyCommand: Equatable {
         case kVK_RightArrow: return .move(.right)
         case kVK_Return, kVK_ANSI_KeypadEnter: return .activate
         case kVK_Space: return .quickLook
+        case kVK_ANSI_L: return .toggleLyrics
         default: return nil
         }
     }

@@ -18,7 +18,8 @@ struct SpotifyTrack: Equatable {
 /// Talks to the Spotify desktop app on this Mac. No Spotify account, API key or
 /// web API: track changes come from the notification Spotify posts locally, and
 /// controls go through AppleScript (macOS asks once to allow controlling Spotify).
-/// The only network request is downloading the album art from Spotify's image CDN.
+/// Its only network request is downloading the album art from Spotify's image CDN
+/// (lyrics are looked up separately by LyricsService).
 @MainActor
 final class SpotifyService: ObservableObject {
     static let shared = SpotifyService()
@@ -130,6 +131,15 @@ final class SpotifyService: ObservableObject {
     }
 
     func previousTrack() { send("previous track") }
+
+    /// Jumps to a point in the song, e.g. a tapped lyric line.
+    func seek(to seconds: Double) {
+        guard let track else { return }
+        let target = min(max(0, seconds), track.durationSeconds)
+        setPosition(target)
+        // %f ignores the user's locale, so the decimal point is always a dot for AppleScript.
+        send("set player position to \(String(format: "%.2f", target))")
+    }
 
     func openSpotify() {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleIdentifier) else { return }

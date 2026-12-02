@@ -110,6 +110,20 @@ struct NotchContentSettingsView: View {
     }
 }
 
+// MARK: - Music
+
+struct MusicSettingsView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+            SettingsGroupHeader(title: "Music")
+            // Off means no lyrics column and no requests to lrclib.net.
+            PreferenceToggleRow(icon: "quote.bubble", title: "Lyrics from LRCLIB", key: MochiPreferences.showLyricsKey) { _ in
+                LyricsService.shared.settingChanged()
+            }
+        }
+    }
+}
+
 // MARK: - Volume keys
 
 struct VolumeKeySettingsView: View {

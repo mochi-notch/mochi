@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Synced lyrics in the full music player, with an expand button (or **L**) for a lyrics-only view. Lyrics come from LRCLIB and can be turned off in Settings › Music.
+
 ## 1.1.0-beta.1 — 2026-12-01
 
 ### Added

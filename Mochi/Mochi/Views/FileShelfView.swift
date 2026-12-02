@@ -127,7 +127,7 @@ struct FileShelfView: View {
             let index = current ?? 0
             selectedItemId = items[index].id
             ShelfQuickLook.shared.toggle(urls: items.map(\.url), index: index)
-        case .selectTab:
+        case .selectTab, .toggleLyrics:
             break
         }
     }

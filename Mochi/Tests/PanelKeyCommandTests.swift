@@ -26,6 +26,7 @@ final class PanelKeyCommandTests: XCTestCase {
         XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_Return), modifiers: []), .activate)
         XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_KeypadEnter), modifiers: []), .activate)
         XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_Space), modifiers: []), .quickLook)
+        XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_L), modifiers: []), .toggleLyrics)
     }
 
     func testModifiersDisableNavigationKeys() {
@@ -33,5 +34,6 @@ final class PanelKeyCommandTests: XCTestCase {
         XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_Return), modifiers: [.command]))
         XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_Space), modifiers: [.command]))
         XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_Space), modifiers: [.shift]))
+        XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_L), modifiers: [.command]))
     }
 }

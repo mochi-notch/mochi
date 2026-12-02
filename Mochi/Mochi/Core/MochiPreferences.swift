@@ -56,6 +56,11 @@ nonisolated enum MochiPreferences {
     static let showTimerInNotchKey = "showTimerInNotch"
     static let showApprovalInNotchKey = "showApprovalInNotch"
 
+    // MARK: Music
+
+    /// Look up synced lyrics on lrclib.net for the playing track. On unless turned off.
+    static let showLyricsKey = "showLyrics"
+
     // MARK: Behaviour
 
     static let hapticsEnabledKey = "hapticsEnabled"

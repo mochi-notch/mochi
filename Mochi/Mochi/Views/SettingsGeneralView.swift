@@ -76,6 +76,10 @@ struct SettingsGeneralView: View {
 
             Divider().background(MochiFill.separator)
 
+            MusicSettingsView()
+
+            Divider().background(MochiFill.separator)
+
             CalendarSettingsView()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

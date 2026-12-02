@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeWakeNotifications()
         startProviderServices()
         SpotifyService.shared.start()
+        LyricsService.shared.start()
         VolumeMonitor.shared.start()
         BrightnessMonitor.shared.start()
         VolumeKeyInterceptor.shared.applySetting()

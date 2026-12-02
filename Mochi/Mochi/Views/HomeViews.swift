@@ -10,6 +10,8 @@ nonisolated enum HomeLayout {
     /// Added above the strip so the cover has the same room above and below it.
     static let musicStripTopInset: CGFloat = 4
     static let fullPlayerHeight: CGFloat = 124
+    /// Lyrics on their own: about five lines, the sung one in the middle.
+    static let lyricsHeight: CGFloat = 170
     static let sectionSpacing: CGFloat = 10
     static let topPadding: CGFloat = 8
     static let bottomPadding: CGFloat = 2
@@ -20,7 +22,17 @@ nonisolated enum HomeLayout {
     }
 
     /// Height of the hover view below the camera row.
-    static func overviewHeight(forestClearance: CGFloat, sessionCount: Int, hasMusic: Bool, showingFullPlayer: Bool) -> CGFloat {
+    static func overviewHeight(
+        forestClearance: CGFloat,
+        sessionCount: Int,
+        hasMusic: Bool,
+        showingFullPlayer: Bool,
+        showingLyrics: Bool = false
+    ) -> CGFloat {
+        // Lyrics only: sessions, usage and the forest step aside.
+        if hasMusic && showingFullPlayer && showingLyrics {
+            return forestClearance + topPadding + lyricsHeight + bottomPadding
+        }
         var height = forestClearance + topPadding
         height += sessionCount == 0 ? emptyStateHeight : sessionListHeight(sessionCount: sessionCount)
         height += sectionSpacing + usageRowHeight

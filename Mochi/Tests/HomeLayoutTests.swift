@@ -27,6 +27,19 @@ final class HomeLayoutTests: XCTestCase {
         XCTAssertEqual(full - strip, HomeLayout.fullPlayerHeight - HomeLayout.musicStripHeight - HomeLayout.musicStripTopInset)
     }
 
+    func testLyricsOnlyReplacesSessionsAndUsage() {
+        let few = HomeLayout.overviewHeight(forestClearance: 0, sessionCount: 1, hasMusic: true, showingFullPlayer: true, showingLyrics: true)
+        let many = HomeLayout.overviewHeight(forestClearance: 0, sessionCount: 3, hasMusic: true, showingFullPlayer: true, showingLyrics: true)
+        XCTAssertEqual(few, many, "sessions are hidden while only lyrics show")
+        XCTAssertEqual(few, HomeLayout.topPadding + HomeLayout.lyricsHeight + HomeLayout.bottomPadding)
+    }
+
+    func testLyricsNeedTheFullPlayer() {
+        let strip = HomeLayout.overviewHeight(forestClearance: 0, sessionCount: 1, hasMusic: true, showingFullPlayer: false)
+        let stale = HomeLayout.overviewHeight(forestClearance: 0, sessionCount: 1, hasMusic: true, showingFullPlayer: false, showingLyrics: true)
+        XCTAssertEqual(strip, stale)
+    }
+
     func testNoSessionsStillLeavesRoomForAShortMessage() {
         let empty = HomeLayout.overviewHeight(forestClearance: 0, sessionCount: 0, hasMusic: false, showingFullPlayer: false)
         XCTAssertGreaterThan(empty, HomeLayout.emptyStateHeight)

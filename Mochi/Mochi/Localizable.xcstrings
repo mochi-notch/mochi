@@ -2055,6 +2055,76 @@
         }
       }
     },
+    "Back to the player": {
+      "comment": "VoiceOver label for the button that leaves lyrics-only mode.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレーヤーに戻る"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "플레이어로 돌아가기"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quay lại trình phát"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回播放器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回播放器"
+          }
+        }
+      }
+    },
+    "Back to the player (L)": {
+      "comment": "Tooltip for the button that leaves lyrics-only mode. L is the keyboard shortcut; keep it.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレーヤーに戻る (L)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "플레이어로 돌아가기 (L)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quay lại trình phát (L)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回播放器 (L)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回播放器 (L)"
+          }
+        }
+      }
+    },
     "Back to the small player": {
       "localizations": {
         "ja": {
@@ -5191,6 +5261,41 @@
         }
       }
     },
+    "Instrumental": {
+      "comment": "Shown in the lyrics area for a song with no words.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インストゥルメンタル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연주곡"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhạc không lời"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纯音乐"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "純音樂"
+          }
+        }
+      }
+    },
     "Interface Sounds": {
       "localizations": {
         "ja": {
@@ -5643,6 +5748,76 @@
         }
       }
     },
+    "Loading lyrics": {
+      "comment": "VoiceOver label while lyrics are being looked up.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌詞を読み込み中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가사 불러오는 중"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tải lời bài hát"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载歌词"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入歌詞"
+          }
+        }
+      }
+    },
+    "Lyrics from LRCLIB": {
+      "comment": "Settings toggle: look up synced lyrics on lrclib.net. LRCLIB is a proper name.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LRCLIB から歌詞を取得"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LRCLIB에서 가사 가져오기"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lời bài hát từ LRCLIB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 LRCLIB 获取歌词"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從 LRCLIB 取得歌詞"
+          }
+        }
+      }
+    },
     "Main": {
       "comment": "Marks the main display in the screen picker.",
       "localizations": {
@@ -5985,6 +6160,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "蘑菇洞穴"
+          }
+        }
+      }
+    },
+    "Music": {
+      "comment": "Settings group for the Spotify player and lyrics.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュージック"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhạc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音樂"
           }
         }
       }
@@ -6705,6 +6915,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "未驗證"
+          }
+        }
+      }
+    },
+    "Not synced": {
+      "comment": "Caption under lyrics that have no timestamps, so no line is highlighted.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期なし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동기화되지 않음"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đồng bộ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未同步"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未同步"
           }
         }
       }
@@ -9706,6 +9951,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "在收起的瀏海中顯示"
+          }
+        }
+      }
+    },
+    "Show only lyrics": {
+      "comment": "VoiceOver label for the button that expands the player to lyrics only.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌詞だけを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가사만 보기"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ hiện lời bài hát"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅显示歌词"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅顯示歌詞"
+          }
+        }
+      }
+    },
+    "Show only lyrics (L)": {
+      "comment": "Tooltip for the button that expands the player to lyrics only. L is the keyboard shortcut; keep it.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌詞だけを表示 (L)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가사만 보기 (L)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ hiện lời bài hát (L)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅显示歌词 (L)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅顯示歌詞 (L)"
           }
         }
       }

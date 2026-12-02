@@ -46,6 +46,8 @@ struct ExpandedPanelView: View {
     /// Room left at the top for the forest, which NotchContentView draws behind this view.
     var forestClearance: CGFloat = 0
     @Binding var showingFullPlayer: Bool
+    /// The full player shows only lyrics (when the track has them).
+    @Binding var showingLyrics: Bool
     /// Reports how tall Home's overview really is, so the panel hugs it.
     var onHomeOverviewHeight: (CGFloat) -> Void = { _ in }
     /// A session asking for permission, shown as the compact approval drop-down.
@@ -54,6 +56,7 @@ struct ExpandedPanelView: View {
     var onApprovalAnswered: () -> Void = {}
     @ObservedObject private var focusTimer = FocusTimer.shared
     @ObservedObject private var spotify = SpotifyService.shared
+    @ObservedObject private var lyrics = LyricsService.shared
 
     static let compactHeaderClearance: CGFloat = 0
     static let compactFeedMaxHeight: CGFloat = 320
@@ -78,6 +81,7 @@ struct ExpandedPanelView: View {
         panelTab: PanelTab = .home,
         forestClearance: CGFloat = 0,
         showingFullPlayer: Binding<Bool> = .constant(false),
+        showingLyrics: Binding<Bool> = .constant(false),
         onHomeOverviewHeight: @escaping (CGFloat) -> Void = { _ in },
         approvalSession: SessionData? = nil,
         onApprovalOpenFeed: @escaping () -> Void = {},
@@ -90,6 +94,7 @@ struct ExpandedPanelView: View {
         self.panelTab = panelTab
         self.forestClearance = forestClearance
         _showingFullPlayer = showingFullPlayer
+        _showingLyrics = showingLyrics
         self.sessionStore = sessionStore
         self.usageService = usageService
         self.codexUsageService = codexUsageService
@@ -817,59 +822,30 @@ struct ExpandedPanelView: View {
             forestSpacer
 
             VStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
-                if focusTimer.isVisible {
-                    HomeTimerRow(timer: focusTimer)
+                if !isShowingLyrics {
+                    homeOverviewAgents
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-                let sessions = sessionStore.sortedSessions
-                if sessions.isEmpty {
-                    homeEmptyState
-                } else {
-                    ScrollViewReader { listProxy in
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 0) {
-                            ForEach(sessions, id: \.id) { session in
-                                HomeSessionRow(
-                                    session: session,
-                                    title: sessionStore.displayTitle(for: session),
-                                    onOpen: { openSessionFeed(session) },
-                                    onJump: { TerminalJumpService.shared.jump(to: session) },
-                                    onDismiss: { MochiStateMachine.shared.dismissSession(matchingStableId: session.id) },
-                                    isKeyboardHighlighted: keyboardSessionId == session.id
-                                )
-                                .id(session.id)
-                            }
-                        }
-                    }
-                    .onChange(of: keyboardSessionId) { _, id in
-                        if let id { listProxy.scrollTo(id) }
-                    }
-                    }
-                    .frame(height: HomeLayout.sessionListHeight(sessionCount: sessions.count) * panelScale)
-                }
-
-                connectedUsageBars
 
                 if spotify.track != nil {
-                    Rectangle()
-                        .fill(MochiFill.separator)
-                        .frame(height: 1)
+                    if !isShowingLyrics {
+                        Rectangle()
+                            .fill(MochiFill.separator)
+                            .frame(height: 1)
+                            .transition(.opacity)
+                    }
 
                     if showingFullPlayer {
-                        MusicPanelView()
-                            .frame(height: HomeLayout.fullPlayerHeight * panelScale, alignment: .top)
-                            .overlay(alignment: .topTrailing) {
-                                Button { showingFullPlayer = false } label: {
-                                    Image(systemName: "chevron.down")
-                                        .foregroundColor(MochiInk.secondary)
-                                        .panelIcon(size: 10, weight: .semibold)
-                                        .frame(width: 24, height: 20)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .help("Back to the small player")
-                            }
-                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        MusicPanelView(
+                            isLyricsExpanded: isShowingLyrics,
+                            onToggleLyrics: { setShowingLyrics(!isShowingLyrics) },
+                            onCollapse: { showingFullPlayer = false }
+                        )
+                        .frame(
+                            height: (isShowingLyrics ? HomeLayout.lyricsHeight : HomeLayout.fullPlayerHeight) * panelScale,
+                            alignment: .top
+                        )
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                     } else {
                         MusicStripView(onExpand: { showingFullPlayer = true })
                             .frame(height: HomeLayout.musicStripHeight * panelScale)
@@ -902,10 +878,64 @@ struct ExpandedPanelView: View {
         }
     }
 
+    /// Lyrics only, no sessions or usage. NotchContentView works out the same thing for the panel height.
+    private var isShowingLyrics: Bool {
+        LyricsPresentation.isShowing(
+            fullPlayer: showingFullPlayer,
+            lyricsRequested: showingLyrics,
+            hasTrack: spotify.track != nil,
+            state: lyrics.state
+        )
+    }
+
+    private func setShowingLyrics(_ show: Bool) {
+        withAnimation(LyricsPresentation.animation(opening: show, reduceMotion: reduceMotion)) {
+            showingLyrics = show
+        }
+    }
+
+    /// The timer, the session rows and the usage bars: everything on Home above the music.
+    private var homeOverviewAgents: some View {
+        VStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
+            if focusTimer.isVisible {
+                HomeTimerRow(timer: focusTimer)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            let sessions = sessionStore.sortedSessions
+            if sessions.isEmpty {
+                homeEmptyState
+            } else {
+                ScrollViewReader { listProxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        ForEach(sessions, id: \.id) { session in
+                            HomeSessionRow(
+                                session: session,
+                                title: sessionStore.displayTitle(for: session),
+                                onOpen: { openSessionFeed(session) },
+                                onJump: { TerminalJumpService.shared.jump(to: session) },
+                                onDismiss: { MochiStateMachine.shared.dismissSession(matchingStableId: session.id) },
+                                isKeyboardHighlighted: keyboardSessionId == session.id
+                            )
+                            .id(session.id)
+                        }
+                    }
+                }
+                .onChange(of: keyboardSessionId) { _, id in
+                    if let id { listProxy.scrollTo(id) }
+                }
+                }
+                .frame(height: HomeLayout.sessionListHeight(sessionCount: sessions.count) * panelScale)
+            }
+
+            connectedUsageBars
+        }
+    }
+
     /// Arrow keys walk the home session list; Return opens the highlighted session.
     private func handleHomeKeyCommand(_ command: PanelKeyCommand) {
         guard panelTab == .home, !showingSettings, !showingSessionActivity, !showingUsageDetail,
-              approvalSession == nil else { return }
+              approvalSession == nil, !isShowingLyrics else { return }
         let sessions = sessionStore.sortedSessions
         guard !sessions.isEmpty else { return }
         let current = keyboardSessionId.flatMap { id in sessions.firstIndex { $0.id == id } }

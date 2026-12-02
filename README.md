@@ -19,7 +19,7 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 - Volume level when you change it (optionally replacing the macOS volume pop-up), a countdown timer, and a music waveform tinted from the album art.
 
 **Tabs** (switch by resting the pointer on them)
-- **Home**: the island, your sessions, usage and a Spotify strip.
+- **Home**: the island, your sessions, usage and a Spotify strip. The full player shows synced lyrics beside the controls; expand them (or press **L**) to see only the lyrics, and **Esc** to go back.
 - **Files**: drop files on the notch to keep them on a shelf or AirDrop them.
 - **Calendar**: a month you can click through and the day's events, with **Join** for meeting links.
 - **System**: live CPU and memory graphs.
@@ -28,7 +28,7 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 - Hover timing presets and sliders, haptics, and hiding in full-screen apps.
 - Choose what the closed notch shows, glass strength, which calendars to show, and which agents to connect.
 
-Everything runs on your Mac. Mochi only goes online to download Spotify album art and, if you turn it on, for emotion analysis with your own key.
+Everything runs on your Mac. Mochi only goes online to download Spotify album art, to look up lyrics on [LRCLIB](https://lrclib.net) (turn off under Settings › Music) and, if you turn it on, for emotion analysis with your own key.
 
 ## Requirements
 

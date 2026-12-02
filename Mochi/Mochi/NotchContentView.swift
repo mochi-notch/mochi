@@ -79,6 +79,9 @@ struct NotchContentView: View {
     @State private var panelTab: PanelTab = .home
     @ObservedObject private var spotify = SpotifyService.shared
     @State private var showingFullPlayer = false
+    /// The full player asked to show only lyrics. Only takes effect while the track has them.
+    @State private var showingLyrics = false
+    @ObservedObject private var lyrics = LyricsService.shared
     @AppStorage(MochiPreferences.showVolumeInNotchKey) private var showVolumeInNotch = true
     @AppStorage(MochiPreferences.showMusicInNotchKey) private var showMusicInNotch = true
     @AppStorage(MochiPreferences.showTimerInNotchKey) private var showTimerInNotch = true
@@ -205,7 +208,7 @@ struct NotchContentView: View {
     private var shouldRenderGrassIsland: Bool {
         Self.shouldRenderGrassIsland(
             isExpanded: isExpanded,
-            showingPanelSettings: showingPanelSettings || panelTab != .home || isShowingApprovalPeek,
+            showingPanelSettings: showingPanelSettings || panelTab != .home || isShowingApprovalPeek || isShowingLyrics,
             mode: panelMode,
             keepsGrassIslandRenderedForHandoff: spriteHandoff?.keepsGrassIslandRendered == true
         )
@@ -214,7 +217,7 @@ struct NotchContentView: View {
     private var shouldShowGrassIsland: Bool {
         Self.shouldShowGrassIsland(
             isExpanded: isExpanded,
-            showingPanelSettings: showingPanelSettings || panelTab != .home || isShowingApprovalPeek,
+            showingPanelSettings: showingPanelSettings || panelTab != .home || isShowingApprovalPeek || isShowingLyrics,
             mode: panelMode
         )
     }
@@ -432,7 +435,7 @@ struct NotchContentView: View {
 
     /// Room for the forest at the top of Home (it is drawn behind the panel content).
     private var forestClearance: CGFloat {
-        guard showGrassIsland, !isShowingApprovalPeek else { return 0 }
+        guard showGrassIsland, !isShowingApprovalPeek, !isShowingLyrics else { return 0 }
         return NotchConstants.expandedContentHeight(notchHeight: notchSize.height) * 0.3
     }
 
@@ -467,7 +470,8 @@ struct NotchContentView: View {
                 forestClearance: forestClearance,
                 sessionCount: sessionStore.activeSessionCount,
                 hasMusic: spotify.track != nil,
-                showingFullPlayer: showingFullPlayer
+                showingFullPlayer: showingFullPlayer,
+                showingLyrics: isShowingLyrics
             )
         }
     }
@@ -499,6 +503,30 @@ struct NotchContentView: View {
 
     private var isShowingApprovalPeek: Bool {
         isExpanded && panelTab == .home && !showingPanelSettings && approvalPeekSession != nil
+    }
+
+    /// Home shows only the lyrics: no forest, sessions or usage, and Escape closes the lyrics first.
+    private var isShowingLyrics: Bool {
+        isExpanded && panelTab == .home && !showingPanelSettings && !isShowingApprovalPeek
+            && !showingUsageDetail && !showingSessionActivity
+            && LyricsPresentation.isShowing(
+                fullPlayer: showingFullPlayer,
+                lyricsRequested: showingLyrics,
+                hasTrack: spotify.track != nil,
+                state: lyrics.state
+            )
+    }
+
+    /// L on Home: open the player straight onto the lyrics, or go back to the player.
+    private func toggleLyricsFromKeyboard() {
+        guard panelTab == .home, !showingPanelSettings, !isShowingApprovalPeek,
+              !showingUsageDetail, !showingSessionActivity,
+              spotify.track != nil, lyrics.state.hasLyrics else { return }
+        let show = !isShowingLyrics
+        withAnimation(LyricsPresentation.animation(opening: show, reduceMotion: accessibilityReduceMotion)) {
+            if show { showingFullPlayer = true }
+            showingLyrics = show
+        }
     }
 
     // MARK: Priority for the closed notch
@@ -680,6 +708,13 @@ struct NotchContentView: View {
                 sessionStore.cancelPendingQuestion(in: activeSession.sessionKey)
                 return
             }
+            // First Escape leaves lyrics for the player; the next one closes the panel.
+            if isShowingLyrics {
+                withAnimation(LyricsPresentation.animation(opening: false, reduceMotion: accessibilityReduceMotion)) {
+                    showingLyrics = false
+                }
+                return
+            }
             panelManager.collapse()
         }
         .onChange(of: isExpanded) { wasExpanded, expanded in
@@ -722,7 +757,12 @@ struct NotchContentView: View {
             panelTab = .files
         }
         .onReceive(NotificationCenter.default.publisher(for: .mochiPanelKeyCommand)) { notification in
-            guard isExpanded, case .selectTab(let tab)? = notification.object as? PanelKeyCommand else { return }
+            guard isExpanded, let command = notification.object as? PanelKeyCommand else { return }
+            if command == .toggleLyrics {
+                toggleLyricsFromKeyboard()
+                return
+            }
+            guard case .selectTab(let tab) = command else { return }
             showingPanelSettings = false
             showingUsageDetail = false
             showingSessionActivity = false
@@ -740,6 +780,10 @@ struct NotchContentView: View {
         }
         .onChange(of: isMusicPlaying) { _, _ in
             panelManager.refreshIdleMode()
+        }
+        // Lyrics mode belongs to the full player: closing the player (or the panel) forgets it.
+        .onChange(of: showingFullPlayer) { _, showing in
+            if !showing { showingLyrics = false }
         }
         .animation(MochiMotion.standard, value: isMusicPlaying)
         .environment(\.isAnimationPaused, animationVisibility.isPaused)
@@ -771,6 +815,7 @@ struct NotchContentView: View {
                         panelTab: panelTab,
                         forestClearance: forestClearance * panelScale,
                         showingFullPlayer: $showingFullPlayer,
+                        showingLyrics: $showingLyrics,
                         onHomeOverviewHeight: { height in
                             if abs((measuredHomeOverviewHeight ?? 0) - height) > 0.5 {
                                 measuredHomeOverviewHeight = height

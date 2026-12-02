@@ -72,7 +72,7 @@ final class NotchPanel: NSPanel {
         }
         if let command = PanelKeyCommand.command(keyCode: event.keyCode, modifiers: modifiers) {
             switch command {
-            case .move, .activate, .quickLook:
+            case .move, .activate, .quickLook, .toggleLyrics:
                 NotificationCenter.default.post(name: .mochiPanelKeyCommand, object: command)
                 return
             case .selectTab:

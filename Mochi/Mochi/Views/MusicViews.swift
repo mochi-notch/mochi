@@ -162,17 +162,33 @@ nonisolated struct WaveformPalette: Equatable, Sendable {
 
 // MARK: - Music tab
 
-/// Compact now-playing card: cover on the left; title, artist, progress and controls on the right.
+/// Now-playing card: cover on the left; title, artist, progress and controls on the right.
+/// When the track has lyrics they get the right half, and `isLyricsExpanded` gives them the whole card.
 struct MusicPanelView: View {
     @ObservedObject var spotify: SpotifyService = .shared
+    @ObservedObject var lyrics: LyricsService = .shared
+    var isLyricsExpanded = false
+    var onToggleLyrics: () -> Void = {}
+    /// Back to the small strip. nil hides the button.
+    var onCollapse: (() -> Void)?
 
     static let artworkSize: CGFloat = 112
+    /// Smaller cover when the lyrics take half the card.
+    static let compactArtworkSize: CGFloat = 52
     static let spotifyGreen = Color(red: 0.12, green: 0.84, blue: 0.38)
 
     var body: some View {
         Group {
             if let track = spotify.track {
-                player(for: track)
+                // While the next song's lyrics load, keep whichever layout the last song had,
+                // so neither songs with lyrics nor songs without them flash the other layout.
+                if lyrics.state.hasLyrics
+                    || (lyrics.state == .loading && (isLyricsExpanded || lyrics.previousTrackHadLyrics)) {
+                    playerWithLyrics(for: track)
+                } else {
+                    player(for: track)
+                        .overlay(alignment: .topTrailing) { collapseButton }
+                }
             } else {
                 emptyState
             }
@@ -183,7 +199,7 @@ struct MusicPanelView: View {
 
     private func player(for track: SpotifyTrack) -> some View {
         HStack(alignment: .center, spacing: 16) {
-            artwork
+            artwork(size: Self.artworkSize)
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(track.title)
@@ -206,9 +222,77 @@ struct MusicPanelView: View {
         }
     }
 
-    private var artwork: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+    /// Player on the left, lyrics on the right. Expanded, the player slides out and the
+    /// same lyrics column widens to fill the card.
+    private func playerWithLyrics(for track: SpotifyTrack) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            if !isLyricsExpanded {
+                compactPlayer(for: track)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity.combined(with: .move(edge: .leading)))
+
+                Rectangle()
+                    .fill(MochiFill.separator)
+                    .frame(width: 1)
+                    .padding(.vertical, 8)
+                    .transition(.opacity)
+            }
+
+            LyricsColumnView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .topTrailing) {
+                    if lyrics.state.hasLyrics {
+                        LyricsToggleButton(isExpanded: isLyricsExpanded, action: onToggleLyrics)
+                    }
+                }
+        }
+    }
+
+    private func compactPlayer(for track: SpotifyTrack) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+                artwork(size: Self.compactArtworkSize)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .panelFont(.title, weight: .bold)
+                    Text(track.artist)
+                        .foregroundColor(spotify.palette.start.opacity(0.85))
+                        .lineLimit(1)
+                        .panelFont(.headline, weight: .medium)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                collapseButton
+            }
+
+            progress(for: track)
+                .padding(.top, 8)
+
+            controls
+                .padding(.top, 4)
+        }
+    }
+
+    @ViewBuilder
+    private var collapseButton: some View {
+        if let onCollapse {
+            Button(action: onCollapse) {
+                Image(systemName: "chevron.down")
+                    .foregroundColor(MochiInk.secondary)
+                    .panelIcon(size: 10, weight: .semibold)
+                    .frame(width: 24, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Back to the small player")
+        }
+    }
+
+    private func artwork(size: CGFloat) -> some View {
+        let radius = size >= Self.artworkSize ? 14 : 10
+        return ZStack {
+            RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous)
                 .fill(MochiFill.secondary)
             if let image = spotify.artwork {
                 Image(nsImage: image)
@@ -217,19 +301,20 @@ struct MusicPanelView: View {
             } else {
                 Image(systemName: "music.note")
                     .foregroundColor(spotify.palette.start)
-                    .panelIcon(size: 28, weight: .semibold)
+                    .panelIcon(size: size >= Self.artworkSize ? 28 : 18, weight: .semibold)
             }
         }
-        .frame(width: Self.artworkSize, height: Self.artworkSize)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous))
         .overlay(alignment: .bottomTrailing) {
             // Small Spotify badge, like the system media widget.
+            let badge: CGFloat = size >= Self.artworkSize ? 22 : 16
             Image(systemName: "waveform")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: badge * 0.45, weight: .bold))
                 .foregroundColor(.black)
-                .frame(width: 22, height: 22)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Self.spotifyGreen))
-                .offset(x: 5, y: 5)
+                .frame(width: badge, height: badge)
+                .background(RoundedRectangle(cornerRadius: badge * 0.27, style: .continuous).fill(Self.spotifyGreen))
+                .offset(x: badge * 0.23, y: badge * 0.23)
         }
         .contentShape(Rectangle())
         .onTapGesture { spotify.openSpotify() }
