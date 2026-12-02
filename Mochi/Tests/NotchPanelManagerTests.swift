@@ -121,6 +121,22 @@ final class NotchPanelManagerTests: XCTestCase {
         XCTAssertEqual(manager.collapsedMode, .normalCollapsed)
     }
 
+    func testHasCursorEnteredExpandedPanelTracksHoverAndResetsOnCollapse() async {
+        let defaults = makeDefaults()
+        let sessionCount = SessionCountBox(1)
+        let manager = makeManager(sessionCount: sessionCount, defaults: defaults)
+
+        configureGeometry(for: manager)
+        manager.expand()
+        XCTAssertFalse(manager.hasCursorEnteredExpandedPanel)
+
+        manager.handleExpandedPanelHoverEntered()
+        XCTAssertTrue(manager.hasCursorEnteredExpandedPanel)
+
+        manager.collapse()
+        XCTAssertFalse(manager.hasCursorEnteredExpandedPanel)
+    }
+
     func testFirstSessionStartExitsCompactIdle() async {
         let defaults = makeDefaults()
         defaults.set(false, forKey: AppSettings.showSpriteWhenIdleKey)

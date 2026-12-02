@@ -550,6 +550,11 @@ struct NotchContentView: View {
                 panelManager.expand()
             }
         }
+        // Once the user hovers into a panel that opened by itself, it can take keyboard focus
+        // (number shortcuts, Esc). Clicks are already covered by NotchPanel.sendEvent.
+        .onChange(of: panelManager.hasCursorEnteredExpandedPanel) { _, entered in
+            if entered && isExpanded { makePanelKey() }
+        }
         .onChange(of: focusTimer.isVisible) { _, _ in panelManager.refreshIdleMode() }
         .onChange(of: collapsedExtraWidth, initial: true) { _, width in
             panelManager.setCollapsedExtraWidth(width)
@@ -1257,10 +1262,18 @@ struct NotchContentView: View {
         }
     }
 
+    /// An approval drop-down opens on its own and must not take keystrokes from the terminal.
+    static func shouldTakeKeyFocusOnExpand(expanded: Bool, openedForApproval: Bool) -> Bool {
+        expanded && !openedForApproval
+    }
+
     private func updateKeyboardFocus(for expanded: Bool) {
-        guard expanded,
-              let panel = NSApp.windows.first(where: { $0 is NotchPanel }) else { return }
-        panel.makeKey()
+        guard Self.shouldTakeKeyFocusOnExpand(expanded: expanded, openedForApproval: openedForApproval) else { return }
+        makePanelKey()
+    }
+
+    private func makePanelKey() {
+        NSApp.windows.first(where: { $0 is NotchPanel })?.makeKey()
     }
 
     private func toggleMute() {
