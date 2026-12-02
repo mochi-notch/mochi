@@ -47,8 +47,9 @@ final class NotchWidthTests: XCTestCase {
             contentWidth: NotchConstants.expandedPanelContentWidth,
             notchWidth: 200
         )
-        // Two tab buttons (32 each, plus the pill's padding), the 28 pt timer button and spacing.
-        let minimumSide: CGFloat = 4 + (32 * 2 + 6) + 4 + 28
+        // Two tab buttons (32 each, plus the pill's padding), the 28 pt timer button and spacing:
+        // 4 + (32 * 2 + 6) + 4 + 28. Written out because the summed literal times out the type checker.
+        let minimumSide: CGFloat = 106
         XCTAssertGreaterThanOrEqual(side, minimumSide)
     }
 }
