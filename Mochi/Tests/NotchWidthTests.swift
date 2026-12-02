@@ -48,6 +48,7 @@ final class NotchWidthTests: XCTestCase {
             notchWidth: 200
         )
         // Two tab buttons (32 each, plus the pill's padding), the 28 pt timer button and spacing.
-        XCTAssertGreaterThanOrEqual(side, 4 + (32 * 2 + 6) + 4 + 28)
+        let minimumSide: CGFloat = 4 + (32 * 2 + 6) + 4 + 28
+        XCTAssertGreaterThanOrEqual(side, minimumSide)
     }
 }
