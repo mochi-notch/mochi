@@ -21,6 +21,8 @@ struct SettingsGeneralView: View {
 
             SoundPickerView()
 
+            PreferenceToggleRow(icon: "speaker.wave.1", title: "Interface Sounds", key: MochiPreferences.uiSoundsKey, defaultValue: false)
+
             SettingsRowView(icon: "keyboard", title: "Toggle Panel") {
                 ShortcutRecorderView(
                     shortcut: panelToggleShortcut,
@@ -45,6 +47,8 @@ struct SettingsGeneralView: View {
             HoverTimingSettingsView()
 
             PreferenceToggleRow(icon: "hand.tap", title: "Haptic Feedback", key: MochiPreferences.hapticsEnabledKey)
+
+            PreferenceToggleRow(icon: "moon", title: "Stay Quiet When Sharing or in Focus", key: MochiPreferences.quietModeKey)
 
             PreferenceToggleRow(
                 icon: "arrow.up.left.and.arrow.down.right",

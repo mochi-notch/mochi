@@ -151,6 +151,28 @@ struct ApprovalPeekView: View {
     let onOpenFeed: () -> Void
 
     @State private var hoveredIndex: Int?
+    /// `.key` only once the panel has keyboard focus. An approval that opens by itself leaves
+    /// focus in the terminal, so Return can't reach Allow until the pointer enters the panel.
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    private var panelHasKeyFocus: Bool { controlActiveState == .key }
+
+    /// The ↩ hint promises Return will answer, so it shows only when Return can reach the panel.
+    nonisolated static func showsReturnHint(style: AnswerStyle, canAnswerHere: Bool, panelHasKeyFocus: Bool) -> Bool {
+        style == .primary && canAnswerHere && panelHasKeyFocus
+    }
+
+    /// The option Return answers with: the primary (Allow) button, only when the hint shows.
+    /// NotchPanel turns Return into `PanelKeyCommand.activate` before AppKit's default-button
+    /// handling sees it, so the drop-down answers from that command rather than a keyboard shortcut.
+    nonisolated static func returnKeyAnswerIndex(for question: PendingQuestion?, canAnswerHere: Bool, panelHasKeyFocus: Bool) -> Int? {
+        guard let question,
+              let primary = buttonOrder(for: question).first(where: { $0.style == .primary }),
+              showsReturnHint(style: primary.style, canAnswerHere: canAnswerHere, panelHasKeyFocus: panelHasKeyFocus) else {
+            return nil
+        }
+        return primary.index
+    }
 
     private var question: PendingQuestion? { session.pendingQuestions.first }
     private var tint: Color { session.provider.accentColor }
@@ -183,7 +205,10 @@ struct ApprovalPeekView: View {
             if canAnswerHere, let question {
                 HStack(spacing: 8) {
                     ForEach(Self.buttonOrder(for: question), id: \.index) { option in
-                        answerButton(option.title, style: option.style, index: option.index) { onAnswer(option.index) }
+                        answerButton(option.title, style: option.style, index: option.index) {
+                            if option.style != .plain { HapticService.shared.playConfirm() }
+                            onAnswer(option.index)
+                        }
                     }
                 }
             } else {
@@ -191,6 +216,14 @@ struct ApprovalPeekView: View {
                     .foregroundColor(MochiInk.secondary)
                     .panelFont(.footnote)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiPanelKeyCommand)) { notification in
+            guard notification.object as? PanelKeyCommand == .activate,
+                  let index = Self.returnKeyAnswerIndex(for: question, canAnswerHere: canAnswerHere, panelHasKeyFocus: panelHasKeyFocus) else {
+                return
+            }
+            HapticService.shared.playConfirm()
+            onAnswer(index)
         }
     }
 
@@ -287,9 +320,9 @@ struct ApprovalPeekView: View {
     @ViewBuilder
     private func answerButton(_ title: String, style: AnswerStyle, index: Int, action: @escaping () -> Void) -> some View {
         if style == .primary {
+            // Return is handled by the .activate panel command above, not a keyboard shortcut.
             answerButtonBody(title, style: style, index: index, action: action)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityHint("Press Return")
+                .accessibilityHint(panelHasKeyFocus ? "Press Return" : "")
         } else {
             answerButtonBody(title, style: style, index: index, action: action)
         }
@@ -297,7 +330,7 @@ struct ApprovalPeekView: View {
 
     private func answerButtonBody(_ title: String, style: AnswerStyle, index: Int, action: @escaping () -> Void) -> some View {
         let isHovered = hoveredIndex == index
-        let showsReturnHint = style == .primary && canAnswerHere
+        let showsReturnHint = Self.showsReturnHint(style: style, canAnswerHere: canAnswerHere, panelHasKeyFocus: panelHasKeyFocus)
         return Button(action: action) {
             HStack(spacing: 4) {
                 Text(title)

@@ -543,9 +543,10 @@ struct NotchContentView: View {
                 }
                 return
             }
+            UISoundService.shared.play(.approvalArrived)
             if isExpanded {
                 presentPendingAnswer()
-            } else if showApprovalInNotch {
+            } else if showApprovalInNotch && !QuietModeDetector.shouldStayQuiet() {
                 // Drop down on its own, like a phone's live activity.
                 openedForApproval = true
                 panelManager.expand()
@@ -719,6 +720,15 @@ struct NotchContentView: View {
             showingUsageDetail = false
             showingSessionActivity = false
             panelTab = .files
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiPanelKeyCommand)) { notification in
+            guard isExpanded, case .selectTab(let tab)? = notification.object as? PanelKeyCommand else { return }
+            showingPanelSettings = false
+            showingUsageDetail = false
+            showingSessionActivity = false
+            showingFullPlayer = false
+            approvalPeekSessionId = nil
+            withAnimation(PanelTabSwitcher.switchAnimation) { panelTab = tab }
         }
         .onChange(of: sessionStore.activeSessionCount) { _, count in
             if count == 0 {

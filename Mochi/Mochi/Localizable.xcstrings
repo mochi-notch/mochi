@@ -5191,6 +5191,40 @@
         }
       }
     },
+    "Interface Sounds": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インターフェースサウンド"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인터페이스 사운드"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Âm thanh giao diện"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "界面音效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "介面音效"
+          }
+        }
+      }
+    },
     "Invalid": {
       "comment": "Status badge: the API key or URL was rejected.",
       "localizations": {
@@ -10152,6 +10186,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "開始計時"
+          }
+        }
+      }
+    },
+    "Stay Quiet When Sharing or in Focus": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有中や集中モード中は静かにする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 공유 또는 집중 모드 중에는 조용히 유지"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ yên lặng khi chia sẻ màn hình hoặc đang bật Focus"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享屏幕或专注模式时保持安静"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享螢幕或專注模式時保持安靜"
           }
         }
       }

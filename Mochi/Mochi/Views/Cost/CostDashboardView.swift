@@ -219,9 +219,6 @@ struct CostDashboardView: View {
     private static let unselectedDayOpacity = 0.55
 
     private func select(_ entry: DailyCostReport.DayEntry?) {
-        if let entry, entry.id != selected?.id, !entry.segments.isEmpty {
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-        }
         selected = entry
     }
 

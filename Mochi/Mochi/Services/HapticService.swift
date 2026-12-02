@@ -5,27 +5,16 @@ import Foundation
 final class HapticService {
     static let shared = HapticService()
 
-    private static let hoverCooldown: TimeInterval = 0.12
-
-    private var lastHoverClickAt: Date?
-
     private init() {}
 
     private var isEnabled: Bool {
         MochiPreferences.bool(MochiPreferences.hapticsEnabledKey)
     }
 
-    func playHoverClick() {
+    /// A firmer tick for committed actions (Allow, a file drop), not for hovering.
+    func playConfirm() {
         guard isEnabled else { return }
-        let now = Date()
-        if let lastHoverClickAt,
-           now.timeIntervalSince(lastHoverClickAt) < Self.hoverCooldown {
-            return
-        }
-
-        lastHoverClickAt = now
-        // Alignment feedback reads like a light trackpad click on supported Macs.
-        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
     }
 
     func playToggle() {

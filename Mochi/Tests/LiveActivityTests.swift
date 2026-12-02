@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import XCTest
 @testable import Mochi
 
@@ -34,6 +35,38 @@ final class LiveActivityTests: XCTestCase {
         let order = ApprovalPeekView.buttonOrder(for: question)
         XCTAssertEqual(order.map(\.index), [2, 1, 0])
         XCTAssertEqual(order.last?.style, .primary)
+    }
+
+    /// An approval that opens by itself leaves focus in the terminal, so the ↩ hint must wait.
+    func testReturnHintShowsOnlyWhenPanelHasKeyFocus() {
+        XCTAssertTrue(ApprovalPeekView.showsReturnHint(style: .primary, canAnswerHere: true, panelHasKeyFocus: true))
+        XCTAssertFalse(ApprovalPeekView.showsReturnHint(style: .primary, canAnswerHere: true, panelHasKeyFocus: false))
+        XCTAssertFalse(ApprovalPeekView.showsReturnHint(style: .primary, canAnswerHere: false, panelHasKeyFocus: true))
+        XCTAssertFalse(ApprovalPeekView.showsReturnHint(style: .secondary, canAnswerHere: true, panelHasKeyFocus: true))
+        XCTAssertFalse(ApprovalPeekView.showsReturnHint(style: .plain, canAnswerHere: true, panelHasKeyFocus: true))
+    }
+
+    /// Return answers Allow (never Deny or Always allow), and only when the panel has focus.
+    func testReturnKeyAnswersAllowOnlyWithKeyFocus() {
+        let question = PendingQuestion(
+            question: "Run a command?",
+            header: nil,
+            options: [
+                (label: PermissionRequestDecision.allowOnceLabel, description: nil),
+                (label: PermissionRequestDecision.allowAndRememberLabel, description: nil),
+                (label: PermissionRequestDecision.denyLabel, description: nil),
+            ]
+        )
+        XCTAssertEqual(ApprovalPeekView.returnKeyAnswerIndex(for: question, canAnswerHere: true, panelHasKeyFocus: true), 0)
+        XCTAssertNil(ApprovalPeekView.returnKeyAnswerIndex(for: question, canAnswerHere: true, panelHasKeyFocus: false))
+        XCTAssertNil(ApprovalPeekView.returnKeyAnswerIndex(for: question, canAnswerHere: false, panelHasKeyFocus: true))
+        XCTAssertNil(ApprovalPeekView.returnKeyAnswerIndex(for: nil, canAnswerHere: true, panelHasKeyFocus: true))
+    }
+
+    /// The panel must keep mapping Return and keypad Enter to .activate for the drop-down to hear it.
+    func testReturnMapsToActivatePanelCommand() {
+        XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_Return), modifiers: []), .activate)
+        XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_KeypadEnter), modifiers: []), .activate)
     }
 }
 

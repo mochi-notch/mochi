@@ -39,6 +39,8 @@ struct HomeSessionRow: View {
     let onOpen: () -> Void
     let onJump: () -> Void
     let onDismiss: () -> Void
+    /// Lit like hover while the arrow keys are on this row.
+    var isKeyboardHighlighted = false
     @State private var isHovered = false
 
     private var needsYou: Bool { !session.pendingQuestions.isEmpty }
@@ -82,7 +84,7 @@ struct HomeSessionRow: View {
             .frame(height: HomeLayout.sessionRowHeight)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isHovered ? MochiFill.tertiary : Color.clear)
+                    .fill(isHovered || isKeyboardHighlighted ? MochiFill.tertiary : Color.clear)
             )
             .contentShape(Rectangle())
         }
@@ -180,6 +182,13 @@ struct MusicStripView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Next track")
             }
+            .background(ScrollSwipeCatcher(axis: .horizontal) { swipe in
+                switch swipe {
+                case .left: spotify.nextTrack()
+                case .right: spotify.previousTrack()
+                case .up, .down: break
+                }
+            })
         }
     }
 

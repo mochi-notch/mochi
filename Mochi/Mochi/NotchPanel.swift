@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Quartz
 
 /// A borderless, transparent panel positioned at the MacBook notch area
 final class NotchPanel: NSPanel {
@@ -47,6 +48,16 @@ final class NotchPanel: NSPanel {
         super.sendEvent(event)
     }
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if let command = PanelKeyCommand.command(keyCode: event.keyCode, modifiers: modifiers),
+           case .selectTab = command {
+            NotificationCenter.default.post(name: .mochiPanelKeyCommand, object: command)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func keyDown(with event: NSEvent) {
         if event.keyCode == UInt16(kVK_Escape) {
             NotificationCenter.default.post(name: .mochiShouldCollapse, object: nil)
@@ -54,6 +65,20 @@ final class NotchPanel: NSPanel {
         }
 
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        // Text fields keep their arrows, space and return.
+        if firstResponder is NSTextView {
+            super.keyDown(with: event)
+            return
+        }
+        if let command = PanelKeyCommand.command(keyCode: event.keyCode, modifiers: modifiers) {
+            switch command {
+            case .move, .activate, .quickLook:
+                NotificationCenter.default.post(name: .mochiPanelKeyCommand, object: command)
+                return
+            case .selectTab:
+                break
+            }
+        }
         if modifiers.isEmpty,
            let character = event.charactersIgnoringModifiers?.first,
            let optionNumber = Int(String(character)),
@@ -66,6 +91,20 @@ final class NotchPanel: NSPanel {
         }
 
         super.keyDown(with: event)
+    }
+
+    // MARK: Quick Look (the Files shelf)
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = ShelfQuickLook.shared
+        panel.delegate = ShelfQuickLook.shared
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = nil
+        panel.delegate = nil
     }
 
     nonisolated static func isMiniaturizeShortcut(_ event: NSEvent) -> Bool {
