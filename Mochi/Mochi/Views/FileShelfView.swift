@@ -1,0 +1,203 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Files tab. With an empty shelf it's just the two drop targets; the shelf only appears
+/// once something is on it. The drop itself is received by NotchHitTestView, which also
+/// tells the store which target the pointer is over so it can light up.
+struct FileShelfView: View {
+    @ObservedObject var store: FileShelfStore = .shared
+
+    nonisolated static let topPadding: CGFloat = 6
+    nonisolated static let bottomPadding: CGFloat = 12
+    nonisolated static let emptyTargetHeight: CGFloat = 72
+    nonisolated static let slimTargetHeight: CGFloat = 44
+    nonisolated static let shelfHeaderHeight: CGFloat = 16
+    nonisolated static let tileHeight: CGFloat = 66
+    nonisolated static let tileSpacing: CGFloat = 8
+    nonisolated static let columns = 4
+    nonisolated static let maxVisibleRows = 2
+    nonisolated static let sectionSpacing: CGFloat = 12
+
+    nonisolated static func targetHeight(hasItems: Bool) -> CGFloat {
+        hasItems ? slimTargetHeight : emptyTargetHeight
+    }
+
+    /// Distance from the top of the tab content to the bottom of the drop targets.
+    nonisolated static func dropZoneBottom(hasItems: Bool) -> CGFloat {
+        topPadding + targetHeight(hasItems: hasItems)
+    }
+
+    /// Height of the tab below the camera row: about 90 pt empty, growing to two rows of files.
+    nonisolated static func height(itemCount: Int) -> CGFloat {
+        var height = topPadding + targetHeight(hasItems: itemCount > 0)
+        if itemCount > 0 {
+            let rows = min(maxVisibleRows, (itemCount + columns - 1) / columns)
+            height += sectionSpacing + shelfHeaderHeight + 10
+            height += CGFloat(rows) * tileHeight + CGFloat(rows - 1) * tileSpacing
+        }
+        return height + bottomPadding
+    }
+
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: Self.tileSpacing), count: Self.columns)
+    }
+
+    var body: some View {
+        let hasItems = !store.items.isEmpty
+        VStack(alignment: .leading, spacing: Self.sectionSpacing) {
+            HStack(spacing: 10) {
+                dropTarget(.shelf, hasItems: hasItems)
+                dropTarget(.airDrop, hasItems: hasItems)
+            }
+            .frame(height: Self.targetHeight(hasItems: hasItems))
+
+            if hasItems {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(String(localized: "Shelf · \(store.items.count)"))
+                            .textCase(.uppercase)
+                            .tracking(1)
+                            .foregroundColor(.white.opacity(0.55))
+                            .panelFont(size: 10, weight: .semibold)
+                        Spacer()
+                        textButton(String(localized: "AirDrop all"), emphasized: true) {
+                            store.airDrop(store.items.map(\.url))
+                        }
+                        textButton(String(localized: "Clear"), emphasized: false) { store.clear() }
+                    }
+                    .frame(height: Self.shelfHeaderHeight)
+
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVGrid(columns: gridColumns, spacing: Self.tileSpacing) {
+                            ForEach(store.items) { item in
+                                ShelfTile(item: item, store: store)
+                            }
+                        }
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.top, Self.topPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(.spring(response: 0.3, dampingFraction: 0.86), value: hasItems)
+    }
+
+    @ViewBuilder
+    private func dropTarget(_ zone: FileShelfStore.DropZone, hasItems: Bool) -> some View {
+        let isHovered = store.hoveredZone == zone
+        let tint = zone == .shelf ? MochiAccent.lavender : MochiAccent.peach
+        let shape = RoundedRectangle(cornerRadius: hasItems ? 14 : 16, style: .continuous)
+        HStack(spacing: 10) {
+            Image(systemName: zone == .shelf ? "arrow.down.to.line" : "dot.radiowaves.left.and.right")
+                .foregroundColor(tint)
+                .panelIcon(size: hasItems ? 13 : 16, weight: .semibold)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title(for: zone, isHovered: isHovered))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .panelFont(size: hasItems ? 12 : 13, weight: .semibold)
+                if !hasItems || isHovered {
+                    Text(subtitle(for: zone, isHovered: isHovered))
+                        .foregroundColor(.white.opacity(isHovered ? 0.75 : 0.55))
+                        .lineLimit(1)
+                        .panelFont(size: 10)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(shape.fill(isHovered ? tint.opacity(0.16) : Color.white.opacity(0.03)))
+        .overlay(
+            shape.strokeBorder(
+                isHovered ? tint.opacity(0.9) : Color.white.opacity(store.isDragActive ? 0.34 : 0.22),
+                style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])
+            )
+        )
+        .scaleEffect(isHovered ? 1.02 : 1)
+        .animation(.spring(response: 0.22, dampingFraction: 0.8), value: isHovered)
+    }
+
+    private func title(for zone: FileShelfStore.DropZone, isHovered: Bool) -> String {
+        switch (zone, isHovered) {
+        case (.shelf, false): String(localized: "Keep on shelf")
+        case (.shelf, true): String(localized: "Release to keep")
+        case (.airDrop, false): String(localized: "AirDrop")
+        case (.airDrop, true): String(localized: "Release to AirDrop")
+        }
+    }
+
+    private func subtitle(for zone: FileShelfStore.DropZone, isHovered: Bool) -> String {
+        if isHovered {
+            let count = max(1, store.dragItemCount)
+            return count == 1 ? String(localized: "1 file") : String(localized: "\(count) files")
+        }
+        return zone == .shelf ? String(localized: "Drop files or folders") : String(localized: "Drop to send nearby")
+    }
+
+    private func textButton(_ title: String, emphasized: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .foregroundColor(.white.opacity(emphasized ? 0.85 : 0.5))
+                .panelFont(size: 11, weight: .semibold)
+                .padding(.horizontal, 6)
+                .frame(height: Self.shelfHeaderHeight + 6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A file on the shelf: just its icon and name on the glass, lit up on hover.
+private struct ShelfTile: View {
+    let item: FileShelfStore.Item
+    @ObservedObject var store: FileShelfStore
+    @State private var isHovered = false
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 34, height: 34)
+            Text(item.name)
+                .foregroundColor(.white.opacity(0.9))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .panelFont(size: 10, weight: .medium)
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+        .frame(height: FileShelfView.tileHeight)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.white.opacity(isHovered ? 0.07 : 0))
+        )
+        .overlay(alignment: .topTrailing) {
+            if isHovered {
+                Button { store.remove(item) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 16, height: 16)
+                        .background(Circle().fill(Color.black.opacity(0.7)))
+                }
+                .buttonStyle(.plain)
+                .padding(2)
+                .accessibilityLabel("Remove from shelf")
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .onTapGesture(count: 2) { store.open(item) }
+        // Drag back out into any app; the file itself never moves.
+        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
+        .contextMenu {
+            Button("Open") { store.open(item) }
+            Button("Show in Finder") { store.revealInFinder(item) }
+            Button("AirDrop") { store.airDrop([item.url]) }
+            Divider()
+            Button("Remove from Shelf") { store.remove(item) }
+        }
+        .help(item.name)
+    }
+}

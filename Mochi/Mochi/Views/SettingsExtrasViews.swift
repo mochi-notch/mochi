@@ -1,0 +1,258 @@
+import SwiftUI
+
+/// A titled group in the settings list.
+private struct SettingsGroupHeader: View {
+    let title: LocalizedStringKey
+
+    var body: some View {
+        Text(title)
+            .textCase(.uppercase)
+            .tracking(0.8)
+            .foregroundColor(TerminalColors.dimmedText)
+            .panelFont(size: 9, weight: .semibold)
+            .padding(.top, 4)
+    }
+}
+
+/// A switch row backed by a Bool preference.
+struct PreferenceToggleRow: View {
+    let icon: String
+    let title: LocalizedStringKey
+    @AppStorage private var isOn: Bool
+    var onChange: (Bool) -> Void = { _ in }
+
+    init(icon: String, title: LocalizedStringKey, key: String, defaultValue: Bool = true, onChange: @escaping (Bool) -> Void = { _ in }) {
+        self.icon = icon
+        self.title = title
+        _isOn = AppStorage(wrappedValue: defaultValue, key)
+        self.onChange = onChange
+    }
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+            onChange(isOn)
+        } label: {
+            SettingsRowView(icon: icon, title: title) {
+                ToggleSwitch(isOn: isOn)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Hover timing
+
+struct HoverTimingSettingsView: View {
+    @AppStorage(MochiPreferences.hoverOpenDelayKey) private var openDelay = MochiPreferences.defaultHoverOpenDelay
+    @AppStorage(MochiPreferences.hoverCloseDelayKey) private var closeDelay = MochiPreferences.defaultHoverCloseDelay
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SettingsRowView(icon: "timer", title: "Hover Timing") {
+                EmptyView()
+            }
+            HStack(spacing: 4) {
+                ForEach(MochiPreferences.HoverPreset.allCases) { preset in
+                    let selected = MochiPreferences.HoverPreset.matching(open: openDelay, close: closeDelay) == preset
+                    Button {
+                        openDelay = preset.delays.open
+                        closeDelay = preset.delays.close
+                    } label: {
+                        Text(preset.title)
+                            .foregroundColor(selected ? .black : TerminalColors.primaryText)
+                            .panelFont(size: 10, weight: .semibold)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 22)
+                            .background(Capsule().fill(selected ? MochiAccent.lavender : Color.white.opacity(0.06)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            delaySlider(title: "Open after", value: $openDelay, range: MochiPreferences.hoverOpenRange)
+            delaySlider(title: "Close after", value: $closeDelay, range: MochiPreferences.hoverCloseRange)
+        }
+    }
+
+    private func delaySlider(title: LocalizedStringKey, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .foregroundColor(TerminalColors.secondaryText)
+                .panelFont(size: 10)
+                .frame(width: 62, alignment: .leading)
+            Slider(
+                value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Int(($0 / 10).rounded() * 10) }),
+                in: Double(range.lowerBound)...Double(range.upperBound)
+            )
+            .controlSize(.mini)
+            .tint(MochiAccent.lavender)
+            Text("\(value.wrappedValue) ms")
+                .foregroundColor(TerminalColors.primaryText)
+                .monospacedDigit()
+                .panelFont(size: 10, weight: .medium)
+                .frame(width: 48, alignment: .trailing)
+        }
+    }
+}
+
+// MARK: - Closed notch
+
+struct NotchContentSettingsView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+            SettingsGroupHeader(title: "Show in the closed notch")
+            PreferenceToggleRow(icon: "speaker.wave.2", title: "Volume", key: MochiPreferences.showVolumeInNotchKey)
+            PreferenceToggleRow(icon: "waveform", title: "Music Waveform", key: MochiPreferences.showMusicInNotchKey)
+            PreferenceToggleRow(icon: "timer", title: "Timer", key: MochiPreferences.showTimerInNotchKey)
+            PreferenceToggleRow(icon: "hand.raised", title: "Needs Approval", key: MochiPreferences.showApprovalInNotchKey)
+        }
+    }
+}
+
+// MARK: - Volume keys
+
+struct VolumeKeySettingsView: View {
+    @ObservedObject private var interceptor = VolumeKeyInterceptor.shared
+    @AppStorage(MochiPreferences.replaceVolumeHUDKey) private var replaceHUD = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+            SettingsGroupHeader(title: "Volume keys")
+            Button {
+                if replaceHUD { interceptor.disable() } else { interceptor.enable() }
+            } label: {
+                SettingsRowView(icon: "speaker.badge.exclamationmark", title: "Replace macOS Volume Pop-up") {
+                    ToggleSwitch(isOn: replaceHUD)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if replaceHUD && interceptor.status == .needsPermission {
+                Button(action: interceptor.openAccessibilitySettings) {
+                    Text("Needs Accessibility permission. Open Settings ›")
+                        .foregroundColor(MochiAccent.peach)
+                        .panelFont(size: 10, weight: .medium)
+                        .padding(.leading, 28)
+                }
+                .buttonStyle(.plain)
+            }
+
+            PreferenceToggleRow(
+                icon: "slider.horizontal.below.rectangle",
+                title: "Fine Volume Steps",
+                key: MochiPreferences.fineVolumeStepsKey,
+                defaultValue: false
+            )
+            .disabled(!replaceHUD)
+            .opacity(replaceHUD ? 1 : 0.45)
+        }
+        .onAppear { interceptor.applySetting() }
+    }
+}
+
+// MARK: - Calendar
+
+struct CalendarSettingsView: View {
+    @ObservedObject private var calendarService = CalendarService.shared
+    @State private var hiddenIDs = MochiPreferences.hiddenCalendarIDs()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+            SettingsGroupHeader(title: "Calendar")
+            PreferenceToggleRow(icon: "sun.max", title: "All-Day Events", key: MochiPreferences.showAllDayEventsKey) { _ in
+                calendarService.settingsChanged()
+            }
+            PreferenceToggleRow(icon: "calendar.badge.clock", title: "Week Starts on Monday", key: MochiPreferences.weekStartsOnMondayKey, defaultValue: false)
+
+            if calendarService.access == .granted {
+                calendarList
+            } else {
+                accessRow
+            }
+        }
+    }
+
+    private var calendarList: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(calendarService.calendars) { info in
+                calendarRow(info)
+            }
+        }
+        .padding(.vertical, SettingsLayout.pickerInset)
+        .background(TerminalColors.subtleBackground)
+        .cornerRadius(8)
+    }
+
+    private func calendarRow(_ info: CalendarService.CalendarInfo) -> some View {
+        let isShown = !hiddenIDs.contains(info.id)
+        return Button {
+            MochiPreferences.setCalendar(info.id, hidden: isShown)
+            hiddenIDs = MochiPreferences.hiddenCalendarIDs()
+            calendarService.settingsChanged()
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Color(nsColor: info.color))
+                    .frame(width: 8, height: 8)
+                Text(info.title)
+                    .foregroundColor(TerminalColors.primaryText)
+                    .lineLimit(1)
+                    .panelFont(size: 11)
+                Text(info.source)
+                    .foregroundColor(TerminalColors.dimmedText)
+                    .lineLimit(1)
+                    .panelFont(size: 10)
+                Spacer()
+                ToggleSwitch(isOn: isShown)
+            }
+            .padding(.horizontal, SettingsLayout.pickerOptionHorizontalPadding)
+            .padding(.vertical, SettingsLayout.pickerOptionVerticalPadding)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var accessRow: some View {
+        let notAsked = calendarService.access == .notAsked
+        return Button {
+            if notAsked { calendarService.requestAccess() } else { calendarService.openPrivacySettings() }
+        } label: {
+            SettingsRowView(icon: "calendar", title: "Choose Calendars") {
+                Text(notAsked ? "Allow Access" : "Open Settings")
+                    .foregroundColor(MochiAccent.lavender)
+                    .panelFont(size: 10, weight: .semibold)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Glass strength
+
+struct GlassStrengthSettingsView: View {
+    @AppStorage(MochiPreferences.glassStrengthKey) private var strength = MochiPreferences.defaultGlassStrength
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SettingsRowView(icon: "drop.halffull", title: "Glass Strength") {
+                Text(strength < 0.05 ? "Solid" : "\(Int((strength * 100).rounded()))%")
+                    .foregroundColor(TerminalColors.secondaryText)
+                    .monospacedDigit()
+                    .panelFont(size: 10, weight: .medium)
+            }
+            HStack(spacing: 8) {
+                Text("Solid")
+                    .foregroundColor(TerminalColors.dimmedText)
+                    .panelFont(size: 9)
+                Slider(value: $strength, in: 0...1)
+                    .controlSize(.mini)
+                    .tint(MochiAccent.lavender)
+                Text("Glass")
+                    .foregroundColor(TerminalColors.dimmedText)
+                    .panelFont(size: 9)
+            }
+            .padding(.leading, 28)
+        }
+    }
+}

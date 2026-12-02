@@ -1,0 +1,91 @@
+# Mochi
+
+A little world in your MacBook's notch. Mochi shows what your Claude Code and Codex sessions are doing, lets you answer them from the notch, and fits music, files, your calendar and a few handy tools into the same space.
+
+Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk-ruban](https://github.com/sk-ruban), reworked with a new look, new features and new mascots.
+
+## What it does
+
+**Agents**
+- A pixel island where buddies for Claude Code, Codex and Gemini CLI react to your sessions in real time: working, waiting, sleeping, compacting, happy or upset. Codex can use its golem or a Terminal Buddy.
+- Eight island scenes (forest, grassland, water, ground, desert, village, void, mushroom grotto), or let it cycle automatically.
+- One row per session; click a row to open its live activity feed.
+- When Claude Code or Codex asks for permission, the notch drops down with the exact command and **Deny / Always allow / Allow** buttons (Claude orange, Codex blue). It shows the full request and, before you choose *Always allow*, the exact rule that would be saved and where.
+- Claude Code and ChatGPT/Codex usage bars with reset times. Claude usage is read locally from Claude Code's status line.
+- Optional emotion analysis of your prompts (Anthropic, OpenAI or Gemini, with your own API key) so the buddies react to your mood.
+
+**The closed notch**
+- Shows the most important thing going on, in this order: approval needed → volume → timer → agent working → music. Anything else waits as small dots.
+- Volume level when you change it (optionally replacing the macOS volume pop-up), a countdown timer, and a music waveform tinted from the album art.
+
+**Tabs** (switch by resting the pointer on them)
+- **Home**: the island, your sessions, usage and a Spotify strip.
+- **Files**: drop files on the notch to keep them on a shelf or AirDrop them.
+- **Calendar**: a month you can click through and the day's events, with **Join** for meeting links.
+- **System**: live CPU and memory graphs.
+
+**Settings**
+- Hover timing presets and sliders, haptics, and hiding in full-screen apps.
+- Choose what the closed notch shows, glass strength, which calendars to show, and which agents to connect.
+
+Everything runs on your Mac. Mochi only goes online to download Spotify album art and, if you turn it on, for emotion analysis with your own key.
+
+## Requirements
+
+- macOS 15 (Sequoia) or later, on a MacBook with a notch
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://openai.com/codex/) and/or [Gemini CLI](https://github.com/google-gemini/gemini-cli)
+- Xcode 26 to build
+
+## Build and run
+
+```bash
+git clone https://github.com/mktaher/mochi.git
+cd mochi
+open Mochi/Mochi.xcodeproj
+```
+
+Pick the **Mochi** scheme and run. To run the tests from the command line:
+
+```bash
+./scripts/test.sh all
+```
+
+On first launch Mochi installs small hooks for Claude Code (`~/.claude/settings.json`) and Codex (`~/.codex/hooks.json`) so it can see session activity. In Codex, approve them once with `/hooks`. Hooks and agents can be turned off any time in **Settings › Providers**.
+
+To track Gemini CLI, start the CLI once so it creates its settings directory, then enable **Gemini** in **Settings › Providers** and reopen the CLI. Mochi adds local lifecycle hooks to Gemini CLI’s settings and backs up an existing file before editing it. The integration shows session activity and uses the CLI’s existing sign-in.
+
+## Permissions
+
+macOS asks for these only when you use the feature:
+
+| Permission | Used for |
+| --- | --- |
+| Automation (Spotify) | Showing what's playing and play/pause/skip |
+| Calendars | The Calendar tab |
+| Accessibility | Only if you turn on *Replace macOS Volume Pop-up* |
+| Keychain | Reading your Claude Code login for usage, and storing API keys |
+
+## Project layout
+
+```
+Mochi/Mochi/        App source (SwiftUI + AppKit)
+  Core/             Settings, paths, hit-testing
+  Models/           Sessions, states, live activities
+  Services/         Hooks, usage, Spotify, calendar, system stats, volume
+  Views/            Panel, tabs, settings
+  Resources/        Hook scripts and pricing data
+Mochi/Tests/        Unit tests
+scripts/            Test runner and art generators
+```
+
+## Credits
+
+- [Notchi](https://github.com/sk-ruban/notchi) by [@sk-ruban](https://github.com/sk-ruban): the project Mochi is built on
+- [Claude Island](https://github.com/farouqaldori/claude-island): Notchi's original design inspiration
+- Third-party icons are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+
+Claude is a trademark of Anthropic. ChatGPT and Codex are trademarks of OpenAI. Gemini is a trademark of Google. Spotify is a trademark of Spotify AB. Mochi is not affiliated with any of them.
+
+## License
+
+GPL-3.0-only, the same as Notchi. See [LICENSE](LICENSE).

@@ -1,0 +1,34 @@
+import Foundation
+
+/// Things that can take over the closed notch, most important first.
+nonisolated enum LiveActivity: Int, CaseIterable, Comparable {
+    /// Claude or Codex is waiting for your answer. Stays until you answer.
+    case approval
+    /// The volume just changed. Shows for a moment, then hands back.
+    case volume
+    /// A timer is counting down (or just finished).
+    case timer
+    /// An agent is working: the mascot and usage ring, as before.
+    case agent
+    /// Music is playing: the waveform.
+    case music
+
+    static func < (lhs: LiveActivity, rhs: LiveActivity) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    /// Everything active right now, highest priority first. The first one gets the notch.
+    static func ranked(
+        needsApproval: Bool,
+        volumeShowing: Bool,
+        timerVisible: Bool,
+        agentWorking: Bool,
+        musicPlaying: Bool
+    ) -> [LiveActivity] {
+        var active: [LiveActivity] = []
+        if needsApproval { active.append(.approval) }
+        if volumeShowing { active.append(.volume) }
+        if timerVisible { active.append(.timer) }
+        if agentWorking { active.append(.agent) }
+        if musicPlaying { active.append(.music) }
+        return active.sorted()
+    }
+}

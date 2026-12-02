@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Mochi</string>
+	<key>CFBundleName</key>
+	<string>Mochi</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Mochi shows what Spotify is playing and lets you play, pause and skip from the notch.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Mochi shows your calendar events in the notch. They stay on this Mac.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Mochi shows your calendar events in the notch. They stay on this Mac.</string>
+</dict>
+</plist>

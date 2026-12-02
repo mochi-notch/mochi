@@ -1,0 +1,1177 @@
+import SwiftUI
+
+private let cornerRadiusInsets = (
+    opened: (top: CGFloat(19), bottom: CGFloat(24)),
+    closed: (top: CGFloat(6), bottom: CGFloat(14))
+)
+
+private enum SpriteHandoffTiming {
+    static let expandAnimationDuration = 0.2
+    static let collapseAnimationDuration = 0.16
+    static let cleanupBufferDuration = 0.02
+    // Must end within the expand cleanup delay, which is when the hidden header sprite pauses.
+    static let headerSpriteFadeOutDelay = 0.05
+    static let headerSpriteFadeOutDuration = 0.14
+    static let headerSpriteFadeInDuration = 0.16
+
+    static func animationDuration(for expanded: Bool) -> Double {
+        expanded ? expandAnimationDuration : collapseAnimationDuration
+    }
+
+    static func cleanupDelay(for expanded: Bool) -> Duration {
+        let totalMilliseconds = Int(((animationDuration(for: expanded) + cleanupBufferDuration) * 1000).rounded())
+        return .milliseconds(totalMilliseconds)
+    }
+}
+
+struct NotchContentView: View {
+    private enum NotchSide {
+        case left, right
+    }
+
+    private struct SpriteHandoff {
+        enum Direction {
+            case expanding
+            case collapsing
+        }
+
+        let direction: Direction
+        let sessionId: String
+        let keepsGrassIslandRendered: Bool
+    }
+
+    struct HeaderSpriteContent: Equatable {
+        let state: MochiState
+        let mirrorSeed: String
+        let startedAt: Date
+        let repeatsAnimation: Bool
+        let scale: CGFloat
+        let xOffset: CGFloat
+
+        init(
+            state: MochiState,
+            mirrorSeed: String,
+            startedAt: Date = SpriteAnimationPhase.sharedLoopAnchor,
+            repeatsAnimation: Bool = true,
+            scale: CGFloat = 1,
+            xOffset: CGFloat = 0
+        ) {
+            self.state = state
+            self.mirrorSeed = mirrorSeed
+            self.startedAt = startedAt
+            self.repeatsAnimation = repeatsAnimation
+            self.scale = scale
+            self.xOffset = xOffset
+        }
+    }
+
+    var stateMachine: MochiStateMachine = .shared
+    var panelManager: NotchPanelManager = .shared
+    var usageService: ClaudeUsageService = .shared
+    var codexUsageService: CodexUsageService = .shared
+    var haptics: HapticService = .shared
+    var animationVisibility: AnimationVisibility = .shared
+    @Environment(\.accessibilityReduceMotion) var accessibilityReduceMotion
+    @AppStorage(AppSettings.notchLeftContentKey) private var leftContentRaw = NotchSlotContent.ring.rawValue
+    @AppStorage(AppSettings.notchRightContentKey) private var rightContentRaw = NotchSlotContent.latest.rawValue
+    @State private var showingPanelSettings = false
+    @State private var panelTab: PanelTab = .home
+    @ObservedObject private var spotify = SpotifyService.shared
+    @State private var showingFullPlayer = false
+    @AppStorage(MochiPreferences.showVolumeInNotchKey) private var showVolumeInNotch = true
+    @AppStorage(MochiPreferences.showMusicInNotchKey) private var showMusicInNotch = true
+    @AppStorage(MochiPreferences.showTimerInNotchKey) private var showTimerInNotch = true
+    @AppStorage(MochiPreferences.showApprovalInNotchKey) private var showApprovalInNotch = true
+    @AppStorage(MochiPreferences.glassStrengthKey) private var glassStrength = MochiPreferences.defaultGlassStrength
+    @ObservedObject private var focusTimer = FocusTimer.shared
+    @ObservedObject private var volume = VolumeMonitor.shared
+    /// The session whose permission request is showing as the approval drop-down.
+    @State private var approvalPeekSessionId: String?
+    /// True when the panel opened by itself for an approval, so it closes again once answered.
+    @State private var openedForApproval = false
+    /// Home's measured height (scaled), so the glass ends right below the music strip.
+    @State private var measuredHomeOverviewHeight: CGFloat?
+    @ObservedObject private var fileShelf = FileShelfStore.shared
+    @State private var settingsPath: [SettingsScreen] = []
+    @State private var showingUsageDetail = false
+    @State private var usageDetailProvider: AgentProvider?
+    @State private var usageDetailClaudeAccountId: String?
+    @State private var showingSessionActivity = false
+    // Sound pickers also write this key, so read it live rather than caching it at launch.
+    @AppStorage(AppSettings.isMutedKey) private var isMuted = false
+    @State private var isActivityCollapsed = false
+    @AppStorage(AppSettings.showGrassIslandKey) private var showGrassIsland = true
+    @State private var hoveredSessionId: String?
+    @State private var spriteHandoff: SpriteHandoff?
+    @State private var spriteHandoffProgress: CGFloat = 0
+    @State private var spriteHandoffGeneration = 0
+    // Set once the expanded panel has finished fading out the collapsed header sprites.
+    @State private var hasExpandedPanelSettled = false
+    @State var launchGlowVisible = false
+    @State var launchGlowProgress: Double = 0
+    @State var isLaunchWavePreparing = false
+    @State var launchWave: LaunchWave?
+
+    private var sessionStore: SessionStore {
+        stateMachine.sessionStore
+    }
+
+    private var activeSession: SessionData? {
+        sessionStore.effectiveSession
+    }
+
+    static func panelMode(showGrassIsland: Bool, isActivityCollapsed: Bool) -> ExpandedPanelMode {
+        if !showGrassIsland { return .compact }
+        return isActivityCollapsed ? .islandOnly : .full
+    }
+
+    private var panelMode: ExpandedPanelMode {
+        Self.panelMode(showGrassIsland: showGrassIsland, isActivityCollapsed: isActivityCollapsed)
+    }
+
+    private var notchSize: CGSize { panelManager.notchSize }
+    private var isExpanded: Bool { panelManager.isExpanded }
+    private var collapsedMode: NotchPanelManager.CollapsedMode { panelManager.collapsedMode }
+    private var isCompactIdle: Bool { !isExpanded && collapsedMode == .compactIdle }
+    private var leftContent: NotchSlotContent {
+        NotchSlotContent(rawValue: leftContentRaw) ?? .ring
+    }
+
+    private var rightContent: NotchSlotContent {
+        NotchSlotContent(rawValue: rightContentRaw) ?? .latest
+    }
+
+    private func spriteContent(for content: NotchSlotContent, side: NotchSide) -> HeaderSpriteContent? {
+        let excluded = (side == .left ? rightContent : leftContent).spriteProvider
+        if let session = sessionForSprite(content, excluding: excluded) {
+            return HeaderSpriteContent(state: session.state, mirrorSeed: session.id)
+        }
+        if let launchWave,
+           contentAcceptsSprite(content, spriteFamily: launchWave.state.spriteFamily, excluding: excluded) {
+            return HeaderSpriteContent(
+                state: launchWave.state,
+                mirrorSeed: "launch-wave-\(launchWave.state.spriteFamily.rawValue)",
+                startedAt: launchWave.startedAt,
+                repeatsAnimation: false,
+                scale: LaunchWaveTiming.spriteScale,
+                xOffset: LaunchWaveTiming.horizontalOffset
+            )
+        }
+        return nil
+    }
+
+    private func sessionForSprite(_ content: NotchSlotContent, excluding excluded: AgentProvider?) -> SessionData? {
+        switch content {
+        case .claude: sessionStore.latestSession(for: .claude)
+        case .codex: sessionStore.latestSession(for: .codex)
+        case .latest: sessionStore.latestSession(excluding: excluded)
+        case .nothing, .ring: nil
+        }
+    }
+
+    private func contentAcceptsSprite(
+        _ content: NotchSlotContent,
+        spriteFamily: MochiSpriteFamily,
+        excluding excluded: AgentProvider?
+    ) -> Bool {
+        switch content {
+        case .claude: spriteFamily == AgentProvider.claude.spriteFamily
+        case .codex: spriteFamily == AgentProvider.codex.spriteFamily
+        case .latest: spriteFamily != excluded?.spriteFamily
+        case .nothing, .ring: false
+        }
+    }
+
+    static func shouldRenderGrassIsland(
+        isExpanded: Bool,
+        showingPanelSettings: Bool,
+        mode: ExpandedPanelMode,
+        keepsGrassIslandRenderedForHandoff: Bool = false
+    ) -> Bool {
+        shouldShowGrassIsland(isExpanded: isExpanded, showingPanelSettings: showingPanelSettings, mode: mode)
+            || keepsGrassIslandRenderedForHandoff
+    }
+
+    static func shouldShowGrassIsland(
+        isExpanded: Bool,
+        showingPanelSettings: Bool,
+        mode: ExpandedPanelMode
+    ) -> Bool {
+        isExpanded && !showingPanelSettings && mode != .compact
+    }
+
+    private var shouldRenderGrassIsland: Bool {
+        Self.shouldRenderGrassIsland(
+            isExpanded: isExpanded,
+            showingPanelSettings: showingPanelSettings || panelTab != .home || isShowingApprovalPeek,
+            mode: panelMode,
+            keepsGrassIslandRenderedForHandoff: spriteHandoff?.keepsGrassIslandRendered == true
+        )
+    }
+
+    private var shouldShowGrassIsland: Bool {
+        Self.shouldShowGrassIsland(
+            isExpanded: isExpanded,
+            showingPanelSettings: showingPanelSettings || panelTab != .home || isShowingApprovalPeek,
+            mode: panelMode
+        )
+    }
+
+    private var collapsedHoverHorizontalInset: CGFloat {
+        !isExpanded && panelManager.isCollapsedHovered
+            ? NotchPanelManager.collapsedHoverHorizontalInset
+            : 0
+    }
+
+    private var collapsedHoverBottomInset: CGFloat {
+        !isExpanded && panelManager.isCollapsedHovered
+            ? NotchPanelManager.collapsedHoverBottomInset
+            : 0
+    }
+
+    // A little quicker than the original 0.5 s / 0.36 s springs.
+    private var panelAnimation: Animation {
+        isExpanded
+            ? .spring(response: 0.4, dampingFraction: 0.8)
+            : .spring(response: 0.3, dampingFraction: 0.9)
+    }
+
+    private var collapsedHoverAnimation: Animation {
+        panelManager.isCollapsedHovered
+            ? .spring(response: 0.36, dampingFraction: 0.74)
+            : .spring(response: 0.28, dampingFraction: 0.96)
+    }
+
+    private var expandedChromeTransition: AnyTransition {
+        .asymmetric(
+            insertion: .offset(y: -10)
+                .combined(with: .opacity)
+                .animation(.easeOut(duration: 0.18).delay(0.06)),
+            removal: .offset(y: -5)
+                .combined(with: .opacity)
+                .animation(.easeIn(duration: 0.1))
+        )
+    }
+
+    private var expandedHeaderTransition: AnyTransition {
+        .asymmetric(
+            insertion: .offset(y: -7)
+                .combined(with: .opacity)
+                .animation(.easeOut(duration: 0.17).delay(0.09)),
+            removal: .offset(y: -4)
+                .combined(with: .opacity)
+                .animation(.easeIn(duration: 0.08))
+        )
+    }
+
+    private var collapsedHeaderSpriteVisibilityAnimation: Animation {
+        isExpanded
+            ? .easeOut(duration: SpriteHandoffTiming.headerSpriteFadeOutDuration).delay(SpriteHandoffTiming.headerSpriteFadeOutDelay)
+            : .easeOut(duration: SpriteHandoffTiming.headerSpriteFadeInDuration)
+    }
+
+    private var collapsedHeaderSpriteScale: CGFloat {
+        let hoverScale: CGFloat = !isExpanded && panelManager.isCollapsedHovered ? 1.08 : 1
+        return hoverScale * Self.headerSpriteFitScale(
+            notchHeight: notchSize.height,
+            screenHasNotch: panelManager.screenHasNotch
+        )
+    }
+
+    static func headerSpriteFitScale(notchHeight: CGFloat, screenHasNotch: Bool) -> CGFloat {
+        guard !screenHasNotch else { return 1 }
+        let referenceNotchHeight: CGFloat = 38
+        let minimumScale: CGFloat = 0.8
+        return min(1, max(minimumScale, notchHeight / referenceNotchHeight))
+    }
+
+    private var collapsedHeaderSpriteOffsetX: CGFloat {
+        let baseOffset: CGFloat = 15
+        guard !isExpanded && panelManager.isCollapsedHovered else { return baseOffset }
+        return baseOffset + 6
+    }
+
+    private var collapsedHeaderSpriteOffsetY: CGFloat {
+        let baseOffset: CGFloat = -2
+        guard !isExpanded && panelManager.isCollapsedHovered else { return baseOffset }
+        return baseOffset + 3
+    }
+
+    private func ringOffsetX(side: NotchSide) -> CGFloat {
+        var magnitude = sideWidth / 4 + cornerRadiusInsets.closed.top
+        if !isExpanded && panelManager.isCollapsedHovered {
+            magnitude += 6
+        }
+        return side == .left ? -magnitude : magnitude
+    }
+
+    private func spriteOffsetX(side: NotchSide) -> CGFloat {
+        side == .left ? -collapsedHeaderSpriteOffsetX : collapsedHeaderSpriteOffsetX
+    }
+
+    private var collapsedUsageRingOffsetY: CGFloat {
+        !isExpanded && panelManager.isCollapsedHovered ? 2 : -1
+    }
+
+    private var isLaunchWaveActive: Bool {
+        launchWave != nil || isLaunchWavePreparing
+    }
+
+    // The faded-out header sprite stays in the tree so collapsing fades it back in unchanged,
+    // but its timelines would keep ticking at full rate, so pause them.
+    private var isCollapsedHeaderSpriteAnimationPaused: Bool {
+        animationVisibility.isPaused || (isExpanded && hasExpandedPanelSettled)
+    }
+
+    private var collapsedHeaderSpriteVisuals: (opacity: Double, blur: CGFloat) {
+        guard let activeSession, let spriteHandoff, spriteHandoff.sessionId == activeSession.id else {
+            return (opacity: isExpanded ? 0 : 1, blur: 0)
+        }
+
+        let isSource = spriteHandoff.direction == .expanding
+        return (
+            opacity: SpriteHandoffVisuals.opacity(for: spriteHandoffProgress, isSource: isSource),
+            blur: SpriteHandoffVisuals.blur(for: spriteHandoffProgress, isSource: isSource)
+        )
+    }
+
+    private var sideWidth: CGFloat {
+        max(0, notchSize.height - 12) + 24
+    }
+
+    private var collapsedSpriteSession: SessionData? {
+        sessionForSprite(leftContent, excluding: rightContent.spriteProvider)
+            ?? sessionForSprite(rightContent, excluding: leftContent.spriteProvider)
+    }
+
+    private var ringProvider: AgentProvider {
+        Self.collapsedRingProvider(
+            spriteSession: collapsedSpriteSession,
+            effectiveSession: activeSession,
+            lastUsedProvider: AppSettings.lastUsedAgentProvider
+        )
+    }
+
+    private var ringClaudeUsageService: ClaudeUsageService {
+        ClaudeUsageServices.shared.service(forSession: collapsedSpriteSession ?? activeSession) ?? usageService
+    }
+
+    private var ringIsStale: Bool {
+        switch ringProvider {
+        case .claude: ringClaudeUsageService.isUsageStale
+        case .codex: codexUsageService.isUsageStale
+        case .gemini: false
+        }
+    }
+
+    private var collapsedRingContent: CollapsedRingContent? {
+        Self.collapsedRingContent(
+            isUsageEnabled: AppSettings.isUsageEnabled,
+            provider: ringProvider,
+            claudeUsage: ringClaudeUsageService.currentUsage,
+            codexSessionUsage: codexUsageService.currentUsage,
+            codexWeeklyUsage: codexUsageService.currentWeeklyUsage,
+            codexHasUnlimitedCredits: codexUsageService.hasUnlimitedCredits
+        )
+    }
+
+    private var isCollapsedRingVisible: Bool {
+        (leftContent == .ring || rightContent == .ring) && collapsedRingContent != nil
+    }
+
+    private var compactContentWidth: CGFloat {
+        max(0, panelManager.compactNotchRect.width - (cornerRadiusInsets.closed.bottom * 2))
+    }
+
+    private var topCornerRadius: CGFloat {
+        isExpanded ? cornerRadiusInsets.opened.top : cornerRadiusInsets.closed.top
+    }
+
+    private var bottomCornerRadius: CGFloat {
+        isExpanded ? cornerRadiusInsets.opened.bottom : cornerRadiusInsets.closed.bottom
+    }
+
+    /// Uses the system notch curve in collapsed mode when available.
+    private var notchClipShape: AnyShape {
+        if !isExpanded, let systemPath = panelManager.systemNotchPath {
+            return AnyShape(SystemNotchShape(cgPath: systemPath))
+        }
+        return AnyShape(NotchShape(
+            topCornerRadius: topCornerRadius,
+            bottomCornerRadius: bottomCornerRadius
+        ))
+    }
+
+    private var grassHeight: CGFloat {
+        let contentHeight = NotchConstants.expandedContentHeight(notchHeight: notchSize.height)
+        return (contentHeight * 0.3 + notchSize.height) * panelManager.panelScale
+    }
+
+    private var shouldShowBackButton: Bool {
+        showingPanelSettings ||
+        (showingUsageDetail && panelMode != .islandOnly) ||
+        (panelTab == .home && showingSessionActivity && activeSession != nil)
+    }
+
+    static let islandOnlyPanelHeight: CGFloat = 190
+    static let expandedHeaderTopPadding: CGFloat = 4
+
+    static var expandedHeaderRowHeight: CGFloat {
+        PanelHeaderButton.baseSize + expandedHeaderTopPadding
+    }
+
+    static func expandedPanelHeight(mode: ExpandedPanelMode, notchHeight: CGFloat) -> CGFloat {
+        mode == .islandOnly
+            ? islandOnlyPanelHeight
+            : NotchConstants.expandedContentHeight(notchHeight: notchHeight)
+    }
+
+    private var panelScale: CGFloat { panelManager.panelScale }
+
+    /// Room for the forest at the top of Home (it is drawn behind the panel content).
+    private var forestClearance: CGFloat {
+        guard showGrassIsland, !isShowingApprovalPeek else { return 0 }
+        return NotchConstants.expandedContentHeight(notchHeight: notchSize.height) * 0.3
+    }
+
+    private var fullPanelHeight: CGFloat {
+        Self.expandedPanelHeight(mode: panelMode, notchHeight: notchSize.height)
+    }
+
+    private var expandedPanelHeight: CGFloat {
+        guard !showingPanelSettings else { return fullPanelHeight }
+        switch panelTab {
+        case .files:
+            return FileShelfView.height(itemCount: fileShelf.items.count)
+        case .calendar:
+            return CalendarTabView.panelHeight
+        case .system:
+            return SystemStatsView.panelHeight
+        case .home:
+            if isShowingApprovalPeek {
+                if let measured = measuredHomeOverviewHeight, measured > 0 {
+                    return measured / panelScale + HomeLayout.bottomPadding
+                }
+                return 150
+            }
+            // A clicked session's feed and the usage page use the full height.
+            if showingUsageDetail || (showingSessionActivity && activeSession != nil) {
+                return fullPanelHeight
+            }
+            if let measured = measuredHomeOverviewHeight, measured > 0 {
+                return measured / panelScale + HomeLayout.bottomPadding
+            }
+            return HomeLayout.overviewHeight(
+                forestClearance: forestClearance,
+                sessionCount: sessionStore.activeSessionCount,
+                hasMusic: spotify.track != nil,
+                showingFullPlayer: showingFullPlayer
+            )
+        }
+    }
+
+    /// Everything the expanded panel draws, from the top of the screen down.
+    private var expandedVisibleHeight: CGFloat {
+        notchSize.height * panelScale + expandedPanelHeight * panelScale + 12
+    }
+
+    private var hasPendingAgentQuestion: Bool {
+        pendingAnswerSession != nil
+    }
+
+    /// The most recent session waiting for an answer, if any.
+    private var pendingAnswerSession: SessionData? {
+        sessionStore.sortedSessions.first { !$0.pendingQuestions.isEmpty }
+    }
+
+    private var approvalPeekSession: SessionData? {
+        guard let approvalPeekSessionId else { return nil }
+        return sessionStore.sortedSessions.first { $0.id == approvalPeekSessionId && !$0.pendingQuestions.isEmpty }
+    }
+
+    private var isShowingApprovalPeek: Bool {
+        isExpanded && panelTab == .home && !showingPanelSettings && approvalPeekSession != nil
+    }
+
+    // MARK: Priority for the closed notch
+
+    private var rankedActivities: [LiveActivity] {
+        LiveActivity.ranked(
+            needsApproval: showApprovalInNotch && pendingAnswerSession != nil,
+            volumeShowing: showVolumeInNotch && volume.isShowing,
+            timerVisible: showTimerInNotch && focusTimer.isVisible,
+            agentWorking: sessionStore.sortedSessions.contains { $0.isProcessing },
+            musicPlaying: showMusicInNotch && isMusicPlaying
+        )
+    }
+
+    private var primaryActivity: LiveActivity? {
+        isExpanded ? nil : rankedActivities.first
+    }
+
+    private static let islandBadgeLeadingInset: CGFloat = 30
+    private static let islandBadgeBottomInset: CGFloat = 6
+
+    private var grassIslandOpacityAnimation: Animation {
+        .easeOut(duration: SpriteHandoffTiming.collapseAnimationDuration)
+    }
+
+    var body: some View {
+        liveActivityHandlers(mainBody)
+    }
+
+    /// Reactions to live activities, split out of `mainBody` so the compiler can type-check it.
+    private func liveActivityHandlers<Content: View>(_ content: Content) -> some View {
+        content
+        .onChange(of: pendingAnswerSession?.id) { _, sessionId in
+            guard sessionId != nil else {
+                // Answered (here or in the terminal): fold back up if it opened by itself.
+                approvalPeekSessionId = nil
+                if openedForApproval {
+                    openedForApproval = false
+                    panelManager.collapse()
+                }
+                return
+            }
+            if isExpanded {
+                presentPendingAnswer()
+            } else if showApprovalInNotch {
+                // Drop down on its own, like a phone's live activity.
+                openedForApproval = true
+                panelManager.expand()
+            }
+        }
+        .onChange(of: focusTimer.isVisible) { _, _ in panelManager.refreshIdleMode() }
+        .onChange(of: collapsedExtraWidth, initial: true) { _, width in
+            panelManager.setCollapsedExtraWidth(width)
+        }
+        .onChange(of: volume.isShowing) { _, _ in panelManager.refreshIdleMode() }
+        .animation(.spring(response: 0.38, dampingFraction: 0.72), value: primaryActivity)
+    }
+
+    private var mainBody: some View {
+        VStack(spacing: 0) {
+            notchLayout
+        }
+        // Right-click the closed notch to start a timer or open the Clock app.
+        .contextMenu {
+            if !isExpanded {
+                TimerMenuItems(timer: focusTimer)
+            }
+        }
+        .padding(
+            .horizontal,
+            isExpanded
+                ? cornerRadiusInsets.opened.top
+                : cornerRadiusInsets.closed.bottom + collapsedHoverHorizontalInset
+                    + (usesWideWings || isCompactIdle ? 0 : Self.collapsedBreathingRoom)
+        )
+        .padding(.bottom, isExpanded ? 12 : collapsedHoverBottomInset)
+        .background {
+            ZStack(alignment: .top) {
+                ExpandedGlassBackground(solidHeight: notchSize.height * panelScale, strength: glassStrength)
+                    .opacity(isExpanded ? 1 : 0)
+                Color.black
+                    .opacity(isExpanded ? 0 : 1)
+                if shouldRenderGrassIsland {
+                    GrassIslandView(
+                        sessions: sessionStore.islandSessions,
+                        selectedSessionId: sessionStore.selectedSessionId,
+                        hoveredSessionId: hoveredSessionId,
+                        handoffSessionId: spriteHandoff?.sessionId,
+                        handoffProgress: spriteHandoffProgress,
+                        isHandoffCollapsing: spriteHandoff?.direction == .collapsing
+                    )
+                    .environment(\.panelScale, panelScale)
+                    .frame(height: grassHeight, alignment: .bottom)
+                    .opacity(shouldShowGrassIsland ? 1 : 0)
+                    .animation(grassIslandOpacityAnimation, value: shouldShowGrassIsland)
+                }
+            }
+        }
+        .overlay(alignment: .top) {
+            if shouldShowGrassIsland {
+                GrassTapOverlay(
+                    sessions: sessionStore.islandSessions,
+                    hoveredSessionId: $hoveredSessionId,
+                    handoffSessionId: spriteHandoff?.sessionId,
+                    handoffProgress: spriteHandoffProgress,
+                    isHandoffCollapsing: spriteHandoff?.direction == .collapsing,
+                    onSelectSession: { sessionId in
+                        selectGrassSession(sessionId)
+                    }
+                )
+                .environment(\.panelScale, panelScale)
+                .frame(height: grassHeight, alignment: .bottom)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if shouldShowGrassIsland, sessionStore.hiddenIslandSessionCount > 0 {
+                IslandHiddenSessionsBadge(count: sessionStore.hiddenIslandSessionCount)
+                    .environment(\.panelScale, panelScale)
+                    // Mirrors the activity chevron's inset, clear of the notch's rounded edge.
+                    .padding(.leading, Self.islandBadgeLeadingInset)
+                    .padding(.bottom, Self.islandBadgeBottomInset)
+                    .frame(height: grassHeight, alignment: .bottom)
+            }
+        }
+        .clipShape(notchClipShape)
+        .overlay {
+            // Thin light edge around the glass.
+            notchClipShape
+                .stroke(.white.opacity(isExpanded ? 0.12 : 0), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .overlay {
+            if !isExpanded && launchGlowVisible {
+                LaunchIridescentGlow(
+                    progress: launchGlowProgress,
+                    topCornerRadius: topCornerRadius,
+                    bottomCornerRadius: bottomCornerRadius,
+                    systemNotchPath: panelManager.systemNotchPath,
+                    reduceMotion: accessibilityReduceMotion
+                )
+                .padding(-LaunchIridescentGlow.bleed)
+            }
+        }
+        .shadow(
+            color: isExpanded
+                ? .black.opacity(0.7)
+                : (panelManager.isCollapsedHovered ? .black.opacity(0.3) : .clear),
+            radius: 6
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(panelAnimation, value: isExpanded)
+        .animation(.easeInOut(duration: 0.18), value: collapsedMode)
+        .animation(collapsedHoverAnimation, value: panelManager.isCollapsedHovered)
+        .animation(launchWavePreparationAnimation, value: isLaunchWavePreparing)
+        .onAppear(perform: startLaunchGlow)
+        .task {
+            await startLaunchWave()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiShouldCollapse)) { _ in
+            if let activeSession, !activeSession.pendingQuestions.isEmpty {
+                sessionStore.cancelPendingQuestion(in: activeSession.sessionKey)
+                return
+            }
+            panelManager.collapse()
+        }
+        .onChange(of: isExpanded) { wasExpanded, expanded in
+            startSpriteHandoff(
+                for: expanded,
+                keepsGrassIslandRendered: wasExpanded && !showingPanelSettings
+            )
+            updateKeyboardFocus(for: expanded)
+            if expanded {
+                isActivityCollapsed = false
+                // A session waiting on you opens straight onto its question.
+                presentPendingAnswer()
+            } else {
+                panelTab = .home
+                showingFullPlayer = false
+                approvalPeekSessionId = nil
+                openedForApproval = false
+            }
+            if !expanded {
+                showingPanelSettings = false
+                settingsPath = []
+                showingSessionActivity = false
+                showingUsageDetail = false
+                usageDetailProvider = nil
+                hoveredSessionId = nil
+            }
+        }
+        // However usage closes (Back, Settings, collapsing), the ring's account only applies to the next ring click.
+        .onChange(of: showingUsageDetail) { _, showing in
+            if !showing { usageDetailClaudeAccountId = nil }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: expandedPanelHeight)
+        .onChange(of: expandedVisibleHeight, initial: true) { _, height in
+            panelManager.setExpandedVisibleHeight(height)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiFileDragEntered)) { _ in
+            showingPanelSettings = false
+            showingUsageDetail = false
+            showingSessionActivity = false
+            panelTab = .files
+        }
+        .onChange(of: sessionStore.activeSessionCount) { _, count in
+            if count == 0 {
+                showingSessionActivity = false
+            }
+        }
+        .onChange(of: isCollapsedRingVisible) { _, _ in
+            panelManager.refreshIdleMode()
+        }
+        .onChange(of: isMusicPlaying) { _, _ in
+            panelManager.refreshIdleMode()
+        }
+        .animation(.easeInOut(duration: 0.25), value: isMusicPlaying)
+        .environment(\.isAnimationPaused, animationVisibility.isPaused)
+    }
+
+    @ViewBuilder
+    private var notchLayout: some View {
+        ZStack(alignment: .topTrailing) {
+            VStack(alignment: .center, spacing: 0) {
+                headerRow
+                    .frame(height: isExpanded ? notchSize.height : collapsedRowHeight)
+
+                if isExpanded {
+                    Spacer()
+                        .frame(height: notchSize.height * (panelScale - 1))
+
+                    ExpandedPanelView(
+                        sessionStore: sessionStore,
+                        usageService: usageService,
+                        codexUsageService: CodexUsageService.shared,
+                        usageDetailProvider: usageDetailProvider,
+                        usageDetailClaudeAccountId: usageDetailClaudeAccountId,
+                        showingSettings: $showingPanelSettings,
+                        settingsPath: $settingsPath,
+                        showingSessionActivity: $showingSessionActivity,
+                        showingUsageDetail: $showingUsageDetail,
+                        isActivityCollapsed: $isActivityCollapsed,
+                        hoveredSessionId: $hoveredSessionId,
+                        panelTab: panelTab,
+                        forestClearance: forestClearance * panelScale,
+                        showingFullPlayer: $showingFullPlayer,
+                        onHomeOverviewHeight: { height in
+                            if abs((measuredHomeOverviewHeight ?? 0) - height) > 0.5 {
+                                measuredHomeOverviewHeight = height
+                            }
+                        },
+                        approvalSession: isShowingApprovalPeek ? approvalPeekSession : nil,
+                        onApprovalOpenFeed: {
+                            if let session = approvalPeekSession {
+                                approvalPeekSessionId = nil
+                                openedForApproval = false
+                                sessionStore.selectSession(matchingStableId: session.id)
+                                showingSessionActivity = true
+                            }
+                        },
+                        onApprovalAnswered: {}
+                    )
+                    .environment(\.panelScale, panelScale)
+                    .frame(
+                        width: NotchConstants.expandedPanelContentWidth * panelScale,
+                        height: expandedPanelHeight * panelScale
+                    )
+                    .transition(expandedChromeTransition)
+                }
+            }
+
+            if isExpanded {
+                HStack(spacing: 0) {
+                    // Each side is capped at the room beside the camera, so nothing slides under it.
+                    HStack(spacing: 4 * panelScale) {
+                        if shouldShowBackButton {
+                            backButton
+                                .padding(.leading, 7 * panelScale)
+                        } else {
+                            PanelTabSwitcher(selection: $panelTab)
+                        }
+                    }
+                    .padding(.leading, 4 * panelScale)
+                    .frame(maxWidth: headerSideWidth, alignment: .leading)
+                    Spacer(minLength: 0)
+                    headerButtons
+                        .frame(maxWidth: headerSideWidth, alignment: .trailing)
+                }
+                .padding(.top, Self.expandedHeaderTopPadding * panelScale)
+                .padding(.horizontal, 8 * panelScale)
+                .environment(\.panelScale, panelScale)
+                .frame(
+                    width: NotchConstants.expandedPanelContentWidth * panelScale,
+                    height: Self.expandedHeaderRowHeight * panelScale,
+                    alignment: .top
+                )
+                .transition(expandedHeaderTransition)
+            }
+        }
+    }
+
+    /// Room on each side of the camera in the expanded header (it has 8 pt of padding on each side).
+    private var headerSideWidth: CGFloat {
+        Self.headerSideWidth(
+            contentWidth: NotchConstants.expandedPanelContentWidth * panelScale,
+            notchWidth: notchSize.width
+        )
+    }
+
+    static func headerSideWidth(contentWidth: CGFloat, notchWidth: CGFloat) -> CGFloat {
+        max(0, (contentWidth - notchWidth) / 2 - 8 - 4)
+    }
+
+    private var pinButtonLabel: String {
+        panelManager.isPinned ? String(localized: "Unpin panel") : String(localized: "Pin panel")
+    }
+
+    private var headerButtons: some View {
+        HStack(spacing: 4 * panelScale) {
+            if !showingPanelSettings {
+                PanelHeaderButton(
+                    sfSymbol: panelTab == .system ? "cpu.fill" : "cpu",
+                    label: String(localized: "CPU and memory"),
+                    action: {
+                        withAnimation(PanelTabSwitcher.switchAnimation) {
+                            panelTab = panelTab == .system ? .home : .system
+                        }
+                    }
+                )
+                PanelHeaderButton(
+                    sfSymbol: panelManager.isPinned ? "pin.fill" : "pin",
+                    label: pinButtonLabel,
+                    action: { panelManager.togglePin() }
+                )
+                PanelHeaderButton(
+                    sfSymbol: "gearshape",
+                    label: String(localized: "Settings"),
+                    action: {
+                        haptics.playNavigationTap()
+                        settingsPath = []
+                        showingPanelSettings = true
+                    }
+                )
+            } else {
+                PanelHeaderButton(
+                    sfSymbol: panelManager.isPinned ? "pin.fill" : "pin",
+                    label: pinButtonLabel,
+                    action: { panelManager.togglePin() }
+                )
+            }
+        }
+        .padding(.trailing, 8)
+    }
+
+    private var backButton: some View {
+        Button(action: goBack) {
+            HStack(spacing: 5 * panelScale) {
+                Image(systemName: "chevron.left")
+                    .panelFont(size: 11, weight: .semibold)
+                Text("Back")
+                    .panelFont(size: 12, weight: .medium)
+            }
+            .foregroundColor(.white.opacity(0.7))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func goBack() {
+        if showingPanelSettings {
+            switch SettingsScreen.backAction(for: settingsPath) {
+            case .popScreen:
+                settingsPath.removeLast()
+            case .exitSettings:
+                showingPanelSettings = false
+            }
+        } else if showingUsageDetail {
+            showingUsageDetail = false
+            usageDetailProvider = nil
+        } else if showingSessionActivity {
+            showingSessionActivity = false
+            sessionStore.clearSelectedSession()
+        }
+    }
+
+    /// Permission requests get the compact approval drop-down; other questions open the session's feed.
+    private func presentPendingAnswer() {
+        guard let session = pendingAnswerSession else { return }
+        panelTab = .home
+        showingPanelSettings = false
+        showingUsageDetail = false
+        showingFullPlayer = false
+        if session.pendingQuestionResponseContext?.kind == .permissionRequest || session.pendingQuestionResponseContext == nil {
+            approvalPeekSessionId = session.id
+        } else {
+            sessionStore.selectSession(matchingStableId: session.id)
+            showingSessionActivity = true
+        }
+    }
+
+    private func selectGrassSession(_ sessionId: String) {
+        showingUsageDetail = false
+        usageDetailProvider = nil
+        showingFullPlayer = false
+
+        let shouldPlayHaptic = sessionStore.selectedSessionId != sessionId || !showingSessionActivity
+        if shouldPlayHaptic {
+            haptics.playSessionSelection()
+        }
+
+        if let session = sessionStore.selectSession(matchingStableId: sessionId) {
+            TerminalJumpService.shared.jump(to: session)
+        }
+        showingSessionActivity = true
+    }
+
+    @ViewBuilder
+    private var headerRow: some View {
+        if isCompactIdle && launchWave == nil && !isLaunchWavePreparing && primaryActivity == nil {
+            Color.clear
+                .frame(width: compactContentWidth)
+        } else if usesWideWings {
+            // Volume, timer and approvals: wings sized to their content, sitting fully outside the camera.
+            let wing = Self.liveWingWidth(for: primaryActivity)
+            HStack(spacing: 0) {
+                wideLeftWing
+                    .padding(.trailing, Self.liveWingInnerPadding)
+                    .frame(width: wing + Self.liveWingInnerPadding, height: collapsedRowHeight, alignment: .trailing)
+                Color.clear
+                    .frame(width: notchSize.width)
+                wideRightWing
+                    .padding(.leading, Self.liveWingInnerPadding)
+                    .frame(width: wing + Self.liveWingInnerPadding, height: collapsedRowHeight, alignment: .leading)
+            }
+            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+        } else {
+            HStack(spacing: 0) {
+                if primaryActivity == .music {
+                    musicSlot
+                } else {
+                    slotView(leftContent, side: .left)
+                }
+
+                Color.clear
+                    .frame(width: notchSize.width - cornerRadiusInsets.closed.top - sideWidth)
+
+                slotView(rightContent, side: .right)
+            }
+        }
+    }
+
+    /// Gap between the camera's edge and wing content.
+    static let liveWingInnerPadding: CGFloat = 8
+    /// How far the notch reaches down past the camera while the volume is showing.
+    static let volumeSwellDepth: CGFloat = 10
+    /// Extra room on each side of the usual mascot and usage-ring notch.
+    static let collapsedBreathingRoom: CGFloat = 3
+
+    /// Content width of each wing: just enough for the widest side of that activity.
+    static func liveWingWidth(for activity: LiveActivity?) -> CGFloat {
+        switch activity {
+        case .timer: 40          // ring on the left, "24:13" on the right
+        case .volume: 48         // speaker and level number on the left, 44 pt bar on the right
+        case .approval: 44       // mascot on the left, "Allow?" on the right
+        case .agent, .music, nil: 0
+        }
+    }
+
+    private var usesWideWings: Bool {
+        Self.liveWingWidth(for: primaryActivity) > 0
+    }
+
+    /// Height of the closed notch's content row; the volume swells it a little.
+    private var collapsedRowHeight: CGFloat {
+        notchSize.height + (primaryActivity == .volume ? Self.volumeSwellDepth : 0)
+    }
+
+    /// How much wider each side of the closed notch gets for a wing of `wingWidth`.
+    static func liveWingExtraWidth(wingWidth: CGFloat, notchWidth: CGFloat, sideWidth: CGFloat, cornerInset: CGFloat) -> CGFloat {
+        let wide = (wingWidth + liveWingInnerPadding) * 2 + notchWidth
+        let usual = notchWidth - cornerInset + sideWidth
+        return max(0, (wide - usual) / 2)
+    }
+
+    private var collapsedExtraWidth: CGFloat {
+        guard !isExpanded else { return 0 }
+        guard usesWideWings else { return isCompactIdle ? 0 : Self.collapsedBreathingRoom }
+        return Self.liveWingExtraWidth(
+            wingWidth: Self.liveWingWidth(for: primaryActivity),
+            notchWidth: notchSize.width,
+            sideWidth: sideWidth,
+            cornerInset: cornerRadiusInsets.closed.top
+        )
+    }
+
+    /// Left wing of a wide activity: the speaker and level, the timer ring, or the waiting agent's mascot.
+    @ViewBuilder
+    private var wideLeftWing: some View {
+        switch primaryActivity {
+        case .approval:
+            if let session = pendingAnswerSession {
+                SessionSpriteView(
+                    state: session.state,
+                    isPrimarySprite: true,
+                    mirrorSeed: session.id,
+                    animationStartDate: SpriteAnimationPhase.sharedLoopAnchor,
+                    repeatsAnimation: true
+                )
+                .scaleEffect(collapsedHeaderSpriteScale, anchor: .bottom)
+                .frame(width: Self.liveWingWidth(for: .approval), height: notchSize.height)
+                .offset(y: collapsedHeaderSpriteOffsetY)
+            }
+        case .volume:
+            VolumeWingIcon(level: volume.level, isMuted: volume.isMuted)
+        case .timer:
+            TimerWingRing(timer: focusTimer)
+        case .agent, .music, nil:
+            EmptyView()
+        }
+    }
+
+    /// Right wing of a wide activity: "Allow?", the volume bar, or the time left.
+    @ViewBuilder
+    private var wideRightWing: some View {
+        switch primaryActivity {
+        case .approval:
+            ApprovalWingView(
+                provider: pendingAnswerSession?.provider ?? .claude,
+                isPermission: pendingAnswerSession?.pendingQuestionResponseContext?.kind != .askUserQuestion
+            )
+        case .volume:
+            VolumeWingBar(level: volume.level, isMuted: volume.isMuted)
+                .frame(width: 44)
+        case .timer:
+            TimerWingText(timer: focusTimer)
+        case .agent, .music, nil:
+            EmptyView()
+        }
+    }
+
+    private var isMusicPlaying: Bool {
+        spotify.isPlaying && spotify.track != nil
+    }
+
+    /// Dynamic-island style waveform shown on the left while Spotify plays.
+    private var musicSlot: some View {
+        WaveformView(isPlaying: true, barCount: 5, palette: spotify.palette)
+            .frame(width: sideWidth * 0.5, height: notchSize.height * 0.42)
+            .frame(width: sideWidth, height: notchSize.height)
+            // Nudged out of the camera, but not so far that the notch's outer curve clips it.
+            .offset(x: -sideWidth / 4)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !isExpanded else { return }
+                        panelTab = .home
+                        panelManager.expand()
+                    }
+            )
+            .transition(.opacity.combined(with: .scale(scale: 0.6)))
+    }
+
+    @ViewBuilder
+    private func slotView(_ content: NotchSlotContent, side: NotchSide) -> some View {
+        switch content {
+        case .nothing:
+            Color.clear.frame(width: sideWidth)
+        case .ring:
+            ringSlot(side: side)
+        case .latest, .claude, .codex:
+            spriteSlot(content: spriteContent(for: content, side: side), side: side)
+                .simultaneousGesture(collapsedSpriteGesture(for: content, side: side))
+        }
+    }
+
+    private func collapsedSpriteGesture(for content: NotchSlotContent, side: NotchSide) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard !isExpanded else { return }
+                let excluded = (side == .left ? rightContent : leftContent).spriteProvider
+                guard let session = sessionForSprite(content, excluding: excluded) else { return }
+                sessionStore.selectSession(matchingStableId: session.id)
+                showingSessionActivity = true
+                panelTab = .home
+                panelManager.expand()
+            }
+    }
+
+    @ViewBuilder
+    private func ringSlot(side: NotchSide) -> some View {
+        if let collapsedRingContent, !isLaunchWaveActive {
+            UsageRingView(content: collapsedRingContent, isStale: ringIsStale)
+                .opacity(collapsedHeaderSpriteVisuals.opacity)
+                .animation(collapsedHeaderSpriteVisibilityAnimation, value: isExpanded)
+                .frame(width: sideWidth)
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { _ in
+                            guard !isExpanded else { return }
+                            isActivityCollapsed = false
+                            usageDetailProvider = ringProvider
+                            usageDetailClaudeAccountId = ClaudeUsageServices.shared.account(forSession: collapsedSpriteSession ?? activeSession)?.id
+                            showingUsageDetail = true
+                            panelTab = .home
+                            panelManager.expand()
+                        }
+                )
+                .scaleEffect(collapsedHeaderSpriteScale, anchor: .bottom)
+                .offset(x: ringOffsetX(side: side), y: collapsedUsageRingOffsetY)
+        } else {
+            Color.clear.frame(width: sideWidth)
+        }
+    }
+
+    @ViewBuilder
+    private func spriteSlot(content: HeaderSpriteContent?, side: NotchSide) -> some View {
+        if let content {
+            SessionSpriteView(
+                state: content.state,
+                isPrimarySprite: true,
+                mirrorSeed: content.mirrorSeed,
+                animationStartDate: content.startedAt,
+                repeatsAnimation: content.repeatsAnimation
+            )
+            .scaleEffect(collapsedHeaderSpriteScale * content.scale, anchor: .bottom)
+            .offset(x: content.xOffset)
+            .offset(x: spriteOffsetX(side: side), y: collapsedHeaderSpriteOffsetY)
+            .frame(width: sideWidth)
+            .opacity(collapsedHeaderSpriteVisuals.opacity)
+            .blur(radius: collapsedHeaderSpriteVisuals.blur)
+            .animation(collapsedHeaderSpriteVisibilityAnimation, value: isExpanded)
+            .environment(\.isAnimationPaused, isCollapsedHeaderSpriteAnimationPaused)
+        } else {
+            Color.clear.frame(width: sideWidth)
+        }
+    }
+
+    private func startSpriteHandoff(for expanded: Bool, keepsGrassIslandRendered: Bool) {
+        spriteHandoffGeneration += 1
+        let generation = spriteHandoffGeneration
+        hasExpandedPanelSettled = false
+
+        if let activeSession, panelMode != .compact {
+            spriteHandoff = SpriteHandoff(
+                direction: expanded ? .expanding : .collapsing,
+                sessionId: activeSession.id,
+                keepsGrassIslandRendered: keepsGrassIslandRendered
+            )
+            spriteHandoffProgress = 0
+
+            withAnimation(.easeOut(duration: SpriteHandoffTiming.animationDuration(for: expanded))) {
+                spriteHandoffProgress = 1
+            }
+        } else {
+            spriteHandoff = nil
+            spriteHandoffProgress = 0
+        }
+
+        Task { @MainActor in
+            // Also outlasts the header sprite's plain fade-out when there's no handoff.
+            try? await Task.sleep(for: SpriteHandoffTiming.cleanupDelay(for: expanded))
+            guard generation == spriteHandoffGeneration else { return }
+            spriteHandoff = nil
+            spriteHandoffProgress = 0
+            hasExpandedPanelSettled = expanded
+        }
+    }
+
+    private func updateKeyboardFocus(for expanded: Bool) {
+        guard expanded,
+              let panel = NSApp.windows.first(where: { $0 is NotchPanel }) else { return }
+        panel.makeKey()
+    }
+
+    private func toggleMute() {
+        haptics.playToggle()
+        AppSettings.toggleMute()
+    }
+}
+
+#Preview {
+    NotchContentView()
+        .frame(width: 400, height: 200)
+}

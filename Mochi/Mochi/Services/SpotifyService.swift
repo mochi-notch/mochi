@@ -1,0 +1,308 @@
+import AppKit
+import Combine
+import CoreImage
+import SwiftUI
+import os
+
+private let logger = Logger(subsystem: "com.mktaher.mochi", category: "SpotifyService")
+
+struct SpotifyTrack: Equatable {
+    var id: String
+    var title: String
+    var artist: String
+    var album: String
+    var durationSeconds: Double
+    var artworkURL: URL?
+}
+
+/// Talks to the Spotify desktop app on this Mac. No Spotify account, API key or
+/// web API: track changes come from the notification Spotify posts locally, and
+/// controls go through AppleScript (macOS asks once to allow controlling Spotify).
+/// The only network request is downloading the album art from Spotify's image CDN.
+@MainActor
+final class SpotifyService: ObservableObject {
+    static let shared = SpotifyService()
+    nonisolated static let bundleIdentifier = "com.spotify.client"
+    nonisolated static let playbackNotification = Notification.Name("com.spotify.client.PlaybackStateChanged")
+
+    @Published private(set) var track: SpotifyTrack?
+    @Published private(set) var isPlaying = false
+    @Published private(set) var isShuffling = false
+    @Published private(set) var isRepeating = false
+    @Published private(set) var artwork: NSImage?
+    @Published private(set) var positionSeconds: Double = 0
+    /// Soft colours from the album art for the waveform and player accents.
+    @Published private(set) var palette: WaveformPalette = .fallback
+    private var positionUpdatedAt = Date()
+
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var artworkTask: Task<Void, Never>?
+    private var loadedArtworkURL: URL?
+    private var started = false
+
+    static var isSpotifyRunning: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+    }
+
+    func start() {
+        guard !started else { return }
+        started = true
+
+        let distributed = DistributedNotificationCenter.default()
+        let token = distributed.addObserver(forName: Self.playbackNotification, object: nil, queue: .main) { [weak self] note in
+            let info = note.userInfo ?? [:]
+            MainActor.assumeIsolated { self?.apply(notificationInfo: info) }
+        }
+        observers.append((distributed, token))
+
+        let workspace = NSWorkspace.shared.notificationCenter
+        let quitToken = workspace.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.bundleIdentifier == SpotifyService.bundleIdentifier else { return }
+            MainActor.assumeIsolated { self?.clear() }
+        }
+        observers.append((workspace, quitToken))
+
+        if Self.isSpotifyRunning {
+            Task { await refresh() }
+        }
+    }
+
+    /// Where the song is now, counting time since the last update while playing.
+    func currentPosition(at date: Date) -> Double {
+        guard let track else { return 0 }
+        let position = isPlaying
+            ? positionSeconds + date.timeIntervalSince(positionUpdatedAt)
+            : positionSeconds
+        return min(max(0, position), track.durationSeconds)
+    }
+
+    // MARK: - Controls
+
+    func togglePlayPause() {
+        isPlaying.toggle()
+        setPosition(currentPosition(at: Date()))
+        send("playpause")
+    }
+
+    func nextTrack() { send("next track") }
+
+    func toggleShuffle() {
+        isShuffling.toggle()
+        send("set shuffling to \(isShuffling)")
+    }
+
+    func toggleRepeat() {
+        isRepeating.toggle()
+        send("set repeating to \(isRepeating)")
+    }
+
+    func previousTrack() { send("previous track") }
+
+    func openSpotify() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleIdentifier) else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    private func send(_ command: String) {
+        // Never launch Spotify just to send it a command.
+        guard Self.isSpotifyRunning else { return }
+        Task {
+            _ = await Self.runAppleScript("tell application id \"\(Self.bundleIdentifier)\" to \(command)")
+            await refresh()
+        }
+    }
+
+    // MARK: - State
+
+    private func apply(notificationInfo info: [AnyHashable: Any]) {
+        let state = info["Player State"] as? String ?? ""
+        guard state != "Stopped" else {
+            clear()
+            return
+        }
+
+        let id = info["Track ID"] as? String ?? ""
+        let durationMs = (info["Duration"] as? NSNumber)?.doubleValue ?? 0
+        let newTrack = SpotifyTrack(
+            id: id,
+            title: info["Name"] as? String ?? "",
+            artist: info["Artist"] as? String ?? "",
+            album: info["Album"] as? String ?? "",
+            durationSeconds: durationMs / 1000,
+            artworkURL: track?.id == id ? track?.artworkURL : nil
+        )
+        let trackChanged = newTrack.id != track?.id
+        track = newTrack
+        isPlaying = state == "Playing"
+        setPosition((info["Playback Position"] as? NSNumber)?.doubleValue ?? 0)
+
+        // The notification has no artwork, so ask the app for it.
+        if trackChanged || newTrack.artworkURL == nil {
+            Task { await refresh() }
+        }
+    }
+
+    /// Reads the full current state from Spotify, including the artwork URL.
+    func refresh() async {
+        guard Self.isSpotifyRunning else {
+            clear()
+            return
+        }
+        let script = """
+        tell application id "\(Self.bundleIdentifier)"
+            if player state is stopped then return "stopped"
+            set t to current track
+            set sep to ASCII character 31
+            return (player state as string) & sep & (id of t) & sep & (name of t) & sep & (artist of t) & sep & (album of t) & sep & (duration of t) & sep & (player position as string) & sep & (artwork url of t) & sep & (shuffling as string) & sep & (repeating as string)
+        end tell
+        """
+        guard let output = await Self.runAppleScript(script) else { return }
+        guard output != "stopped" else {
+            clear()
+            return
+        }
+        let fields = output.components(separatedBy: "\u{1F}")
+        guard fields.count >= 8 else { return }
+
+        let number = { (text: String) in Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+        let newTrack = SpotifyTrack(
+            id: fields[1],
+            title: fields[2],
+            artist: fields[3],
+            album: fields[4],
+            durationSeconds: number(fields[5]) / 1000,
+            artworkURL: URL(string: fields[7])
+        )
+        track = newTrack
+        isPlaying = fields[0] == "playing"
+        if fields.count >= 10 {
+            isShuffling = fields[8] == "true"
+            isRepeating = fields[9] == "true"
+        }
+        setPosition(number(fields[6]))
+        loadArtwork(from: newTrack.artworkURL)
+    }
+
+    private func setPosition(_ seconds: Double) {
+        positionSeconds = seconds
+        positionUpdatedAt = Date()
+    }
+
+    private func clear() {
+        track = nil
+        isPlaying = false
+        artwork = nil
+        palette = .fallback
+        loadedArtworkURL = nil
+        artworkTask?.cancel()
+        setPosition(0)
+    }
+
+    private func loadArtwork(from url: URL?) {
+        guard let url, url != loadedArtworkURL else { return }
+        loadedArtworkURL = url
+        artworkTask?.cancel()
+        artworkTask = Task { [weak self] in
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                guard !Task.isCancelled, let image = NSImage(data: data) else { return }
+                let palette = await Task.detached(priority: .utility) { Self.palette(fromImageData: data) }.value
+                guard !Task.isCancelled else { return }
+                self?.artwork = image
+                self?.palette = palette ?? .fallback
+            } catch {
+                logger.debug("Artwork download failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    // MARK: - Palette
+
+    /// Averages the left and right thirds of the cover, then softens both into pastels
+    /// so the waveform stays gentle against the black notch.
+    nonisolated static func palette(fromImageData data: Data) -> WaveformPalette? {
+        guard let image = CIImage(data: data) else { return nil }
+        let context = CIContext(options: [.workingColorSpace: NSNull()])
+        let extent = image.extent
+        let third = extent.width / 3
+
+        func average(_ rect: CGRect) -> NSColor? {
+            guard let filter = CIFilter(name: "CIAreaAverage") else { return nil }
+            filter.setValue(image, forKey: kCIInputImageKey)
+            filter.setValue(CIVector(cgRect: rect), forKey: kCIInputExtentKey)
+            guard let output = filter.outputImage else { return nil }
+            var pixel = [UInt8](repeating: 0, count: 4)
+            context.render(
+                output,
+                toBitmap: &pixel,
+                rowBytes: 4,
+                bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                format: .RGBA8,
+                colorSpace: nil
+            )
+            return NSColor(
+                deviceRed: CGFloat(pixel[0]) / 255,
+                green: CGFloat(pixel[1]) / 255,
+                blue: CGFloat(pixel[2]) / 255,
+                alpha: 1
+            )
+        }
+
+        guard
+            let left = average(CGRect(x: extent.minX, y: extent.minY, width: third, height: extent.height)),
+            let right = average(CGRect(x: extent.maxX - third, y: extent.minY, width: third, height: extent.height))
+        else { return nil }
+
+        func pastel(_ color: NSColor, hueShift: CGFloat) -> Color {
+            var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+            color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+            // Near-grey covers get a gentle tint instead of a flat grey.
+            let s = saturation < 0.12 ? 0.25 : min(max(saturation, 0.35), 0.55)
+            let h = (hue + hueShift).truncatingRemainder(dividingBy: 1)
+            return Color(hue: Double(h), saturation: Double(s), brightness: 0.95)
+        }
+
+        let start = pastel(left, hueShift: 0)
+        // Keep the two ends apart so the gradient reads even on one-colour covers.
+        let leftHue = left.hueComponent, rightHue = right.hueComponent
+        let hueDistance = abs(leftHue - rightHue)
+        let end = pastel(right, hueShift: hueDistance < 0.08 ? 0.12 : 0)
+        return WaveformPalette(start: start, end: end)
+    }
+
+    // MARK: - AppleScript
+
+    /// Runs a script with osascript off the main thread so a permission prompt never freezes the UI.
+    nonisolated static func runAppleScript(_ source: String) async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                process.arguments = ["-e", source]
+                let output = Pipe()
+                process.standardOutput = output
+                process.standardError = Pipe()
+                do {
+                    try process.run()
+                } catch {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let data = output.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                guard process.terminationStatus == 0 else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let text = String(data: data, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                continuation.resume(returning: text)
+            }
+        }
+    }
+}

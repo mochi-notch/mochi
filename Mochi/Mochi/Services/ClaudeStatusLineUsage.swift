@@ -1,0 +1,125 @@
+import Foundation
+import os
+
+private let logger = Logger(subsystem: "com.mktaher.mochi", category: "ClaudeStatusLineUsage")
+
+/// Claude Code hands its status line the subscription usage it already knows
+/// (5-hour and 7-day percentages plus reset times). A tiny status line script saves
+/// that to a file, and Mochi reads it, so usage works without any web request and
+/// without Anthropic's usage endpoint, which rate-limits aggressively.
+nonisolated enum ClaudeStatusLineUsage {
+    struct Snapshot: Equatable {
+        let session: QuotaPeriod?
+        let weekly: QuotaPeriod?
+        let savedAt: Date
+    }
+
+    /// Unit tests drive the network path with fakes; real snapshots on disk must not leak in.
+    static let isEnabled = NSClassFromString("XCTestCase") == nil
+
+    static var supportDirectory: URL {
+        AppPaths.supportDirectory()
+    }
+
+    static var snapshotURL: URL { supportDirectory.appendingPathComponent("claude-rate-limits.json") }
+    static var scriptURL: URL { supportDirectory.appendingPathComponent("hooks/mochi-statusline.sh") }
+    static var claudeSettingsURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json")
+    }
+
+    // MARK: Reading
+
+    static func read(now: Date = Date()) -> Snapshot? {
+        guard isEnabled, let data = try? Data(contentsOf: snapshotURL) else { return nil }
+        return parse(data, now: now)
+    }
+
+    static func parse(_ data: Data, now: Date = Date()) -> Snapshot? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let limits = root["rate_limits"] as? [String: Any] else { return nil }
+        let savedAt = (root["saved_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) } ?? .distantPast
+
+        func period(_ key: String) -> QuotaPeriod? {
+            guard let window = limits[key] as? [String: Any],
+                  let used = (window["used_percentage"] as? NSNumber)?.doubleValue else { return nil }
+            let resetsAt = (window["resets_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+            // Once the window has reset, nothing has been used in the new one yet.
+            if let resetsAt, resetsAt <= now {
+                return QuotaPeriod(utilization: 0, resetDate: nil)
+            }
+            return QuotaPeriod(utilization: used.rounded(), resetDate: resetsAt)
+        }
+
+        let session = period("five_hour")
+        let weekly = period("seven_day")
+        guard session != nil || weekly != nil else { return nil }
+        return Snapshot(session: session, weekly: weekly, savedAt: savedAt)
+    }
+
+    // MARK: Installing
+
+    static let scriptContents = """
+    #!/bin/sh
+    # Mochi status line: saves the usage numbers Claude Code passes in, for the notch.
+    # Prints nothing, so Claude Code's own display is unchanged. Nothing leaves this Mac.
+    OUT="$HOME/Library/Application Support/Mochi/claude-rate-limits.json"
+    exec /usr/bin/python3 -I -c '
+    import json, os, sys, time
+    try:
+        data = json.load(sys.stdin)
+    except Exception:
+        sys.exit(0)
+    limits = data.get("rate_limits")
+    if not limits:
+        sys.exit(0)
+    out = sys.argv[1]
+    tmp = out + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"saved_at": time.time(), "rate_limits": limits}, f)
+    os.replace(tmp, out)
+    ' "$OUT"
+
+    """
+
+    /// Writes the script and points Claude Code's status line at it, unless the user
+    /// already has a status line of their own (then it is left alone).
+    static func installIfNeeded() {
+        guard isEnabled else { return }
+        let fileManager = FileManager.default
+        do {
+            try fileManager.createDirectory(at: scriptURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let existing = try? String(contentsOf: scriptURL, encoding: .utf8)
+            if existing != scriptContents {
+                try scriptContents.write(to: scriptURL, atomically: true, encoding: .utf8)
+            }
+            try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+        } catch {
+            logger.error("Could not write status line script: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+
+        guard let data = try? Data(contentsOf: claudeSettingsURL),
+              var settings = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            logger.warning("Claude settings.json missing or unreadable; status line not installed")
+            return
+        }
+        let command = HookFile.shellQuote(scriptURL.path)
+        if let statusLine = settings["statusLine"] as? [String: Any] {
+            if (statusLine["command"] as? String) != command {
+                logger.info("Leaving the existing Claude Code status line in place")
+            }
+            return
+        }
+        settings["statusLine"] = ["type": "command", "command": command, "padding": 0]
+        do {
+            let output = try JSONSerialization.data(
+                withJSONObject: settings,
+                options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            )
+            try output.write(to: claudeSettingsURL, options: .atomic)
+            logger.info("Installed Mochi status line for local Claude usage")
+        } catch {
+            logger.error("Could not update Claude settings.json: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}

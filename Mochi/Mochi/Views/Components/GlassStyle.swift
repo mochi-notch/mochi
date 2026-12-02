@@ -1,0 +1,105 @@
+import AppKit
+import SwiftUI
+
+/// Accent colours for the glass panel. Peach is Claude's, lavender replaces the old mint.
+nonisolated enum MochiAccent {
+    static let peach = Color(red: 1.0, green: 0.78, blue: 0.70)
+    static let lavender = Color(red: 0.76, green: 0.71, blue: 1.0)
+    static let warning = Color(red: 1.0, green: 0.54, blue: 0.45)
+}
+
+/// Blurs whatever is behind the window (the desktop or apps under the notch).
+struct BehindWindowBlur: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .hudWindow
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.appearance = NSAppearance(named: .darkAqua)
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
+    }
+}
+
+/// The expanded panel's dark liquid glass: solid black across the camera row so the
+/// notch still reads as one shape, then frosted, see-through glass below it.
+struct ExpandedGlassBackground: View {
+    let solidHeight: CGFloat
+    /// 0 is solid black, 1 is the full frosted glass.
+    var strength: Double = 1
+
+    /// How dark the glass is below the camera row: 1 at "Solid", about 0.12 at full glass.
+    nonisolated static func tintOpacity(strength: Double) -> Double {
+        let glass = min(1, max(0, strength))
+        return 0.12 + (1 - glass) * 0.88
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let total = max(geometry.size.height, 1)
+            let solid = min(1, solidHeight / total)
+            let glass = min(1, max(0, strength))
+            let tint = Self.tintOpacity(strength: glass)
+            ZStack {
+                // A light, clear blur so the desktop really shows through at full strength.
+                BehindWindowBlur(material: .fullScreenUI)
+                    .opacity(glass)
+                Color.black.opacity(1 - glass)
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: solid),
+                        .init(color: .black.opacity(min(1, tint + 0.1)), location: min(1, solid + 0.22)),
+                        .init(color: .black.opacity(tint), location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                // A faint sheen across the glass, like light catching it.
+                LinearGradient(
+                    colors: [.white.opacity(0.07 * glass), .clear],
+                    startPoint: .topLeading,
+                    endPoint: .center
+                )
+                .mask(
+                    LinearGradient(
+                        stops: [.init(color: .clear, location: solid), .init(color: .black, location: min(1, solid + 0.08))],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+        }
+    }
+}
+
+/// Translucent glass card used inside the panel.
+struct GlassCardModifier: ViewModifier {
+    var cornerRadius: CGFloat = 20
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(
+                shape.fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.10), .white.opacity(0.035)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            )
+            .overlay(shape.strokeBorder(.white.opacity(0.10), lineWidth: 1))
+    }
+}
+
+extension View {
+    func glassCard(cornerRadius: CGFloat = 20) -> some View {
+        modifier(GlassCardModifier(cornerRadius: cornerRadius))
+    }
+}

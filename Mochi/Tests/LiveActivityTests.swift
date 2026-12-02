@@ -1,0 +1,77 @@
+import XCTest
+@testable import Mochi
+
+final class LiveActivityTests: XCTestCase {
+    func testApprovalBeatsEverything() {
+        let ranked = LiveActivity.ranked(needsApproval: true, volumeShowing: true, timerVisible: true, agentWorking: true, musicPlaying: true)
+        XCTAssertEqual(ranked, [.approval, .volume, .timer, .agent, .music])
+    }
+
+    func testTimerBeatsAgentsAndMusic() {
+        let ranked = LiveActivity.ranked(needsApproval: false, volumeShowing: false, timerVisible: true, agentWorking: true, musicPlaying: true)
+        XCTAssertEqual(ranked.first, .timer)
+    }
+
+    func testWorkingAgentBeatsMusic() {
+        let ranked = LiveActivity.ranked(needsApproval: false, volumeShowing: false, timerVisible: false, agentWorking: true, musicPlaying: true)
+        XCTAssertEqual(ranked, [.agent, .music])
+    }
+
+    func testNothingActiveLeavesTheUsualNotch() {
+        XCTAssertTrue(LiveActivity.ranked(needsApproval: false, volumeShowing: false, timerVisible: false, agentWorking: false, musicPlaying: false).isEmpty)
+    }
+
+    func testApprovalButtonsPutDenyLeftAndAllowRight() {
+        let question = PendingQuestion(
+            question: "Run npm test",
+            header: nil,
+            options: [
+                (label: PermissionRequestDecision.allowOnceLabel, description: nil),
+                (label: PermissionRequestDecision.allowAndRememberLabel, description: nil),
+                (label: PermissionRequestDecision.denyLabel, description: nil),
+            ]
+        )
+        let order = ApprovalPeekView.buttonOrder(for: question)
+        XCTAssertEqual(order.map(\.index), [2, 1, 0])
+        XCTAssertEqual(order.last?.style, .primary)
+    }
+}
+
+@MainActor
+final class FocusTimerTests: XCTestCase {
+    func testCountsDownPausesAndResumes() {
+        let timer = FocusTimer(playsSound: false)
+        let start = Date(timeIntervalSince1970: 1_000)
+        timer.start(minutes: 25, now: start)
+        XCTAssertTrue(timer.isRunning)
+        XCTAssertEqual(timer.remaining(at: start.addingTimeInterval(60)), 24 * 60, accuracy: 0.01)
+        XCTAssertEqual(timer.fractionRemaining(at: start), 1, accuracy: 0.001)
+
+        timer.pause(now: start.addingTimeInterval(300))
+        XCTAssertTrue(timer.isPaused)
+        XCTAssertEqual(timer.remaining(at: start.addingTimeInterval(9_999)), 20 * 60, accuracy: 0.01)
+
+        let later = start.addingTimeInterval(1_000)
+        timer.resume(now: later)
+        XCTAssertEqual(timer.remaining(at: later.addingTimeInterval(60)), 19 * 60, accuracy: 0.01)
+        timer.cancel()
+        XCTAssertFalse(timer.isVisible)
+    }
+
+    func testFinishingShowsDoneUntilDismissed() {
+        let timer = FocusTimer(playsSound: false)
+        timer.start(seconds: 5)
+        timer.finish()
+        XCTAssertFalse(timer.isActive)
+        XCTAssertTrue(timer.isShowingDone)
+        XCTAssertTrue(timer.isVisible)
+        timer.clearDone()
+        XCTAssertFalse(timer.isVisible)
+    }
+
+    func testFormatting() {
+        XCTAssertEqual(FocusTimer.format(24 * 60 + 13), "24:13")
+        XCTAssertEqual(FocusTimer.format(59.2), "1:00")
+        XCTAssertEqual(FocusTimer.format(3_661), "1:01:01")
+    }
+}
