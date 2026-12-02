@@ -20,9 +20,16 @@ nonisolated enum MochiColorTokens {
     }
 
     /// A dynamic white-with-alpha NSColor that strengthens under Increase Contrast.
-    nonisolated static func nsColor(_ base: CGFloat, increased: CGFloat) -> NSColor {
+    /// `highContrast` is injectable because AppKit won't construct a high-contrast appearance on
+    /// request: `NSAppearance(named: .accessibilityHighContrastDarkAqua)` returns plain DarkAqua.
+    /// Only the system produces one, when Increase Contrast is on.
+    nonisolated static func nsColor(
+        _ base: CGFloat,
+        increased: CGFloat,
+        highContrast: @escaping @Sendable (NSAppearance) -> Bool = { isHighContrast($0) }
+    ) -> NSColor {
         NSColor(name: nil, dynamicProvider: { appearance in
-            let resolved = MochiColorTokens.alpha(base, increased: increased, highContrast: isHighContrast(appearance))
+            let resolved = MochiColorTokens.alpha(base, increased: increased, highContrast: highContrast(appearance))
             return NSColor(white: 1, alpha: resolved)
         })
     }

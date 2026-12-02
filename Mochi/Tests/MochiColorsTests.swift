@@ -59,11 +59,23 @@ final class MochiColorsTests: XCTestCase {
         }
     }
 
-    func testTokensResolveToIncreasedAlphaInHighContrastDarkAqua() throws {
-        let appearance = try XCTUnwrap(NSAppearance(named: .accessibilityHighContrastDarkAqua))
-        for (token, level) in zip(tokens, levels) {
-            let alpha = try XCTUnwrap(resolvedAlpha(token.color, appearance: appearance), token.name)
-            XCTAssertEqual(alpha, level.increased, accuracy: 0.01, token.name)
+    /// AppKit won't build a high-contrast appearance on request (it hands back plain DarkAqua),
+    /// so this checks that a dark appearance never reads as high contrast, and the next test
+    /// drives the dynamic colour with high contrast forced on.
+    func testDarkAquaIsNotHighContrast() throws {
+        let appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        XCTAssertFalse(MochiColorTokens.isHighContrast(appearance))
+    }
+
+    func testDynamicColorResolvesToIncreasedAlphaUnderHighContrast() throws {
+        let appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        for level in levels {
+            let strong = MochiColorTokens.nsColor(level.base, increased: level.increased, highContrast: { _ in true })
+            let normal = MochiColorTokens.nsColor(level.base, increased: level.increased, highContrast: { _ in false })
+            let strongAlpha = try XCTUnwrap(resolvedAlpha(Color(nsColor: strong), appearance: appearance), level.name)
+            let normalAlpha = try XCTUnwrap(resolvedAlpha(Color(nsColor: normal), appearance: appearance), level.name)
+            XCTAssertEqual(strongAlpha, level.increased, accuracy: 0.01, level.name)
+            XCTAssertEqual(normalAlpha, level.base, accuracy: 0.01, level.name)
         }
     }
 
