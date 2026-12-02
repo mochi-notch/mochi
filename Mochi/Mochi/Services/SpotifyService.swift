@@ -33,7 +33,35 @@ final class SpotifyService: ObservableObject {
     @Published private(set) var positionSeconds: Double = 0
     /// Soft colours from the album art for the waveform and player accents.
     @Published private(set) var palette: WaveformPalette = .fallback
+    @Published private(set) var isShowingTrackChange = false
+    private var trackChangeTask: Task<Void, Never>?
     private var positionUpdatedAt = Date()
+
+    /// Metadata/artwork refreshes and pause/resume do not retrigger the reveal.
+    func updateTrack(_ newTrack: SpotifyTrack, playing: Bool) {
+        let changed = track?.id != newTrack.id
+        let shouldReveal = track != nil && changed && playing
+        if changed {
+            artworkTask?.cancel()
+            artwork = nil
+            loadedArtworkURL = nil
+        }
+        track = newTrack
+        isPlaying = playing
+        if shouldReveal {
+            trackChangeTask?.cancel()
+            isShowingTrackChange = true
+            trackChangeTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                self?.isShowingTrackChange = false
+            }
+        }
+        if !playing {
+            trackChangeTask?.cancel()
+            isShowingTrackChange = false
+        }
+    }
 
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var artworkTask: Task<Void, Never>?
@@ -137,8 +165,7 @@ final class SpotifyService: ObservableObject {
             artworkURL: track?.id == id ? track?.artworkURL : nil
         )
         let trackChanged = newTrack.id != track?.id
-        track = newTrack
-        isPlaying = state == "Playing"
+        updateTrack(newTrack, playing: state == "Playing")
         setPosition((info["Playback Position"] as? NSNumber)?.doubleValue ?? 0)
 
         // The notification has no artwork, so ask the app for it.
@@ -178,8 +205,7 @@ final class SpotifyService: ObservableObject {
             durationSeconds: number(fields[5]) / 1000,
             artworkURL: URL(string: fields[7])
         )
-        track = newTrack
-        isPlaying = fields[0] == "playing"
+        updateTrack(newTrack, playing: fields[0] == "playing")
         if fields.count >= 10 {
             isShuffling = fields[8] == "true"
             isRepeating = fields[9] == "true"
@@ -194,6 +220,8 @@ final class SpotifyService: ObservableObject {
     }
 
     private func clear() {
+        trackChangeTask?.cancel()
+        isShowingTrackChange = false
         track = nil
         isPlaying = false
         artwork = nil

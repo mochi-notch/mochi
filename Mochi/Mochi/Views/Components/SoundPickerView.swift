@@ -355,9 +355,12 @@ struct SoundPickerView: View {
     }
 }
 
+#if !MOCHI_CLI_BUILD
 #Preview {
     SoundPickerView()
         .frame(width: 300)
         .padding()
         .background(Color.black)
 }
+
+#endif

@@ -29,24 +29,11 @@ enum PanelUsageBadgeState: Equatable {
 
     static func resolve(
         isClaudeUsageConnected: Bool,
-        hasActiveClaudeSession: Bool,
-        hasActiveCodexSession: Bool,
-        codexHooksInstalled: Bool
+        hasCodexUsageData: Bool
     ) -> PanelUsageBadgeState {
-        if isClaudeUsageConnected {
-            return .connected
-        }
-
-        if hasActiveClaudeSession {
-            return .setup
-        }
-
-        if hasActiveCodexSession, codexHooksInstalled {
-            return .connected
-        }
-
-        return .setup
+        isClaudeUsageConnected || hasCodexUsageData ? .connected : .setup
     }
+
 }
 
 struct PanelSettingsView: View {
@@ -351,25 +338,7 @@ struct PanelSettingsView: View {
                     .panelFont(size: 10)
                     .foregroundColor(TerminalColors.dimmedText)
             }
-            externalLinkRow(icon: "chevron.left.forwardslash.chevron.right", title: "Source Code") {
-                NSWorkspace.shared.open(URL(string: "https://github.com/mktaher/mochi")!)
-            }
         }
-    }
-
-    private func externalLinkRow(
-        icon: String,
-        title: LocalizedStringKey,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            SettingsRowView(icon: icon, title: title) {
-                Image(systemName: "arrow.up.right")
-                    .panelFont(size: 10)
-                    .foregroundColor(TerminalColors.dimmedText)
-            }
-        }
-        .buttonStyle(.plain)
     }
 
     private var quitSection: some View {
@@ -397,7 +366,11 @@ struct PanelSettingsView: View {
     }
 
     private func connectUsage() {
-        ClaudeUsageServices.shared.connectAndStartPolling()
+        // Codex usage comes from its own service, independently of session hooks.
+        Task { await CodexUsageService.shared.refreshFromAPI() }
+        if !usageConnected, IntegrationCoordinator.shared.isProviderAvailable(for: .claude) {
+            ClaudeUsageServices.shared.connectAndStartPolling()
+        }
     }
 
     private func toggleHooksExpanded() {
@@ -511,12 +484,9 @@ struct PanelSettingsView: View {
     }
 
     private func usageStatus() -> StatusBadge {
-        let sessions = sessionStore.sortedSessions
         let state = PanelUsageBadgeState.resolve(
             isClaudeUsageConnected: usageConnected,
-            hasActiveClaudeSession: sessions.contains { $0.provider == .claude },
-            hasActiveCodexSession: sessions.contains { $0.provider == .codex },
-            codexHooksInstalled: codexHooksStatus == .installed
+            hasCodexUsageData: CodexUsageService.shared.hasUsageData
         )
         return StatusBadge(text: state.text, color: state.color)
     }
@@ -601,8 +571,11 @@ struct PanelSettingsView: View {
 
 }
 
+#if !MOCHI_CLI_BUILD
 #Preview {
     PanelSettingsView()
         .frame(width: 402, height: 400)
         .background(Color.black)
 }
+
+#endif

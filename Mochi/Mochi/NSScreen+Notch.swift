@@ -29,6 +29,11 @@ extension NSScreen {
         )
     }
 
+    /// Use the menu bar row, falling back to the safe area when it is hidden.
+    static func closedHeight(menuBarHeight: CGFloat, safeAreaHeight: CGFloat) -> CGFloat {
+        menuBarHeight > 0 ? menuBarHeight : max(safeAreaHeight, fallbackMenuBarHeight)
+    }
+
     /// Calculates the notch dimensions for this screen
     var notchSize: CGSize {
         let menuBarHeight = frame.maxY - visibleFrame.maxY
@@ -40,7 +45,7 @@ extension NSScreen {
         let leftPadding = auxiliaryTopLeftArea?.width ?? 0
         let rightPadding = auxiliaryTopRightArea?.width ?? 0
         let notchWidth = fullWidth - leftPadding - rightPadding + 4
-        let notchHeight = max(safeAreaInsets.top, menuBarHeight)
+        let notchHeight = Self.closedHeight(menuBarHeight: menuBarHeight, safeAreaHeight: safeAreaInsets.top)
 
         return CGSize(width: notchWidth, height: notchHeight)
     }

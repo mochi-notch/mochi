@@ -15,6 +15,7 @@ final class VolumeMonitor: ObservableObject {
     @Published private(set) var level: Float = 0
     @Published private(set) var isMuted = false
     @Published private(set) var isShowing = false
+    private(set) var lastChangedAt = Date.distantPast
 
     private var deviceID = AudioObjectID(kAudioObjectUnknown)
     private var started = false
@@ -138,6 +139,7 @@ final class VolumeMonitor: ObservableObject {
     }
 
     func show() {
+        lastChangedAt = Date()
         isShowing = true
         hideTask?.cancel()
         hideTask = Task { [weak self] in

@@ -413,7 +413,7 @@ final class SessionData: Identifiable {
               let title = title?.trimmingCharacters(in: .whitespacesAndNewlines),
               !title.isEmpty else { return }
 
-        codexTitle = title.truncatedForPrompt()
+        codexTitle = title
     }
 
     func updateCodexThreadMetadata(transcriptPath: String, metadata: CodexThreadMetadata?) {
@@ -561,4 +561,5 @@ nonisolated struct PendingQuestionResponseContext: Sendable {
     let kind: Kind
     /// The tool being approved ("Bash", "Edit", …), shown above the exact input.
     var tool: String? = nil
+    var provider: AgentProvider = .claude
 }

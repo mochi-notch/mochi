@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 
 try:
     input_data = json.load(sys.stdin)
@@ -23,6 +24,10 @@ hook_event = input_data.get('hook_event_name', '')
 status_map = {
     'SessionStart': 'waiting_for_input',
     'UserPromptSubmit': 'processing',
+    'PreToolUse': 'running_tool',
+    'PermissionRequest': 'waiting_for_input',
+    'PostToolUse': 'processing',
+    'Interrupt': 'waiting_for_input',
     'Stop': 'waiting_for_input',
 }
 
@@ -34,6 +39,9 @@ output = {
     'event': hook_event,
     'status': status_map.get(hook_event, input_data.get('status', 'unknown')),
     'permission_mode': input_data.get('permission_mode'),
+    'tool': input_data.get('tool_name'),
+    'tool_input': input_data.get('tool_input') if isinstance(input_data.get('tool_input'), dict) else None,
+    'tool_use_id': input_data.get('tool_use_id'),
     'interactive': True,
 }
 
@@ -191,7 +199,10 @@ def latest_transcript_user_message_has_attachments(path, prompt):
 
     return False
 
-context = codex_process_context()
+if hook_event == 'PermissionRequest' and not output['tool_use_id']:
+    output['tool_use_id'] = str(uuid.uuid4())
+
+context = codex_process_context() if hook_event in ('SessionStart', 'UserPromptSubmit', 'PermissionRequest') else None
 if context:
     output['codex_process_id'] = context[0]
     output['codex_origin'] = context[1]
@@ -210,6 +221,20 @@ try:
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.connect(os.environ['MOCHI_SOCKET_PATH'])
     sock.sendall(json.dumps(output).encode())
+    if hook_event == 'PermissionRequest':
+        # Finish the request body while keeping the read side open for the user's decision.
+        # No response (app unavailable, popup disabled, timeout) leaves approval to Codex.
+        sock.shutdown(socket.SHUT_WR)
+        sock.settimeout(290)
+        chunks = []
+        while True:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        if chunks:
+            sys.stdout.write(b''.join(chunks).decode())
+            sys.stdout.flush()
     sock.close()
 except Exception:
     pass

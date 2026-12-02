@@ -122,7 +122,17 @@ final class VolumeKeyTests: XCTestCase {
         XCTAssertEqual(VolumeKeyInterceptor.decode(data1: upDown)?.isDown, true)
         XCTAssertEqual(VolumeKeyInterceptor.decode(data1: downUp)?.isDown, false)
         XCTAssertEqual(VolumeKeyInterceptor.decode(data1: muteDown)?.key, .mute)
-        XCTAssertNil(VolumeKeyInterceptor.decode(data1: (2 << 16) | (0xA << 8)), "brightness keys are left alone")
+        XCTAssertEqual(VolumeKeyInterceptor.decode(data1: (2 << 16) | (0xA << 8))?.key, .brightnessUp)
+        XCTAssertEqual(VolumeKeyInterceptor.decode(data1: (3 << 16) | (0xB << 8))?.key, .brightnessDown)
+        XCTAssertEqual(VolumeKeyInterceptor.decode(data1: (3 << 16) | (0xB << 8))?.isDown, false)
+        XCTAssertNil(VolumeKeyInterceptor.decode(data1: (16 << 16) | (0xA << 8)), "play/pause is left alone")
+    }
+
+    func testBrightnessStepsClampAndSupportFineAdjustment() {
+        XCTAssertEqual(BrightnessMonitor.steppedLevel(0.5, up: true, fine: false), 0.5625)
+        XCTAssertEqual(BrightnessMonitor.steppedLevel(0.5, up: false, fine: true), 0.484375)
+        XCTAssertEqual(BrightnessMonitor.steppedLevel(1, up: true, fine: false), 1)
+        XCTAssertEqual(BrightnessMonitor.steppedLevel(0, up: false, fine: false), 0)
     }
 
     func testFineStepsAreQuarterSteps() {

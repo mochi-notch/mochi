@@ -244,6 +244,15 @@ final class SessionStore {
             )
         }
 
+        if event.provider == .codex,
+           let context = session.pendingQuestionResponseContext,
+           context.kind == .permissionRequest,
+           HookInteractionResponseBroker.shared.isWaitingForResponse(requestId: context.requestId),
+           event.event == .preToolUse || event.event == .postToolUse
+                || (event.event == .permissionRequest && event.interactionRequestId == nil) {
+            return session
+        }
+
         let previousRequestId = session.pendingQuestionResponseContext?.requestId
         switch event.event {
         case .userPromptSubmitted:
@@ -345,6 +354,7 @@ final class SessionStore {
     }
 
     func displayTitle(for session: SessionData) -> String {
+        if session.provider == .codex, let title = session.codexTitle { return title }
         let label = displaySessionLabel(for: session)
         if let detail = session.codexTitle ?? session.lastUserPrompt {
             return "\(label) - \(detail.truncatedForPrompt())"
@@ -705,7 +715,8 @@ final class SessionStore {
                 decision: decision,
                 hookEventName: context.hookEventName,
                 toolInput: context.toolInput,
-                permissionSuggestions: context.permissionSuggestions
+                permissionSuggestions: context.permissionSuggestions,
+                provider: context.provider
               ) else {
             return false
         }
@@ -760,7 +771,8 @@ final class SessionStore {
                 decision: .deny,
                 hookEventName: context.hookEventName,
                 toolInput: context.toolInput,
-                permissionSuggestions: context.permissionSuggestions
+                permissionSuggestions: context.permissionSuggestions,
+                provider: context.provider
             )
         }
     }
@@ -954,7 +966,7 @@ final class SessionStore {
         for event: HookEvent,
         kind: PendingQuestionResponseContext.Kind
     ) -> PendingQuestionResponseContext? {
-        guard event.provider == .claude,
+        guard event.provider == .claude || (event.provider == .codex && kind == .permissionRequest),
               let requestId = event.interactionRequestId else {
             return nil
         }
@@ -965,7 +977,8 @@ final class SessionStore {
             toolInput: event.toolInput,
             permissionSuggestions: event.permissionSuggestions,
             kind: kind,
-            tool: event.tool
+            tool: event.tool,
+            provider: event.provider
         )
     }
 
@@ -1010,7 +1023,7 @@ final class SessionStore {
         toolInput: [String: Any]?
     ) -> String? {
         if provider == .codex,
-           let justification = toolInput?["justification"] as? String,
+           let justification = (toolInput?["justification"] ?? toolInput?["description"]) as? String,
            !justification.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return justification
         }
@@ -1177,8 +1190,8 @@ nonisolated enum HookInteractionRequest {
     // a fresh fallback id. Store the result on HookEvent instead of
     // recomputing it later.
     static func id(for envelope: AgentHookEnvelope) -> String? {
-        guard envelope.provider == .claude,
-              let event = NormalizedAgentEvent.claudeEvent(named: envelope.event) else {
+        guard envelope.provider == .claude || envelope.provider == .codex,
+              let event = NormalizedAgentEvent(rawValue: envelope.event) else {
             return nil
         }
 
@@ -1269,13 +1282,13 @@ nonisolated final class HookInteractionResponseBroker: @unchecked Sendable {
         return true
     }
 
-#if DEBUG
     func isWaitingForResponse(requestId: String) -> Bool {
         condition.lock()
         defer { condition.unlock() }
         return pendingRequestIds.contains(requestId)
+            && !abandonedRequestIds.contains(requestId)
+            && responsesByRequestId[requestId] == nil
     }
-#endif
 }
 
 nonisolated enum PermissionRequestDecision {
@@ -1374,8 +1387,21 @@ nonisolated enum HookInteractionResponse {
         decision: PermissionRequestDecision,
         hookEventName: String,
         toolInput: [String: AnyCodable]?,
-        permissionSuggestions: [AnyCodable]?
+        permissionSuggestions: [AnyCodable]?,
+        provider: AgentProvider = .claude
     ) -> Data? {
+        if provider == .codex {
+            // Codex rejects Claude's updatedInput/updatedPermissions/interrupt fields.
+            let decisionBody: [String: Any]
+            switch decision {
+            case .allowOnce: decisionBody = ["behavior": "allow"]
+            case .deny: decisionBody = ["behavior": "deny", "message": "User denied this action."]
+            case .allowAndRemember: return nil
+            }
+            return try? JSONSerialization.data(withJSONObject: [
+                "hookSpecificOutput": ["hookEventName": hookEventName, "decision": decisionBody],
+            ])
+        }
         let hookDecision: [String: Any]
         switch decision {
         case .allowOnce:
@@ -1468,12 +1494,17 @@ nonisolated enum CodexThreadMetadataResolver {
             return [:]
         }
 
-        return metadata(fromSQLiteOutput: output, matchingTranscriptPaths: requestedPaths)
+        let chatTitles = CodexChatTitleReader.titles(
+            at: stateURL.deletingLastPathComponent().appendingPathComponent("session_index.jsonl"),
+            matching: Set(requestedPaths.compactMap(codexThreadId))
+        )
+        return metadata(fromSQLiteOutput: output, matchingTranscriptPaths: requestedPaths, chatTitles: chatTitles)
     }
 
     static func metadata(
         fromSQLiteOutput output: String,
-        matchingTranscriptPaths transcriptPaths: [String]
+        matchingTranscriptPaths transcriptPaths: [String],
+        chatTitles: [String: String] = [:]
     ) -> [String: CodexThreadMetadata] {
         var metadataByPath: [String: CodexThreadMetadata] = [:]
         for transcriptPath in transcriptPaths {
@@ -1481,7 +1512,8 @@ nonisolated enum CodexThreadMetadataResolver {
             guard !trimmedPath.isEmpty else { continue }
             metadataByPath[transcriptPath] = metadata(
                 fromSQLiteOutput: output,
-                matchingTranscriptPath: trimmedPath
+                matchingTranscriptPath: trimmedPath,
+                chatTitles: chatTitles
             )
         }
         return metadataByPath
@@ -1510,7 +1542,11 @@ nonisolated enum CodexThreadMetadataResolver {
         value.replacingOccurrences(of: "'", with: "''")
     }
 
-    static func metadata(fromSQLiteOutput output: String, matchingTranscriptPath transcriptPath: String) -> CodexThreadMetadata? {
+    static func metadata(
+        fromSQLiteOutput output: String,
+        matchingTranscriptPath transcriptPath: String,
+        chatTitles: [String: String] = [:]
+    ) -> CodexThreadMetadata? {
         let threadId = codexThreadId(from: transcriptPath)
 
         for row in output.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -1527,7 +1563,7 @@ nonisolated enum CodexThreadMetadataResolver {
             let archived = String(parts[3]).trimmingCharacters(in: .whitespacesAndNewlines) != "0"
 
             return CodexThreadMetadata(
-                title: title?.isEmpty == false ? title : nil,
+                title: chatTitles[rowId] ?? (title?.isEmpty == false ? title : nil),
                 archived: archived
             )
         }

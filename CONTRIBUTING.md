@@ -7,3 +7,5 @@ Thanks for taking a look!
 - **Pull requests:** keep them focused, run `./scripts/test.sh all` before opening one, and describe what you checked by hand (the notch is hard to test automatically).
 
 By contributing you agree that your contributions are licensed under GPL-3.0, like the rest of the project.
+
+Development instructions live in [AGENTS.md](AGENTS.md). Follow [docs/RELEASING.md](docs/RELEASING.md) for versions, release packaging, and release-note format.

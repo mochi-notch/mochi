@@ -35,7 +35,6 @@ DerivedData/
 # Local agent notes
 .claude/
 CLAUDE.md
-AGENTS.md
 
 # Distribution
 *.dmg

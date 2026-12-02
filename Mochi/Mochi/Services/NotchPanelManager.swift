@@ -11,7 +11,7 @@ final class NotchPanelManager {
     static let shared = NotchPanelManager()
     // Reference hover growth reads wider than taller, so keep the hover expansion biased horizontally.
     static let collapsedHoverHorizontalInset: CGFloat = 7.5
-    static let collapsedHoverBottomInset: CGFloat = 5
+    static let collapsedHoverBottomInset: CGFloat = 0
 
     private static let compactNotchPaddingTotal: CGFloat = 16
     private static func makeCompactNotchRect(notchSize: CGSize, notchRect: CGRect) -> CGRect {
@@ -315,7 +315,7 @@ final class NotchPanelManager {
             && !(SpotifyService.shared.isPlaying && MochiPreferences.bool(MochiPreferences.showMusicInNotchKey, in: userDefaults))
             // So do the timer and the volume level, when they show in the notch.
             && !(FocusTimer.shared.isVisible && MochiPreferences.bool(MochiPreferences.showTimerInNotchKey, in: userDefaults))
-            && !(VolumeMonitor.shared.isShowing && MochiPreferences.bool(MochiPreferences.showVolumeInNotchKey, in: userDefaults))
+            && !((VolumeMonitor.shared.isShowing || BrightnessMonitor.shared.isShowing) && MochiPreferences.bool(MochiPreferences.showVolumeInNotchKey, in: userDefaults))
 
         if !cachedShouldUseCompactIdle {
             cancelPendingHoverExitTask()

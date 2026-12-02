@@ -36,6 +36,15 @@ Everything runs on your Mac. Mochi only goes online to download Spotify album ar
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://openai.com/codex/) and/or [Gemini CLI](https://github.com/google-gemini/gemini-cli)
 - Xcode 26 to build
 
+## Download
+
+[Download the latest beta](https://github.com/mktaher/mochi/releases/tag/v1.1.0-beta.1).
+The first beta supports Apple silicon and is not notarized. Release notes include
+installation details and known limitations.
+
+See [release conventions](docs/RELEASING.md) for versioning, packaging, and the
+requirements for a stable release.
+
 ## Build and run
 
 ```bash
@@ -50,6 +59,29 @@ Pick the **Mochi** scheme and run. To run the tests from the command line:
 ./scripts/test.sh all
 ```
 
+To show only Mochi’s indicators for the volume and built-in display brightness keys,
+enable **Replace macOS Volume & Brightness Pop-ups** in Settings and grant Accessibility
+permission. Option–Shift adjusts brightness in quarter steps. Unsupported brightness
+control falls back to macOS so the keys keep working.
+
+### Local development loop
+
+Run `./scripts/dev.sh install` after a change to build, back up the previous app,
+update `/Applications/Mochi.app`, and relaunch it. The app only quits after the
+build succeeds. Settings keep the same bundle ID. The previous bundle is saved at
+`build/dev/Mochi.previous.app`; build output is in `build/dev/build.log`.
+
+Use `./scripts/dev.sh build` to build without restarting, or `./scripts/dev.sh run`
+to launch from `build/dev/Mochi.app` without updating Applications. Set
+`MOCHI_APP_PATH` for a different installation path.
+
+Full Xcode builds assets from source. With only Command Line Tools, the script
+compiles all Swift source and reuses the installed app's asset catalog and
+localizations; asset or translation edits require Xcode. Builds use local ad hoc
+signing by default, which can require granting macOS permissions again. Set
+`MOCHI_SIGN_IDENTITY` to a valid local signing identity to keep signing consistent.
+The XCTest suite requires full Xcode; run `./scripts/test.sh all` there.
+
 On first launch Mochi installs small hooks for Claude Code (`~/.claude/settings.json`) and Codex (`~/.codex/hooks.json`) so it can see session activity. In Codex, approve them once with `/hooks`. Hooks and agents can be turned off any time in **Settings › Providers**.
 
 To track Gemini CLI, start the CLI once so it creates its settings directory, then enable **Gemini** in **Settings › Providers** and reopen the CLI. Mochi adds local lifecycle hooks to Gemini CLI’s settings and backs up an existing file before editing it. The integration shows session activity and uses the CLI’s existing sign-in.
@@ -62,7 +94,7 @@ macOS asks for these only when you use the feature:
 | --- | --- |
 | Automation (Spotify) | Showing what's playing and play/pause/skip |
 | Calendars | The Calendar tab |
-| Accessibility | Only if you turn on *Replace macOS Volume Pop-up* |
+| Accessibility | Only if you turn on *Replace macOS Volume & Brightness Pop-ups* |
 | Keychain | Reading your Claude Code login for usage, and storing API keys |
 
 ## Project layout

@@ -146,9 +146,12 @@ struct ScreenPickerRow: View {
     }
 }
 
+#if !MOCHI_CLI_BUILD
 #Preview {
     ScreenPickerRow(screenSelector: ScreenSelector.shared)
         .frame(width: 300)
         .padding()
         .background(Color.black)
 }
+
+#endif

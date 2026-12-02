@@ -105,6 +105,7 @@ private struct UsageRingArc: Shape {
     }
 }
 
+#if !MOCHI_CLI_BUILD
 #Preview {
     HStack(spacing: 12) {
         UsageRingView(content: .percentage(25))
@@ -117,3 +118,5 @@ private struct UsageRingArc: Shape {
     .padding()
     .background(Color.black)
 }
+
+#endif

@@ -102,7 +102,7 @@ struct NotchContentSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
             SettingsGroupHeader(title: "Show in the closed notch")
-            PreferenceToggleRow(icon: "speaker.wave.2", title: "Volume", key: MochiPreferences.showVolumeInNotchKey)
+            PreferenceToggleRow(icon: "speaker.wave.2", title: "Volume & Brightness", key: MochiPreferences.showVolumeInNotchKey)
             PreferenceToggleRow(icon: "waveform", title: "Music Waveform", key: MochiPreferences.showMusicInNotchKey)
             PreferenceToggleRow(icon: "timer", title: "Timer", key: MochiPreferences.showTimerInNotchKey)
             PreferenceToggleRow(icon: "hand.raised", title: "Needs Approval", key: MochiPreferences.showApprovalInNotchKey)
@@ -118,11 +118,11 @@ struct VolumeKeySettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
-            SettingsGroupHeader(title: "Volume keys")
+            SettingsGroupHeader(title: "Volume & Brightness Keys")
             Button {
                 if replaceHUD { interceptor.disable() } else { interceptor.enable() }
             } label: {
-                SettingsRowView(icon: "speaker.badge.exclamationmark", title: "Replace macOS Volume Pop-up") {
+                SettingsRowView(icon: "speaker.badge.exclamationmark", title: "Replace macOS Volume & Brightness Pop-ups") {
                     ToggleSwitch(isOn: replaceHUD)
                 }
             }

@@ -3,6 +3,12 @@ import XCTest
 @testable import Mochi
 
 final class NSScreenNotchTests: XCTestCase {
+    func testClosedHeightUsesMenuBarInsteadOfCameraDepth() {
+        XCTAssertEqual(NSScreen.closedHeight(menuBarHeight: 32, safeAreaHeight: 38), 32)
+        XCTAssertEqual(NSScreen.closedHeight(menuBarHeight: 0, safeAreaHeight: 38), 38)
+        XCTAssertEqual(NSScreen.closedHeight(menuBarHeight: 0, safeAreaHeight: 0), 24)
+    }
+
     func testNonNotchSizeMatchesMenuBarHeight() {
         let size = NSScreen.nonNotchSize(menuBarHeight: 25)
         XCTAssertEqual(size, CGSize(width: 224, height: 25))

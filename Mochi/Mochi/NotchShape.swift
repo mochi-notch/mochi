@@ -109,7 +109,7 @@ nonisolated struct NotchShape: Shape {
 // CGPath is immutable; lacks formal Sendable conformance
 nonisolated struct SystemNotchShape: Shape, @unchecked Sendable {
     let cgPath: CGPath
-    let bottomGap: CGFloat = 1
+    let bottomGap: CGFloat = 0
 
     func path(in rect: CGRect) -> Path {
         let bounds = cgPath.boundingBox

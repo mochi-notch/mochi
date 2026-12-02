@@ -262,12 +262,28 @@ final class AgentProviderAdapterTests: XCTestCase {
         ])
     }
 
+    func testCodexAdapterForwardsApprovalDetailsWithoutTranscriptPath() throws {
+        let payload: [String: Any] = [
+            "provider": "codex", "session_id": "codex-permission", "cwd": "/tmp",
+            "event": "PermissionRequest", "status": "waiting_for_input",
+            "tool": "Bash", "tool_use_id": "request-one",
+            "tool_input": ["command": "npm test", "description": "Run the tests"],
+        ]
+        let envelope = try JSONDecoder().decode(AgentHookEnvelope.self, from: JSONSerialization.data(withJSONObject: payload))
+        let event = try XCTUnwrap(CodexProviderAdapter().normalize(envelope))
+        XCTAssertEqual(event.event, .permissionRequest)
+        XCTAssertEqual(event.tool, "Bash")
+        XCTAssertEqual(event.toolInput?["command"]?.value as? String, "npm test")
+        XCTAssertEqual(NormalizedAgentEvent.codexEvent(named: "Interrupt"), .stop)
+        XCTAssertEqual(NormalizedAgentEvent.codexEvent(named: "PostToolUse"), .postToolUse)
+    }
+
     func testCodexAdapterDropsUnsupportedEnvelope() throws {
         let data = try JSONSerialization.data(withJSONObject: [
             "provider": "codex",
             "session_id": "codex-session",
             "cwd": "/tmp",
-            "event": "PermissionRequest",
+            "event": "UnknownEvent",
             "status": "waiting_for_input",
         ])
         let envelope = try JSONDecoder().decode(AgentHookEnvelope.self, from: data)

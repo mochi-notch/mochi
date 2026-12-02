@@ -5,8 +5,8 @@ import os
 
 private let logger = Logger(subsystem: "com.mktaher.mochi", category: "VolumeKeyInterceptor")
 
-/// When "Replace the macOS volume pop-up" is on, Mochi catches the volume-up, volume-down and
-/// mute keys before macOS sees them, changes the volume itself, and only the notch shows it.
+/// When popup replacement is on, Mochi handles volume, mute and display brightness
+/// before macOS sees the keys, changes the level itself, and only the notch shows it.
 /// Needs Accessibility permission. If Mochi quits, the keys go straight back to macOS.
 @MainActor
 final class VolumeKeyInterceptor: ObservableObject {
@@ -23,6 +23,7 @@ final class VolumeKeyInterceptor: ObservableObject {
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var permissionPoll: Timer?
+    private var consumedKeys: Set<VolumeKey> = []
 
     /// Matches the setting: starts or stops intercepting.
     func applySetting() {
@@ -63,14 +64,14 @@ final class VolumeKeyInterceptor: ObservableObject {
 
         let mask = CGEventMask(1 << 14) // NX_SYSDEFINED: media and special keys
         guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
+            tap: .cghidEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: mask,
             callback: volumeKeyTapCallback,
             userInfo: nil
         ) else {
-            logger.error("Could not create the volume key tap")
+            logger.error("Could not create the volume and brightness key tap")
             status = .needsPermission
             return
         }
@@ -80,7 +81,7 @@ final class VolumeKeyInterceptor: ObservableObject {
         self.tap = tap
         runLoopSource = source
         status = .active
-        logger.info("Handling the volume keys")
+        logger.info("Handling the volume and brightness keys")
     }
 
     private func stop() {
@@ -93,6 +94,7 @@ final class VolumeKeyInterceptor: ObservableObject {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         }
         tap = nil
+        consumedKeys.removeAll()
         runLoopSource = nil
         status = .off
     }
@@ -116,8 +118,8 @@ final class VolumeKeyInterceptor: ObservableObject {
 
     // MARK: Key decoding
 
-    enum VolumeKey: Equatable {
-        case up, down, mute
+    enum VolumeKey: Hashable {
+        case up, down, mute, brightnessUp, brightnessDown
     }
 
     /// Reads a media-key event's data: which key, and whether it's going down.
@@ -128,6 +130,8 @@ final class VolumeKeyInterceptor: ObservableObject {
         switch keyCode {
         case 0: key = .up        // NX_KEYTYPE_SOUND_UP
         case 1: key = .down      // NX_KEYTYPE_SOUND_DOWN
+        case 2: key = .brightnessUp    // NX_KEYTYPE_BRIGHTNESS_UP
+        case 3: key = .brightnessDown  // NX_KEYTYPE_BRIGHTNESS_DOWN
         case 7: key = .mute      // NX_KEYTYPE_MUTE
         default: return nil
         }
@@ -135,7 +139,8 @@ final class VolumeKeyInterceptor: ObservableObject {
     }
 
     /// Handles a press. Option+Shift gives fine steps, like macOS, as does the setting.
-    func handle(_ key: VolumeKey, modifiers: NSEvent.ModifierFlags) {
+    @discardableResult
+    func handle(_ key: VolumeKey, modifiers: NSEvent.ModifierFlags) -> Bool {
         let volume = VolumeMonitor.shared
         let fine = MochiPreferences.bool(MochiPreferences.fineVolumeStepsKey, default: false)
             || modifiers.isSuperset(of: [.option, .shift])
@@ -143,11 +148,25 @@ final class VolumeKeyInterceptor: ObservableObject {
         case .up: volume.step(up: true, fine: fine)
         case .down: volume.step(up: false, fine: fine)
         case .mute: volume.setMuted(!volume.isMuted)
+        case .brightnessUp, .brightnessDown:
+            return BrightnessMonitor.shared.step(
+                up: key == .brightnessUp,
+                fine: modifiers.isSuperset(of: [.option, .shift])
+            )
         }
+        return true
+    }
+
+    /// Pair releases with consumed presses, including repeated key-down events.
+    func intercept(_ key: VolumeKey, isDown: Bool, modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard isDown else { return consumedKeys.remove(key) != nil }
+        let handled = handle(key, modifiers: modifiers)
+        if handled { consumedKeys.insert(key) }
+        return handled || consumedKeys.contains(key)
     }
 }
 
-/// Swallows volume keys (handling presses itself) and passes every other key through.
+/// Consume handled level keys; unsupported brightness control falls back to macOS.
 nonisolated private func volumeKeyTapCallback(
     proxy: CGEventTapProxy,
     type: CGEventType,
@@ -164,9 +183,9 @@ nonisolated private func volumeKeyTapCallback(
           let decoded = VolumeKeyInterceptor.decode(data1: nsEvent.data1) else {
         return Unmanaged.passUnretained(event)
     }
-    if decoded.isDown {
-        let modifiers = nsEvent.modifierFlags
-        MainActor.assumeIsolated { VolumeKeyInterceptor.shared.handle(decoded.key, modifiers: modifiers) }
+    let modifiers = nsEvent.modifierFlags
+    let handled = MainActor.assumeIsolated {
+        VolumeKeyInterceptor.shared.intercept(decoded.key, isDown: decoded.isDown, modifiers: modifiers)
     }
-    return nil
+    return handled ? nil : Unmanaged.passUnretained(event)
 }

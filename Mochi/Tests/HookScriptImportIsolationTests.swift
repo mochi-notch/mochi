@@ -120,6 +120,23 @@ final class HookScriptImportIsolationTests: XCTestCase {
         )
     }
 
+    func testCodexPermissionResponseReachesStdout() async throws {
+        try skipUnlessStdlibPythonRuns()
+        let decision = #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#
+        let recorder = EventRecorder()
+        let socketPath = uniqueSocketPath()
+        try await startServer(at: socketPath, recorder: recorder, response: Data(decision.utf8))
+        let script = try stageScript(named: "mochi-codex-hook", socketPath: socketPath)
+        let workspace = try makeShadowedWorkspace()
+        let result = try runHook(
+            script: script, workingDirectory: workspace.directory,
+            payload: #"{"hook_event_name":"PermissionRequest","session_id":"codex-permission","tool_name":"Bash","tool_input":{"command":"npm test"}}"#
+        )
+        XCTAssertEqual(result.standardOutput, decision)
+        XCTAssertEqual(result.standardError, "")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: workspace.marker.path))
+    }
+
     private static let maxToolInputTextLength = 2_000
 
     private func deliver(

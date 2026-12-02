@@ -432,7 +432,7 @@ final class NotchPanelManagerTests: XCTestCase {
 
         configureGeometry(for: manager)
 
-        let expectedTrackingRect = CGRect(x: 92.5, y: -5, width: 289, height: 43)
+        let expectedTrackingRect = CGRect(x: 92.5, y: 0, width: 289, height: 38)
         XCTAssertEqual(manager.collapsedTrackingRect, expectedTrackingRect)
         XCTAssertTrue(manager.collapsedTrackingRect.contains(manager.compactNotchRect))
 

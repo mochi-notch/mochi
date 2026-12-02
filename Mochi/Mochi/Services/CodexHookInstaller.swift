@@ -80,6 +80,10 @@ struct CodexHookInstaller {
         let desiredHookEvents: [String: [[String: Any]]] = [
             "SessionStart": [makeHookGroup(matcher: "startup|resume", command: command)],
             "UserPromptSubmit": [makeHookGroup(matcher: nil, command: command)],
+            "PreToolUse": [makeHookGroup(matcher: nil, command: command)],
+            "PermissionRequest": [makeHookGroup(matcher: nil, command: command, timeout: 310)],
+            "PostToolUse": [makeHookGroup(matcher: nil, command: command)],
+            "Interrupt": [makeHookGroup(matcher: nil, command: command, timeout: 1)],
             "Stop": [makeHookGroup(matcher: nil, command: command, timeout: 30)],
         ]
 

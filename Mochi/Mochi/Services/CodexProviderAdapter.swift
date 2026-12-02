@@ -34,7 +34,7 @@ struct CodexProviderAdapter: AgentProviderAdapter {
             return nil
         }
 
-        if Self.shouldIgnoreUntrackableSessionEvent(envelope, event: event) {
+        if event != .permissionRequest && Self.shouldIgnoreUntrackableSessionEvent(envelope, event: event) {
             return nil
         }
 
@@ -61,7 +61,9 @@ struct CodexProviderAdapter: AgentProviderAdapter {
             permissionMode: envelope.permissionMode,
             interactive: envelope.interactive ?? true,
             codexProcessId: envelope.codexProcessId,
-            codexOrigin: envelope.codexOrigin
+            codexOrigin: envelope.codexOrigin,
+            interactionRequestId: MochiPreferences.bool(MochiPreferences.showApprovalInNotchKey, default: true)
+                ? HookInteractionRequest.id(for: envelope) : nil
         )
     }
 

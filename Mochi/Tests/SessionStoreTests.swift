@@ -941,6 +941,35 @@ final class SessionStoreTests: XCTestCase {
         )
     }
 
+    func testCodexApprovalUsesCodexResponseAndSurvivesOverlappingToolEvents() throws {
+        let store = SessionStore.shared
+        let sessionId = "codex-approval-\(UUID().uuidString)"
+        let requestId = "codex-approval-request-\(UUID().uuidString)"
+        let broker = HookInteractionResponseBroker.shared
+        broker.registerRequest(requestId)
+        let session = store.process(makeEvent(
+            sessionId: sessionId, provider: .codex,
+            event: .permissionRequest, status: "waiting_for_input",
+            tool: "Bash", toolUseId: "approval-one",
+            toolInput: ["command": AnyCodable("npm test"), "description": AnyCodable("Run tests")],
+            interactionRequestId: requestId
+        ))
+        XCTAssertEqual(session.pendingQuestionResponseContext?.provider, .codex)
+        XCTAssertEqual(session.pendingQuestions.first?.question, "Run tests")
+        _ = store.process(makeEvent(sessionId: sessionId, provider: .codex, event: .postToolUse, status: "processing", tool: "Bash", toolUseId: "other-tool"))
+        XCTAssertEqual(session.pendingQuestionResponseContext?.requestId, requestId)
+        XCTAssertTrue(store.answerPendingQuestions(in: session.sessionKey, selectedOptionIndexesByQuestion: [0: 0]))
+        let data = try XCTUnwrap(broker.waitForResponse(requestId: requestId, timeout: 0))
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let output = try XCTUnwrap(json["hookSpecificOutput"] as? [String: Any])
+        let decision = try XCTUnwrap(output["decision"] as? [String: Any])
+        XCTAssertEqual(decision["behavior"] as? String, "allow")
+        XCTAssertNil(decision["updatedInput"])
+        XCTAssertNil(decision["updatedPermissions"])
+        XCTAssertNil(decision["interrupt"])
+        XCTAssertTrue(session.pendingQuestions.isEmpty)
+    }
+
     func testAgentMovingOnReleasesTheUnansweredPermissionWait() async throws {
         let store = SessionStore.shared
         let sessionId = "permission-answered-in-terminal-\(UUID().uuidString)"
@@ -1801,7 +1830,13 @@ final class SessionStoreTests: XCTestCase {
         _ = store.refreshCodexThreadMetadataForTesting()
 
         XCTAssertEqual(session.codexTitle, "Review uncommitted changes")
-        XCTAssertEqual(store.displayTitle(for: session), "mochi #1 - Review uncommitted changes")
+        XCTAssertEqual(store.displayTitle(for: session), "Review uncommitted changes")
+
+        store.setCodexMetadataResolverForTesting { _ in
+            CodexThreadMetadata(title: "Renamed in Codex", archived: false)
+        }
+        _ = store.refreshCodexThreadMetadataForTesting()
+        XCTAssertEqual(store.displayTitle(for: session), "Renamed in Codex")
     }
 
     func testRefreshCodexThreadMetadataReturnsArchivedSessionsAndUpdatesTitle() {
@@ -1932,6 +1967,20 @@ final class SessionStoreTests: XCTestCase {
         )
 
         XCTAssertEqual(metadata, CodexThreadMetadata(title: "Archived", archived: true))
+    }
+
+    func testCodexChatNameOverridesPromptTitleAndPreservesArchiveState() {
+        let id = "123e4567-e89b-12d3-a456-426614174000"
+        let path = "/tmp/rollout-\(id).jsonl"
+        let separator = CodexFileSystem.sqliteSeparator
+        let promptHex = "Original prompt".utf8.map { String(format: "%02X", $0) }.joined()
+        let output = [id, path, promptHex, "1"].joined(separator: separator)
+        let metadata = CodexThreadMetadataResolver.metadata(
+            fromSQLiteOutput: output,
+            matchingTranscriptPath: path,
+            chatTitles: [id: "Actual Codex chat title"]
+        )
+        XCTAssertEqual(metadata, CodexThreadMetadata(title: "Actual Codex chat title", archived: true))
     }
 
     func testCodexThreadMetadataResolverQueryFiltersByEscapedRolloutPathAndThreadId() {

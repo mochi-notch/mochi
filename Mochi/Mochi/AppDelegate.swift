@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startProviderServices()
         SpotifyService.shared.start()
         VolumeMonitor.shared.start()
+        BrightnessMonitor.shared.start()
         VolumeKeyInterceptor.shared.applySetting()
         // Personal build: never contact the original project's update server.
     }

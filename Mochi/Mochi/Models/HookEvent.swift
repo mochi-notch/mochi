@@ -21,7 +21,13 @@ enum NormalizedAgentEvent: String, CaseIterable, Codable, Sendable {
             .sessionStarted
         case "UserPromptSubmit":
             .userPromptSubmitted
-        case "Stop":
+        case "PreToolUse":
+            .preToolUse
+        case "PermissionRequest":
+            .permissionRequest
+        case "PostToolUse":
+            .postToolUse
+        case "Stop", "Interrupt":
             .stop
         default:
             nil

@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.1.0-beta.1 — 2026-12-01
+
+### Added
+- Inline volume and brightness indicators, including optional replacement of both macOS popups.
+- Brief song-change previews and album art in an unused right notch slot.
+- Codex approval cards with Allow and Deny, plus actual Codex chat titles and rename tracking.
+- A build/relaunch script, version conventions, and repeatable release packaging.
+
+### Fixed
+- Closed-notch height follows the menu bar; volume and hover no longer grow vertically.
+- The music waveform stays visible while an agent works.
+- Usage connection status reflects available Codex data instead of requiring an active session.
+- Automatic brightness changes no longer reopen or prolong the indicator.
+- Removed the Source Code button from Settings.

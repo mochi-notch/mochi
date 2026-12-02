@@ -85,6 +85,7 @@ struct NotchContentView: View {
     @AppStorage(MochiPreferences.glassStrengthKey) private var glassStrength = MochiPreferences.defaultGlassStrength
     @ObservedObject private var focusTimer = FocusTimer.shared
     @ObservedObject private var volume = VolumeMonitor.shared
+    @ObservedObject private var brightness = BrightnessMonitor.shared
     /// The session whose permission request is showing as the approval drop-down.
     @State private var approvalPeekSessionId: String?
     /// True when the panel opened by itself for an approval, so it closes again once answered.
@@ -484,6 +485,12 @@ struct NotchContentView: View {
         sessionStore.sortedSessions.first { !$0.pendingQuestions.isEmpty }
     }
 
+    private var pendingAnswerKey: String? {
+        guard let session = pendingAnswerSession else { return nil }
+        return session.id + ":" + (session.pendingQuestionResponseContext?.requestId
+            ?? session.pendingQuestions.first?.question ?? "")
+    }
+
     private var approvalPeekSession: SessionData? {
         guard let approvalPeekSessionId else { return nil }
         return sessionStore.sortedSessions.first { $0.id == approvalPeekSessionId && !$0.pendingQuestions.isEmpty }
@@ -498,7 +505,7 @@ struct NotchContentView: View {
     private var rankedActivities: [LiveActivity] {
         LiveActivity.ranked(
             needsApproval: showApprovalInNotch && pendingAnswerSession != nil,
-            volumeShowing: showVolumeInNotch && volume.isShowing,
+            volumeShowing: showVolumeInNotch && (volume.isShowing || brightness.isShowing),
             timerVisible: showTimerInNotch && focusTimer.isVisible,
             agentWorking: sessionStore.sortedSessions.contains { $0.isProcessing },
             musicPlaying: showMusicInNotch && isMusicPlaying
@@ -506,7 +513,9 @@ struct NotchContentView: View {
     }
 
     private var primaryActivity: LiveActivity? {
-        isExpanded ? nil : rankedActivities.first
+        isExpanded ? nil : (rankedActivities.first == .approval || rankedActivities.first == .volume
+            ? rankedActivities.first
+            : (showMusicInNotch && spotify.isShowingTrackChange && isMusicPlaying ? .music : rankedActivities.first))
     }
 
     private static let islandBadgeLeadingInset: CGFloat = 30
@@ -523,7 +532,7 @@ struct NotchContentView: View {
     /// Reactions to live activities, split out of `mainBody` so the compiler can type-check it.
     private func liveActivityHandlers<Content: View>(_ content: Content) -> some View {
         content
-        .onChange(of: pendingAnswerSession?.id) { _, sessionId in
+        .onChange(of: pendingAnswerKey) { _, sessionId in
             guard sessionId != nil else {
                 // Answered (here or in the terminal): fold back up if it opened by itself.
                 approvalPeekSessionId = nil
@@ -546,7 +555,8 @@ struct NotchContentView: View {
             panelManager.setCollapsedExtraWidth(width)
         }
         .onChange(of: volume.isShowing) { _, _ in panelManager.refreshIdleMode() }
-        .animation(.spring(response: 0.38, dampingFraction: 0.72), value: primaryActivity)
+        .onChange(of: brightness.isShowing) { _, _ in panelManager.refreshIdleMode() }
+        .animation(accessibilityReduceMotion ? .none : .spring(response: 0.38, dampingFraction: 0.9), value: currentWingWidth)
     }
 
     private var mainBody: some View {
@@ -912,7 +922,7 @@ struct NotchContentView: View {
                 .frame(width: compactContentWidth)
         } else if usesWideWings {
             // Volume, timer and approvals: wings sized to their content, sitting fully outside the camera.
-            let wing = Self.liveWingWidth(for: primaryActivity)
+            let wing = currentWingWidth
             HStack(spacing: 0) {
                 wideLeftWing
                     .padding(.trailing, Self.liveWingInnerPadding)
@@ -923,10 +933,13 @@ struct NotchContentView: View {
                     .padding(.leading, Self.liveWingInnerPadding)
                     .frame(width: wing + Self.liveWingInnerPadding, height: collapsedRowHeight, alignment: .leading)
             }
-            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            .transition(.opacity)
         } else {
             HStack(spacing: 0) {
-                if primaryActivity == .music {
+                if Self.shouldShowMusicSlot(
+                    activity: primaryActivity,
+                    musicPlaying: showMusicInNotch && isMusicPlaying
+                ) {
                     musicSlot
                 } else {
                     slotView(leftContent, side: .left)
@@ -942,8 +955,6 @@ struct NotchContentView: View {
 
     /// Gap between the camera's edge and wing content.
     static let liveWingInnerPadding: CGFloat = 8
-    /// How far the notch reaches down past the camera while the volume is showing.
-    static let volumeSwellDepth: CGFloat = 10
     /// Extra room on each side of the usual mascot and usage-ring notch.
     static let collapsedBreathingRoom: CGFloat = 3
 
@@ -951,19 +962,32 @@ struct NotchContentView: View {
     static func liveWingWidth(for activity: LiveActivity?) -> CGFloat {
         switch activity {
         case .timer: 40          // ring on the left, "24:13" on the right
-        case .volume: 48         // speaker and level number on the left, 44 pt bar on the right
+        case .volume: 132        // label on the left, level bar and percentage on the right
         case .approval: 44       // mascot on the left, "Allow?" on the right
         case .agent, .music, nil: 0
         }
     }
 
-    private var usesWideWings: Bool {
-        Self.liveWingWidth(for: primaryActivity) > 0
+    private var isTrackPeek: Bool {
+        primaryActivity == .music && spotify.isShowingTrackChange
     }
 
-    /// Height of the closed notch's content row; the volume swells it a little.
+    private var currentWingWidth: CGFloat {
+        isTrackPeek ? 180 : Self.liveWingWidth(for: primaryActivity)
+    }
+
+    private var usesWideWings: Bool { currentWingWidth > 0 }
+
+    private var showingBrightness: Bool {
+        brightness.isShowing && (!volume.isShowing || brightness.lastChangedAt > volume.lastChangedAt)
+    }
+
+    private var indicatorLevel: Float { showingBrightness ? brightness.level : volume.level }
+    private var indicatorMuted: Bool { !showingBrightness && volume.isMuted }
+
+    /// All closed activities stay within the menu bar row.
     private var collapsedRowHeight: CGFloat {
-        notchSize.height + (primaryActivity == .volume ? Self.volumeSwellDepth : 0)
+        notchSize.height
     }
 
     /// How much wider each side of the closed notch gets for a wing of `wingWidth`.
@@ -977,7 +1001,7 @@ struct NotchContentView: View {
         guard !isExpanded else { return 0 }
         guard usesWideWings else { return isCompactIdle ? 0 : Self.collapsedBreathingRoom }
         return Self.liveWingExtraWidth(
-            wingWidth: Self.liveWingWidth(for: primaryActivity),
+            wingWidth: currentWingWidth,
             notchWidth: notchSize.width,
             sideWidth: sideWidth,
             cornerInset: cornerRadiusInsets.closed.top
@@ -1002,10 +1026,33 @@ struct NotchContentView: View {
                 .offset(y: collapsedHeaderSpriteOffsetY)
             }
         case .volume:
-            VolumeWingIcon(level: volume.level, isMuted: volume.isMuted)
+            HStack(spacing: 8) {
+                Image(systemName: showingBrightness ? "sun.max.fill" : (indicatorMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"))
+                Text(showingBrightness ? "Brightness" : "Volume")
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
         case .timer:
             TimerWingRing(timer: focusTimer)
-        case .agent, .music, nil:
+        case .music:
+            HStack(spacing: 8) {
+                Group {
+                    if let artwork = spotify.artwork {
+                        Image(nsImage: artwork).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "music.note").foregroundStyle(.white)
+                    }
+                }
+                .frame(width: min(22, notchSize.height - 6), height: min(22, notchSize.height - 6))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                Text(spotify.track?.title ?? "")
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(spotify.palette.start)
+        case .agent, nil:
             EmptyView()
         }
     }
@@ -1020,17 +1067,42 @@ struct NotchContentView: View {
                 isPermission: pendingAnswerSession?.pendingQuestionResponseContext?.kind != .askUserQuestion
             )
         case .volume:
-            VolumeWingBar(level: volume.level, isMuted: volume.isMuted)
-                .frame(width: 44)
+            HStack(spacing: 8) {
+                VolumeWingBar(level: indicatorLevel, isMuted: indicatorMuted)
+                    .frame(width: 64)
+                Text("\(Int(((indicatorMuted ? 0 : indicatorLevel) * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.7))
+                    .frame(width: 38, alignment: .trailing)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(showingBrightness ? "Brightness" : "Volume")
+            .accessibilityValue("\(Int(((indicatorMuted ? 0 : indicatorLevel) * 100).rounded())) percent")
         case .timer:
             TimerWingText(timer: focusTimer)
-        case .agent, .music, nil:
+        case .music:
+            HStack(spacing: 10) {
+                Text(spotify.track?.artist ?? "")
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                WaveformView(isPlaying: isMusicPlaying, barCount: 5, palette: spotify.palette)
+                    .frame(width: 20, height: 16)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .foregroundStyle(spotify.palette.start)
+        case .agent, nil:
             EmptyView()
         }
     }
 
     private var isMusicPlaying: Bool {
         spotify.isPlaying && spotify.track != nil
+    }
+
+    static func shouldShowMusicSlot(activity: LiveActivity?, musicPlaying: Bool) -> Bool {
+        musicPlaying && (activity == .music || activity == .agent)
     }
 
     /// Dynamic-island style waveform shown on the left while Spotify plays.
@@ -1056,12 +1128,38 @@ struct NotchContentView: View {
     private func slotView(_ content: NotchSlotContent, side: NotchSide) -> some View {
         switch content {
         case .nothing:
-            Color.clear.frame(width: sideWidth)
+            emptySlot(side: side)
         case .ring:
             ringSlot(side: side)
         case .latest, .claude, .codex:
             spriteSlot(content: spriteContent(for: content, side: side), side: side)
                 .simultaneousGesture(collapsedSpriteGesture(for: content, side: side))
+        }
+    }
+
+    /// Album art fills only an otherwise-empty right slot in the closed notch.
+    @ViewBuilder
+    private func emptySlot(side: NotchSide) -> some View {
+        if side == .right, !isExpanded, showMusicInNotch, isMusicPlaying,
+           let artwork = spotify.artwork {
+            Button {
+                panelTab = .home
+                showingPanelSettings = false
+                panelManager.expand()
+            } label: {
+                Image(nsImage: artwork)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: min(22, notchSize.height - 8), height: min(22, notchSize.height - 8))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .frame(width: sideWidth, height: notchSize.height)
+                    .offset(x: ringOffsetX(side: .right))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show now playing")
+        } else {
+            Color.clear.frame(width: sideWidth)
         }
     }
 
@@ -1101,7 +1199,7 @@ struct NotchContentView: View {
                 .scaleEffect(collapsedHeaderSpriteScale, anchor: .bottom)
                 .offset(x: ringOffsetX(side: side), y: collapsedUsageRingOffsetY)
         } else {
-            Color.clear.frame(width: sideWidth)
+            emptySlot(side: side)
         }
     }
 
@@ -1124,7 +1222,7 @@ struct NotchContentView: View {
             .animation(collapsedHeaderSpriteVisibilityAnimation, value: isExpanded)
             .environment(\.isAnimationPaused, isCollapsedHeaderSpriteAnimationPaused)
         } else {
-            Color.clear.frame(width: sideWidth)
+            emptySlot(side: side)
         }
     }
 
@@ -1171,7 +1269,10 @@ struct NotchContentView: View {
     }
 }
 
+#if !MOCHI_CLI_BUILD
 #Preview {
     NotchContentView()
         .frame(width: 400, height: 200)
 }
+
+#endif
