@@ -9,7 +9,7 @@ struct SettingsAppearanceView: View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
             IslandBackgroundSettingsView()
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             PanelSizeSettingsView()
 
@@ -17,7 +17,7 @@ struct SettingsAppearanceView: View {
 
             MainUsageBarSettingsView()
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             Button(action: { showSpriteWhenIdle.toggle() }) {
                 SettingsRowView(icon: "pip.exit", title: "Show Sprite When Idle") {
@@ -40,7 +40,7 @@ struct SettingsAppearanceView: View {
             }
             .buttonStyle(.plain)
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             NotchLayoutSettingsView()
         }

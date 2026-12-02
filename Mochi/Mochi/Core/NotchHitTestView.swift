@@ -61,6 +61,8 @@ final class NotchHitTestView: NSView {
         let urls = fileURLs(from: sender)
         guard !urls.isEmpty else { return false }
         FileShelfStore.shared.handleDrop(urls, zone: dropZone(for: sender))
+        HapticService.shared.playConfirm()
+        UISoundService.shared.play(.fileDropped)
         return true
     }
 

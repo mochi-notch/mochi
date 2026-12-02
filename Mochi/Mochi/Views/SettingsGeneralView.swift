@@ -21,6 +21,8 @@ struct SettingsGeneralView: View {
 
             SoundPickerView()
 
+            PreferenceToggleRow(icon: "speaker.wave.1", title: "Interface Sounds", key: MochiPreferences.uiSoundsKey, defaultValue: false)
+
             SettingsRowView(icon: "keyboard", title: "Toggle Panel") {
                 ShortcutRecorderView(
                     shortcut: panelToggleShortcut,
@@ -33,7 +35,7 @@ struct SettingsGeneralView: View {
 
             ScreenPickerRow(screenSelector: ScreenSelector.shared)
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             Button(action: { expandOnHover.toggle() }) {
                 SettingsRowView(icon: "cursorarrow.motionlines", title: "Expand on Hover") {
@@ -45,6 +47,8 @@ struct SettingsGeneralView: View {
             HoverTimingSettingsView()
 
             PreferenceToggleRow(icon: "hand.tap", title: "Haptic Feedback", key: MochiPreferences.hapticsEnabledKey)
+
+            PreferenceToggleRow(icon: "moon", title: "Stay Quiet When Sharing or in Focus", key: MochiPreferences.quietModeKey)
 
             PreferenceToggleRow(
                 icon: "arrow.up.left.and.arrow.down.right",
@@ -62,15 +66,15 @@ struct SettingsGeneralView: View {
 
             SleepRetirementSettingsView()
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             VolumeKeySettingsView()
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             NotchContentSettingsView()
 
-            Divider().background(Color.white.opacity(0.08))
+            Divider().background(MochiFill.separator)
 
             CalendarSettingsView()
         }

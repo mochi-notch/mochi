@@ -39,6 +39,8 @@ struct HomeSessionRow: View {
     let onOpen: () -> Void
     let onJump: () -> Void
     let onDismiss: () -> Void
+    /// Lit like hover while the arrow keys are on this row.
+    var isKeyboardHighlighted = false
     @State private var isHovered = false
 
     private var needsYou: Bool { !session.pendingQuestions.isEmpty }
@@ -47,7 +49,7 @@ struct HomeSessionRow: View {
     private var dotColor: Color {
         if needsYou { return MochiAccent.warning }
         if session.isProcessing { return workingColor }
-        return Color.white.opacity(0.35)
+        return MochiInk.tertiary
     }
 
     var body: some View {
@@ -59,12 +61,12 @@ struct HomeSessionRow: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .foregroundColor(.white.opacity(0.95))
+                        .foregroundColor(MochiInk.primary)
                         .lineLimit(1)
                         .panelFont(.headline, weight: .semibold)
                     if let preview = session.activityPreview {
                         Text(preview)
-                            .foregroundColor(.white.opacity(0.45))
+                            .foregroundColor(MochiInk.tertiary)
                             .lineLimit(1)
                             .panelFont(.caption)
                     }
@@ -75,14 +77,14 @@ struct HomeSessionRow: View {
                 status
 
                 Image(systemName: "chevron.down")
-                    .foregroundColor(.white.opacity(isHovered ? 0.7 : 0.3))
+                    .foregroundColor(isHovered ? MochiInk.secondary : MochiInk.quaternary)
                     .panelIcon(size: 10, weight: .semibold)
             }
             .padding(.horizontal, 8)
             .frame(height: HomeLayout.sessionRowHeight)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.white.opacity(isHovered ? 0.06 : 0))
+                    .fill(isHovered || isKeyboardHighlighted ? MochiFill.tertiary : Color.clear)
             )
             .contentShape(Rectangle())
         }
@@ -112,7 +114,7 @@ struct HomeSessionRow: View {
             }
         } else {
             Text("idle")
-                .foregroundColor(.white.opacity(0.4))
+                .foregroundColor(MochiInk.tertiary)
                 .panelFont(.footnote)
         }
     }
@@ -180,13 +182,20 @@ struct MusicStripView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Next track")
             }
+            .background(ScrollSwipeCatcher(axis: .horizontal) { swipe in
+                switch swipe {
+                case .left: spotify.nextTrack()
+                case .right: spotify.previousTrack()
+                case .up, .down: break
+                }
+            })
         }
     }
 
     private var cover: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.white.opacity(0.08))
+                .fill(MochiFill.secondary)
             if let image = spotify.artwork {
                 Image(nsImage: image)
                     .resizable()
@@ -199,6 +208,7 @@ struct MusicStripView: View {
         }
         .frame(width: 44, height: 44)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .liveActivityMorph(.albumArt)
         .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
     }
 
@@ -209,7 +219,7 @@ struct MusicStripView: View {
                 : 0
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.16))
+                    Capsule().fill(MochiFill.primary)
                     Capsule()
                         .fill(Color.white)
                         .frame(width: max(3, geometry.size.width * fraction))

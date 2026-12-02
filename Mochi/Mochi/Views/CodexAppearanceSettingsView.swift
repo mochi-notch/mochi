@@ -58,7 +58,7 @@ struct CodexAppearanceSettingsView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(8)
-                        .background(.white.opacity(mascot == option ? 0.12 : 0.04), in: RoundedRectangle(cornerRadius: 8))
+                        .background(mascot == option ? MochiFill.primary : MochiFill.tertiary, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(mascot == option ? .isSelected : [])

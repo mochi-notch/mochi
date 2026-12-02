@@ -15,7 +15,7 @@ struct PanelHeaderButton: View {
         Button(action: action) {
             Image(systemName: sfSymbol)
                 .font(.system(size: 16 * buttonScale, weight: .medium))
-                .foregroundColor(.white.opacity(isHovered ? 0.95 : 0.7))
+                .foregroundColor(isHovered ? MochiInk.primary : MochiInk.secondary)
                 .frame(width: Self.baseSize * buttonScale, height: Self.baseSize * buttonScale)
                 .background(isHovered ? TerminalColors.hoverBackground : TerminalColors.subtleBackground)
                 .clipShape(Circle())

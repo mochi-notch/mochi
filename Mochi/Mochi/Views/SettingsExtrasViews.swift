@@ -64,7 +64,7 @@ struct HoverTimingSettingsView: View {
                             .panelFont(.caption, weight: .semibold)
                             .frame(maxWidth: .infinity)
                             .frame(height: 22)
-                            .background(Capsule().fill(selected ? MochiAccent.lavender : Color.white.opacity(0.06)))
+                            .background(Capsule().fill(selected ? MochiAccent.lavender : MochiFill.tertiary))
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)

@@ -28,10 +28,6 @@ final class NotchPanelManagerTests: XCTestCase {
         }
     }
 
-    private final class HoverFeedbackBox {
-        var count = 0
-    }
-
     private final class PinFeedbackBox {
         var count = 0
     }
@@ -361,34 +357,6 @@ final class NotchPanelManagerTests: XCTestCase {
         XCTAssertFalse(manager.isCollapsedHovered)
     }
 
-    func testCollapsedHoverEnterFeedbackFiresOnlyOnDistinctEntries() async {
-        let defaults = makeDefaults()
-        defaults.set(true, forKey: AppSettings.showSpriteWhenIdleKey)
-        let sessionCount = SessionCountBox(0)
-        let feedback = HoverFeedbackBox()
-        let manager = makeManager(
-            sessionCount: sessionCount,
-            defaults: defaults,
-            hoverExitDelay: .zero,
-            hoverFeedback: feedback
-        )
-
-        configureGeometry(for: manager)
-
-        let insidePoint = CGPoint(x: manager.notchRect.midX, y: manager.notchRect.midY)
-        let deeperInsidePoint = CGPoint(x: manager.notchRect.midX + 10, y: manager.notchRect.midY)
-
-        manager.handleMouseLocationChanged(insidePoint)
-        manager.handleMouseLocationChanged(deeperInsidePoint)
-
-        XCTAssertEqual(feedback.count, 1)
-
-        manager.handleMouseLocationChanged(outsideNotchPoint(for: manager))
-        manager.handleMouseLocationChanged(insidePoint)
-
-        XCTAssertEqual(feedback.count, 2)
-    }
-
     func testPinToggleFeedbackFiresForEachToggle() async {
         let defaults = makeDefaults()
         defaults.set(true, forKey: AppSettings.showSpriteWhenIdleKey)
@@ -438,6 +406,23 @@ final class NotchPanelManagerTests: XCTestCase {
         )
 
         XCTAssertFalse(manager.isExpanded)
+    }
+
+    func testDownwardSwipeInsideNotchExpandsAndOutsideDoesNot() async {
+        let defaults = makeDefaults()
+        defaults.set(true, forKey: AppSettings.showSpriteWhenIdleKey)
+        let manager = makeManager(sessionCount: SessionCountBox(0), defaults: defaults)
+        configureGeometry(for: manager)
+
+        let outside = outsideNotchPoint(for: manager)
+        manager.handleScroll(phase: .began, momentumPhase: [], deltaX: 0, deltaY: 0, inverted: true, at: outside)
+        manager.handleScroll(phase: .changed, momentumPhase: [], deltaX: 0, deltaY: 40, inverted: true, at: outside)
+        XCTAssertFalse(manager.isExpanded)
+
+        let inside = CGPoint(x: manager.notchRect.midX, y: manager.notchRect.midY)
+        manager.handleScroll(phase: .began, momentumPhase: [], deltaX: 0, deltaY: 0, inverted: true, at: inside)
+        manager.handleScroll(phase: .changed, momentumPhase: [], deltaX: 0, deltaY: 40, inverted: true, at: inside)
+        XCTAssertTrue(manager.isExpanded)
     }
 
     func testCollapsedTrackingRectCoversHoverCompactAndHoveredRects() async {
@@ -822,7 +807,6 @@ final class NotchPanelManagerTests: XCTestCase {
         notificationCenter: NotificationCenter = NotificationCenter(),
         mouseLocation: MouseLocationBox? = nil,
         ringVisible: RingVisibleBox? = nil,
-        hoverFeedback: HoverFeedbackBox? = nil,
         pinFeedback: PinFeedbackBox? = nil,
         isTextEditingActive: @escaping @MainActor () -> Bool = { false }
     ) -> NotchPanelManager {
@@ -836,9 +820,6 @@ final class NotchPanelManagerTests: XCTestCase {
             collapsedRingVisibleProvider: { ringVisible?.value ?? true },
             mouseLocationProvider: { mouseLocation?.value ?? .zero },
             isTextEditingActive: isTextEditingActive,
-            collapsedHoverEnterFeedback: {
-                hoverFeedback?.count += 1
-            },
             pinToggleFeedback: {
                 pinFeedback?.count += 1
             },

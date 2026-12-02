@@ -90,7 +90,11 @@ final class FocusTimer: ObservableObject {
         endDate = nil
         pausedRemaining = nil
         finishedAt = now
-        if playsSound { NSSound(named: "Glass")?.play() }
+        // The soft cue when Interface Sounds is on; otherwise (or if it was held back) the usual chime,
+        // so a timer never ends silently.
+        if playsSound, !UISoundService.shared.play(.timerDone) {
+            NSSound(named: "Glass")?.play()
+        }
         doneTask?.cancel()
         doneTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.doneDisplaySeconds))

@@ -60,6 +60,10 @@ nonisolated enum MochiPreferences {
 
     static let hapticsEnabledKey = "hapticsEnabled"
     static let hideInFullScreenKey = "hideInFullScreen"
+    /// Stay quiet (default on): don't drop the panel down on its own while sharing the screen or in a Focus.
+    static let quietModeKey = "quietDuringSharingAndFocus"
+    /// Soft interface sounds (default off).
+    static let uiSoundsKey = "uiSoundsEnabled"
 
     // MARK: Volume keys
 

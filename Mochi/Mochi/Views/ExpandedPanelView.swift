@@ -36,8 +36,11 @@ struct ExpandedPanelView: View {
     @AppStorage(AppSettings.showGitBranchAndPullRequestKey) private var showGitBranchAndPullRequest = true
     @AppStorage(AppSettings.mainUsageBarPeriodKey) private var mainUsageBarPeriodRaw = MainUsageBarPeriod.session.rawValue
     @Environment(\.panelScale) private var panelScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // Reading it parses each agent's config files, so it's checked on appear rather than per render.
     @State private var hooksInstalled: Bool?
+    /// The session the arrow keys are on in the home list.
+    @State private var keyboardSessionId: String?
     /// Which tab the panel shows: agent activity and usage, or the music player.
     var panelTab: PanelTab = .home
     /// Room left at the top for the forest, which NotchContentView draws behind this view.
@@ -393,7 +396,7 @@ struct ExpandedPanelView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if panelMode != .islandOnly {
                     if panelMode != .compact {
-                        Divider().background(Color.white.opacity(0.08))
+                        Divider().background(MochiFill.separator)
                     }
 
                     SessionListView(
@@ -461,7 +464,7 @@ struct ExpandedPanelView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if hasActivity {
                     if panelMode != .compact {
-                        Divider().background(Color.white.opacity(0.08))
+                        Divider().background(MochiFill.separator)
                     }
                     activitySection
                 } else if panelMode != .islandOnly {
@@ -822,6 +825,7 @@ struct ExpandedPanelView: View {
                 if sessions.isEmpty {
                     homeEmptyState
                 } else {
+                    ScrollViewReader { listProxy in
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(spacing: 0) {
                             ForEach(sessions, id: \.id) { session in
@@ -830,10 +834,16 @@ struct ExpandedPanelView: View {
                                     title: sessionStore.displayTitle(for: session),
                                     onOpen: { openSessionFeed(session) },
                                     onJump: { TerminalJumpService.shared.jump(to: session) },
-                                    onDismiss: { MochiStateMachine.shared.dismissSession(matchingStableId: session.id) }
+                                    onDismiss: { MochiStateMachine.shared.dismissSession(matchingStableId: session.id) },
+                                    isKeyboardHighlighted: keyboardSessionId == session.id
                                 )
+                                .id(session.id)
                             }
                         }
+                    }
+                    .onChange(of: keyboardSessionId) { _, id in
+                        if let id { listProxy.scrollTo(id) }
+                    }
                     }
                     .frame(height: HomeLayout.sessionListHeight(sessionCount: sessions.count) * panelScale)
                 }
@@ -842,7 +852,7 @@ struct ExpandedPanelView: View {
 
                 if spotify.track != nil {
                     Rectangle()
-                        .fill(Color.white.opacity(0.08))
+                        .fill(MochiFill.separator)
                         .frame(height: 1)
 
                     if showingFullPlayer {
@@ -851,7 +861,7 @@ struct ExpandedPanelView: View {
                             .overlay(alignment: .topTrailing) {
                                 Button { showingFullPlayer = false } label: {
                                     Image(systemName: "chevron.down")
-                                        .foregroundColor(.white.opacity(0.5))
+                                        .foregroundColor(MochiInk.secondary)
                                         .panelIcon(size: 10, weight: .semibold)
                                         .frame(width: 24, height: 20)
                                         .contentShape(Rectangle())
@@ -864,7 +874,7 @@ struct ExpandedPanelView: View {
                         MusicStripView(onExpand: { showingFullPlayer = true })
                             .frame(height: HomeLayout.musicStripHeight * panelScale)
                             .padding(.top, HomeLayout.musicStripTopInset * panelScale)
-                            .transition(.opacity)
+                            .transition(.liveActivitySwap(reduceMotion: reduceMotion))
                     }
                 }
             }
@@ -881,6 +891,36 @@ struct ExpandedPanelView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onPreferenceChange(HomeOverviewHeightKey.self) { height in
             onHomeOverviewHeight(forestClearance + height)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .mochiPanelKeyCommand)) { notification in
+            guard let command = notification.object as? PanelKeyCommand else { return }
+            handleHomeKeyCommand(command)
+        }
+        .onChange(of: panelTab) { _, _ in keyboardSessionId = nil }
+        .onChange(of: sessionStore.sortedSessions.isEmpty) { _, isEmpty in
+            if isEmpty { keyboardSessionId = nil }
+        }
+    }
+
+    /// Arrow keys walk the home session list; Return opens the highlighted session.
+    private func handleHomeKeyCommand(_ command: PanelKeyCommand) {
+        guard panelTab == .home, !showingSettings, !showingSessionActivity, !showingUsageDetail,
+              approvalSession == nil else { return }
+        let sessions = sessionStore.sortedSessions
+        guard !sessions.isEmpty else { return }
+        let current = keyboardSessionId.flatMap { id in sessions.firstIndex { $0.id == id } }
+        switch command {
+        case .move(.down):
+            keyboardSessionId = sessions[current.map { min($0 + 1, sessions.count - 1) } ?? 0].id
+        case .move(.up):
+            keyboardSessionId = sessions[current.map { max($0 - 1, 0) } ?? 0].id
+        case .activate:
+            if let current {
+                openSessionFeed(sessions[current])
+                keyboardSessionId = nil
+            }
+        default:
+            break
         }
     }
 

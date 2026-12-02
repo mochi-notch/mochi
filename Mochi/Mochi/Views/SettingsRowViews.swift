@@ -97,7 +97,7 @@ struct ToggleSwitch: View {
     var body: some View {
         ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule()
-                .fill(isOn ? TerminalColors.green : Color.white.opacity(0.15))
+                .fill(isOn ? TerminalColors.green : MochiFill.primary)
                 .frame(width: 32, height: 18)
 
             Circle()

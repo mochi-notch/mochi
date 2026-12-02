@@ -66,7 +66,7 @@ struct CalendarTabView: View {
                     selectedDay = Date()
                 } label: {
                     Text("Today")
-                        .foregroundColor(.white.opacity(0.7))
+                        .foregroundColor(MochiInk.secondary)
                         .panelFont(.caption, weight: .semibold)
                         .padding(.horizontal, 6)
                         .frame(height: 20)
@@ -79,7 +79,7 @@ struct CalendarTabView: View {
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(Array(MonthGrid.weekdaySymbols(weekStartsOnMonday: weekStartsOnMonday, calendar: calendar).enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
-                        .foregroundColor(.white.opacity(0.4))
+                        .foregroundColor(MochiInk.tertiary)
                         .panelFont(.caption, weight: .semibold)
                         .frame(height: 14)
                 }
@@ -101,10 +101,10 @@ struct CalendarTabView: View {
         return Button { selectedDay = date } label: {
             ZStack(alignment: .bottom) {
                 Circle()
-                    .fill(isSelected ? MochiAccent.peach : (isToday ? Color.white.opacity(0.16) : .clear))
+                    .fill(isSelected ? MochiAccent.peach : (isToday ? MochiFill.primary : .clear))
                     .frame(width: 21, height: 21)
                 Text("\(day)")
-                    .foregroundColor(isSelected ? .black : .white.opacity(0.85))
+                    .foregroundColor(isSelected ? .black : MochiInk.primary)
                     .panelFont(.caption, weight: isToday || isSelected ? .bold : .medium)
                     .frame(width: 21, height: 21)
                 if hasEvents && !isSelected {
@@ -124,7 +124,7 @@ struct CalendarTabView: View {
     private func monthButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .foregroundColor(.white.opacity(0.7))
+                .foregroundColor(MochiInk.secondary)
                 .panelIcon(size: 10, weight: .semibold)
                 .frame(width: 20, height: 20)
                 .contentShape(Rectangle())
@@ -160,7 +160,7 @@ struct CalendarTabView: View {
 
             if events.isEmpty {
                 Text("Nothing scheduled")
-                    .foregroundColor(.white.opacity(0.45))
+                    .foregroundColor(MochiInk.tertiary)
                     .panelFont(.body)
                     .padding(.top, 8)
             } else {
@@ -188,11 +188,11 @@ struct CalendarTabView: View {
                 .frame(width: 3, height: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.title)
-                    .foregroundColor(.white.opacity(0.95))
+                    .foregroundColor(MochiInk.primary)
                     .lineLimit(1)
                     .panelFont(.body, weight: .medium)
                 Text(timeText(event) + (event.location.map { " · " + $0 } ?? ""))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(MochiInk.secondary)
                     .lineLimit(1)
                     .panelFont(.caption)
             }
@@ -204,7 +204,7 @@ struct CalendarTabView: View {
                         .panelFont(.footnote, weight: .semibold)
                         .padding(.horizontal, 10)
                         .frame(height: 22)
-                        .background(Capsule().fill(Color.white.opacity(0.9)))
+                        .background(Capsule().fill(MochiInk.primary))
                 }
                 .buttonStyle(.plain)
             }
@@ -226,7 +226,7 @@ struct CalendarTabView: View {
                 .foregroundColor(.white)
                 .panelFont(.title, weight: .semibold)
             Text(detail)
-                .foregroundColor(.white.opacity(0.55))
+                .foregroundColor(MochiInk.secondary)
                 .panelFont(.footnote)
             Button(action: action) {
                 Text(button)

@@ -47,7 +47,6 @@ final class NotchPanelManager {
     private let activeSessionCountProvider: @MainActor () -> Int
     private let collapsedRingVisibleProvider: @MainActor () -> Bool
     private let mouseLocationProvider: @MainActor () -> CGPoint
-    private let collapsedHoverEnterFeedback: @MainActor () -> Void
     private let pinToggleFeedback: @MainActor () -> Void
 
     private var observerTokens: [NSObjectProtocol] = []
@@ -58,6 +57,8 @@ final class NotchPanelManager {
     private var pendingHoverCollapseTask: Task<Void, Never>?
     private(set) var hasCursorEnteredExpandedPanel = false
     private var mouseDownMonitor: EventMonitor?
+    private var scrollMonitor: EventMonitor?
+    private var scrollSwipeRecognizer = SwipeRecognizer(axis: .vertical)
 
     private(set) var isExpanded = false
     private(set) var isPinned = false
@@ -144,7 +145,6 @@ final class NotchPanelManager {
         isTextEditingActive: @escaping @MainActor () -> Bool = {
             (NSApp.keyWindow as? NotchPanel)?.firstResponder is NSTextView
         },
-        collapsedHoverEnterFeedback: @escaping @MainActor () -> Void = { HapticService.shared.playHoverClick() },
         pinToggleFeedback: @escaping @MainActor () -> Void = { HapticService.shared.playToggle() },
         startEventMonitors: Bool = true,
         observeExternalState: Bool = true
@@ -158,7 +158,6 @@ final class NotchPanelManager {
         self.activeSessionCountProvider = activeSessionCountProvider
         self.collapsedRingVisibleProvider = collapsedRingVisibleProvider
         self.mouseLocationProvider = mouseLocationProvider
-        self.collapsedHoverEnterFeedback = collapsedHoverEnterFeedback
         self.pinToggleFeedback = pinToggleFeedback
         self.observedShowSpriteWhenIdle = AppSettings.showSpriteWhenIdle(in: userDefaults)
 
@@ -375,6 +374,48 @@ final class NotchPanelManager {
             }
         }
         mouseDownMonitor?.start()
+
+        // A two-finger swipe down over the closed notch opens it.
+        scrollMonitor = EventMonitor(mask: .scrollWheel) { [weak self] event in
+            guard event.window is NotchPanel, event.hasPreciseScrollingDeltas else { return }
+            let location = Self.screenLocation(from: event)
+            let phase = event.phase
+            let momentumPhase = event.momentumPhase
+            let deltaX = event.scrollingDeltaX
+            let deltaY = event.scrollingDeltaY
+            let inverted = event.isDirectionInvertedFromDevice
+            Task { @MainActor in
+                self?.handleScroll(
+                    phase: phase,
+                    momentumPhase: momentumPhase,
+                    deltaX: deltaX,
+                    deltaY: deltaY,
+                    inverted: inverted,
+                    at: location
+                )
+            }
+        }
+        scrollMonitor?.start()
+    }
+
+    /// Feeds trackpad scrolling over the closed notch to a swipe recognizer; swiping down expands the panel.
+    func handleScroll(
+        phase: NSEvent.Phase,
+        momentumPhase: NSEvent.Phase,
+        deltaX: CGFloat,
+        deltaY: CGFloat,
+        inverted: Bool,
+        at location: CGPoint
+    ) {
+        guard !isExpanded, !isHiddenForFullScreen, activeCollapsedRect.contains(location) else { return }
+        let swipe = scrollSwipeRecognizer.feed(
+            phase: phase,
+            momentumPhase: momentumPhase,
+            deltaX: deltaX,
+            deltaY: deltaY,
+            isDirectionInverted: inverted
+        )
+        if swipe == .down { expand() }
     }
 
     private static func screenLocation(from event: NSEvent) -> CGPoint {
@@ -522,7 +563,6 @@ final class NotchPanelManager {
         isCollapsedHovered = newValue
 
         if newValue {
-            collapsedHoverEnterFeedback()
             scheduleHoverExpand()
         } else {
             cancelPendingHoverExpandTask()
