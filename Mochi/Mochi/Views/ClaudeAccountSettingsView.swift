@@ -65,7 +65,7 @@ struct ClaudeAccountSettingsView: View {
             .foregroundColor(TerminalColors.primaryText)
             .padding(.horizontal, SettingsLayout.fieldHorizontalPadding)
             .padding(.vertical, SettingsLayout.fieldVerticalPadding)
-            .background(Color.white.opacity(0.06))
+            .background(MochiFill.tertiary)
             .cornerRadius(6)
             .focused($isNameFocused)
             .onSubmit(saveName)

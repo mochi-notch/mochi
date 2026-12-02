@@ -124,9 +124,9 @@ struct PanelSettingsView: View {
                 VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
                     navigationRow(icon: "gearshape", title: "General", screen: .general)
                     navigationRow(icon: "paintbrush", title: "Appearance", screen: .appearance)
-                    Divider().background(Color.white.opacity(0.08))
+                    Divider().background(MochiFill.separator)
                     integrationsSection
-                    Divider().background(Color.white.opacity(0.08))
+                    Divider().background(MochiFill.separator)
                     aboutSection
                 }
             }

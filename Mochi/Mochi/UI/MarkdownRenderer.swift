@@ -64,11 +64,11 @@ struct MarkdownText: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 SwiftUI.Text(code)
                     .panelFont(.footnote, design: .monospaced)
-                    .foregroundColor(.white.opacity(0.85))
+                    .foregroundColor(MochiInk.primary)
                     .padding(10)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.08))
+            .background(MochiFill.secondary)
             .cornerRadius(6)
         }
     }

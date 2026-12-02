@@ -43,7 +43,7 @@ struct ContextUsageBar: View {
     var body: some View {
         HStack(spacing: 6) {
             Capsule()
-                .fill(Color.white.opacity(0.15))
+                .fill(MochiFill.primary)
                 .frame(width: Self.barWidth * panelScale, height: Self.barHeight * panelScale)
                 .overlay(alignment: .leading) {
                     Capsule()
@@ -82,7 +82,7 @@ struct ContextUsageRing: View {
             }
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.15), lineWidth: Self.lineWidth * panelScale)
+                    .stroke(MochiFill.primary, lineWidth: Self.lineWidth * panelScale)
                 Circle()
                     .trim(from: 0, to: usage.fraction)
                     .stroke(usage.tint, style: StrokeStyle(lineWidth: Self.lineWidth * panelScale, lineCap: .round))

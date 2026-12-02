@@ -178,7 +178,7 @@ struct EmotionAnalysisSettingsView: View {
                     .foregroundColor(TerminalColors.primaryText)
                     .padding(.horizontal, SettingsLayout.fieldHorizontalPadding)
                     .padding(.vertical, SettingsLayout.fieldVerticalPadding)
-                    .background(Color.white.opacity(0.06))
+                    .background(MochiFill.tertiary)
                     .cornerRadius(6)
                     .focused($isAPIKeyFocused)
                     .onSubmit { saveApiKey(for: provider) }
@@ -233,7 +233,7 @@ struct EmotionAnalysisSettingsView: View {
                 .foregroundColor(TerminalColors.primaryText)
                 .padding(.horizontal, SettingsLayout.fieldHorizontalPadding)
                 .padding(.vertical, SettingsLayout.fieldVerticalPadding)
-                .background(Color.white.opacity(0.06))
+                .background(MochiFill.tertiary)
                 .cornerRadius(6)
                 .focused($isBaseURLFocused)
                 .onSubmit { saveBaseURL(for: provider) }
@@ -264,7 +264,7 @@ struct EmotionAnalysisSettingsView: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
-                    .stroke(isAPIKeyFocused ? Color.white.opacity(0.08) : Color.clear, lineWidth: 1)
+                    .stroke(isAPIKeyFocused ? MochiFill.separator : Color.clear, lineWidth: 1)
                     .padding(.horizontal, -4)
                     .padding(.vertical, -2)
             )

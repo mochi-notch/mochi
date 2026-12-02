@@ -36,6 +36,7 @@ struct ExpandedPanelView: View {
     @AppStorage(AppSettings.showGitBranchAndPullRequestKey) private var showGitBranchAndPullRequest = true
     @AppStorage(AppSettings.mainUsageBarPeriodKey) private var mainUsageBarPeriodRaw = MainUsageBarPeriod.session.rawValue
     @Environment(\.panelScale) private var panelScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // Reading it parses each agent's config files, so it's checked on appear rather than per render.
     @State private var hooksInstalled: Bool?
     /// Which tab the panel shows: agent activity and usage, or the music player.
@@ -393,7 +394,7 @@ struct ExpandedPanelView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if panelMode != .islandOnly {
                     if panelMode != .compact {
-                        Divider().background(Color.white.opacity(0.08))
+                        Divider().background(MochiFill.separator)
                     }
 
                     SessionListView(
@@ -461,7 +462,7 @@ struct ExpandedPanelView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if hasActivity {
                     if panelMode != .compact {
-                        Divider().background(Color.white.opacity(0.08))
+                        Divider().background(MochiFill.separator)
                     }
                     activitySection
                 } else if panelMode != .islandOnly {
@@ -842,7 +843,7 @@ struct ExpandedPanelView: View {
 
                 if spotify.track != nil {
                     Rectangle()
-                        .fill(Color.white.opacity(0.08))
+                        .fill(MochiFill.separator)
                         .frame(height: 1)
 
                     if showingFullPlayer {
@@ -851,7 +852,7 @@ struct ExpandedPanelView: View {
                             .overlay(alignment: .topTrailing) {
                                 Button { showingFullPlayer = false } label: {
                                     Image(systemName: "chevron.down")
-                                        .foregroundColor(.white.opacity(0.5))
+                                        .foregroundColor(MochiInk.secondary)
                                         .panelIcon(size: 10, weight: .semibold)
                                         .frame(width: 24, height: 20)
                                         .contentShape(Rectangle())
@@ -864,7 +865,7 @@ struct ExpandedPanelView: View {
                         MusicStripView(onExpand: { showingFullPlayer = true })
                             .frame(height: HomeLayout.musicStripHeight * panelScale)
                             .padding(.top, HomeLayout.musicStripTopInset * panelScale)
-                            .transition(.opacity)
+                            .transition(.liveActivitySwap(reduceMotion: reduceMotion))
                     }
                 }
             }

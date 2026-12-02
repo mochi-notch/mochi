@@ -72,6 +72,7 @@ struct NotchContentView: View {
     var haptics: HapticService = .shared
     var animationVisibility: AnimationVisibility = .shared
     @Environment(\.accessibilityReduceMotion) var accessibilityReduceMotion
+    @Namespace private var liveActivityNamespace
     @AppStorage(AppSettings.notchLeftContentKey) private var leftContentRaw = NotchSlotContent.ring.rawValue
     @AppStorage(AppSettings.notchRightContentKey) private var rightContentRaw = NotchSlotContent.latest.rawValue
     @State private var showingPanelSettings = false
@@ -568,6 +569,7 @@ struct NotchContentView: View {
         VStack(spacing: 0) {
             notchLayout
         }
+        .environment(\.liveActivityNamespace, liveActivityNamespace)
         // Right-click the closed notch to start a timer or open the Clock app.
         .contextMenu {
             if !isExpanded {
@@ -875,7 +877,7 @@ struct NotchContentView: View {
                 Text("Back")
                     .panelFont(.body, weight: .medium)
             }
-            .foregroundColor(.white.opacity(0.7))
+            .foregroundColor(MochiInk.secondary)
         }
         .buttonStyle(.plain)
     }
@@ -938,15 +940,20 @@ struct NotchContentView: View {
             let wing = currentWingWidth
             HStack(spacing: 0) {
                 wideLeftWing
+                    .id(primaryActivity)
+                    .transition(.liveActivitySwap(reduceMotion: accessibilityReduceMotion))
                     .padding(.trailing, Self.liveWingInnerPadding)
                     .frame(width: wing + Self.liveWingInnerPadding, height: collapsedRowHeight, alignment: .trailing)
                 Color.clear
                     .frame(width: notchSize.width)
                 wideRightWing
+                    .id(primaryActivity)
+                    .transition(.liveActivitySwap(reduceMotion: accessibilityReduceMotion))
                     .padding(.leading, Self.liveWingInnerPadding)
                     .frame(width: wing + Self.liveWingInnerPadding, height: collapsedRowHeight, alignment: .leading)
             }
-            .transition(.opacity)
+            .animation(accessibilityReduceMotion ? nil : .easeInOut(duration: 0.2), value: primaryActivity)
+            .transition(.liveActivitySwap(reduceMotion: accessibilityReduceMotion))
         } else {
             HStack(spacing: 0) {
                 if Self.shouldShowMusicSlot(
@@ -1059,6 +1066,7 @@ struct NotchContentView: View {
                 }
                 .frame(width: min(22, notchSize.height - 6), height: min(22, notchSize.height - 6))
                 .clipShape(RoundedRectangle(cornerRadius: 4))
+                .liveActivityMorph(.albumArt)
                 Text(spotify.track?.title ?? "")
                     .font(.system(size: PanelTextStyle.headline.rawValue, weight: .medium))
                     .lineLimit(1)
@@ -1086,7 +1094,7 @@ struct NotchContentView: View {
                 Text("\(Int(((indicatorMuted ? 0 : indicatorLevel) * 100).rounded()))%")
                     .font(.system(size: PanelTextStyle.body.rawValue, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(MochiInk.secondary)
                     .frame(width: 38, alignment: .trailing)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -1134,7 +1142,7 @@ struct NotchContentView: View {
                         panelManager.expand()
                     }
             )
-            .transition(.opacity.combined(with: .scale(scale: 0.6)))
+            .transition(.liveActivitySwap(reduceMotion: accessibilityReduceMotion))
     }
 
     @ViewBuilder
@@ -1165,6 +1173,7 @@ struct NotchContentView: View {
                     .scaledToFill()
                     .frame(width: min(22, notchSize.height - 8), height: min(22, notchSize.height - 8))
                     .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .liveActivityMorph(.albumArt)
                     .frame(width: sideWidth, height: notchSize.height)
                     .offset(x: ringOffsetX(side: .right))
                     .contentShape(Rectangle())
