@@ -31,6 +31,14 @@ Use only sections that have content. Keep bullets short and describe behavior, n
 
 Assets: `Mochi-TAG-ARCH.zip` and the matching `.sha256`. Use `universal` only when both arm64 and x86_64 slices are verified. Include `LICENSE` and `THIRD_PARTY_NOTICES.md` in the download. GitHub's source archive provides the matching GPL source.
 
+## In-app updates
+
+Settings → Updates checks published GitHub releases on demand, shows notes, and downloads the matching architecture ZIP with its SHA-256 checksum. Private-repository testing can use an existing GitHub CLI login (`gh auth login`); Mochi does not store GitHub credentials. Public releases require no login. Keep asset names consistent with `release.sh`.
+
+Install and Restart validates the bundle identifier, code signature, version, architecture, minimum macOS version, and startup-confirmation protocol before staging beside the installed app. Certificate-signed installations require the update to satisfy the current app's designated requirement. Early ad-hoc builds rely on the verified GitHub download and checksum; this is not a substitute for Developer ID signing/notarization.
+
+The detached installer waits for Mochi to quit, moves the current app into a unique sibling rollback bundle, installs the staged app, and relaunches it. If the app does not confirm startup within 30 seconds or exits immediately, the installer restores the previous app. Updates settings offers Restore Previous Version and Restart. Preferences, provider configuration, and session files stay outside the app bundle. Back Up Current App also supports a manual backup under `~/Library/Application Support/Mochi/Backups/`. No update bypasses Gatekeeper or elevates privileges; unwritable Applications folders require manual installation. Releases predating `MochiUpdateProtocolVersion=1` require manual installation.
+
 ## Production gate
 
 Before stable distribution, use a full-source universal Xcode build, Developer ID signing and notarization, verify Gatekeeper acceptance on a separate Mac, and test installation/upgrade, permission recovery, and provider-hook review. Do not work around macOS security checks in the release scripts.

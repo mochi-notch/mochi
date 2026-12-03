@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         VolumeMonitor.shared.start()
         BrightnessMonitor.shared.start()
         VolumeKeyInterceptor.shared.applySetting()
+        AppInstaller.acknowledgeLaunch()
         // Personal build: never contact the original project's update server.
     }
 

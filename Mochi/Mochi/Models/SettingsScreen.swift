@@ -1,5 +1,7 @@
 enum SettingsScreen: Equatable {
     case general
+    case providerHealth
+    case updates
     case appearance
     case emotionAnalysis
     case codexAppearance

@@ -13,6 +13,15 @@ build_number="$(cat BUILD_NUMBER)"
 build="$root/build/dev"
 app="$build/Mochi.app"
 target="${MOCHI_APP_PATH:-/Applications/Mochi.app}"
+sign_identity="${MOCHI_SIGN_IDENTITY:-}"
+if [[ -z "$sign_identity" ]]; then
+    if security find-identity -v -p codesigning | grep -q '"Mochi Local Development"'; then
+        sign_identity="Mochi Local Development"
+    else
+        sign_identity="-"
+        echo 'Warning: ad-hoc signing changes app identity on every rebuild. Accessibility may need reapproval. See docs/DEVELOPMENT.md.' >&2
+    fi
+fi
 mkdir -p "$build"
 
 if xcrun --find actool >/dev/null 2>&1; then
@@ -48,7 +57,9 @@ else
 fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
-codesign --force --sign "${MOCHI_SIGN_IDENTITY:--}" --entitlements Mochi/Mochi/Mochi.entitlements "$app"
+/usr/libexec/PlistBuddy -c 'Delete :MochiUpdateProtocolVersion' "$app/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c 'Add :MochiUpdateProtocolVersion integer 1' "$app/Contents/Info.plist"
+codesign --force --sign "$sign_identity" --entitlements Mochi/Mochi/Mochi.entitlements "$app"
 codesign --verify --strict "$app"
 echo "Built $app"
 [[ "$mode" == build ]] && exit 0

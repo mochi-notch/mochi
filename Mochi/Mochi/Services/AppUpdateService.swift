@@ -1,0 +1,215 @@
+import Foundation
+import CryptoKit
+import AppKit
+
+nonisolated struct MochiRelease: Decodable, Sendable {
+    struct Asset: Decodable, Sendable {
+        let id: Int?
+        let name: String
+        let browser_download_url: URL
+    }
+    let tag_name: String
+    let body: String?
+    let prerelease: Bool
+    let draft: Bool
+    let html_url: URL
+    let assets: [Asset]
+
+    func archive(architecture: String) -> Asset? {
+        assets.first { $0.name == "Mochi-\(tag_name)-\(architecture).zip" }
+            ?? assets.first { $0.name == "Mochi-\(tag_name)-universal.zip" }
+    }
+
+    static func version(_ tag: String) -> [Int]? {
+        let raw = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        let parts = raw.components(separatedBy: "-beta.")
+        let components = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+        let numbers = components.compactMap { Int($0) }
+        guard components.count == 3, numbers.count == 3, numbers.allSatisfy({ $0 >= 0 }), parts.count <= 2 else { return nil }
+        if parts.count == 2 {
+            guard let beta = Int(parts[1]), beta > 0 else { return nil }
+            return numbers + [0, beta]
+        }
+        return numbers + [1, 0]
+    }
+
+    static func newest(_ releases: [Self], includeBeta: Bool) -> Self? {
+        releases.filter { !$0.draft && (includeBeta || !$0.prerelease) && version($0.tag_name) != nil }
+            .max { version($0.tag_name)!.lexicographicallyPrecedes(version($1.tag_name)!) }
+    }
+}
+
+@MainActor @Observable
+final class AppUpdateService {
+    static let shared = AppUpdateService()
+    private(set) var release: MochiRelease?
+    private(set) var busy = false
+    private(set) var message = "Check GitHub for a newer release."
+    private(set) var downloadedArchive: URL?
+    private(set) var rollbackApp: URL? = UserDefaults.standard.string(forKey: "updateRollbackPath").map { URL(fileURLWithPath: $0) }
+    private var downloadedChecksum: String?
+    private(set) var lastChecked: Date?
+    let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+
+    var isNewer: Bool {
+        guard let release, let remote = MochiRelease.version(release.tag_name),
+              let local = MochiRelease.version(currentVersion) else { return false }
+        // Beta builds share the bundle marketing version; expose matching betas for manual selection.
+        return local.prefix(3).lexicographicallyPrecedes(remote.prefix(3))
+    }
+
+    func backUpCurrentApp() async {
+        guard !busy else { return }
+        busy = true
+        message = "Backing up the installed app…"
+        defer { busy = false }
+        let source = Bundle.main.bundleURL
+        do {
+            guard source.pathExtension == "app" else { throw UpdateError.message("Run Mochi from its app bundle to create a backup.") }
+            let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                .appendingPathComponent("Mochi/Backups/" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let destination = root.appendingPathComponent("Mochi.app")
+            try await Task.detached {
+                try FileManager.default.copyItem(at: source, to: destination)
+            }.value
+            rollbackApp = destination
+            UserDefaults.standard.set(destination.path, forKey: "updateRollbackPath")
+            message = "Backup saved. To roll back, quit Mochi and copy this app back to Applications."
+            NSWorkspace.shared.activateFileViewerSelecting([destination])
+        } catch { message = "Backup failed: " + error.localizedDescription }
+    }
+
+    func check(includeBeta: Bool) async {
+        guard !busy else { return }
+        busy = true
+        message = "Checking for updates…"
+        defer { busy = false }
+        do {
+            var request = URLRequest(url: URL(string: "https://api.github.com/repos/mktaher/mochi/releases?per_page=100")!)
+            request.timeoutInterval = 30
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            let (publicData, response) = try await URLSession.shared.data(for: request)
+            let data: Data
+            if (response as? HTTPURLResponse)?.statusCode == 404 {
+                guard let privateData = await Self.githubCLI(endpoint: "repos/mktaher/mochi/releases?per_page=100") else {
+                    throw UpdateError.message("Releases are private. Sign in to GitHub CLI with gh auth login, or view releases on GitHub.")
+                }
+                data = privateData
+            } else {
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.message("GitHub is unavailable or rate limited. Try again later.") }
+                data = publicData
+            }
+            release = MochiRelease.newest(try JSONDecoder().decode([MochiRelease].self, from: data), includeBeta: includeBeta)
+            downloadedArchive = nil
+            lastChecked = Date()
+            message = release == nil ? "No releases are available on this channel."
+                : isNewer ? "A newer version is available." : "No newer version found. Beta builds with the same version are listed below for comparison."
+        } catch { message = error.localizedDescription }
+    }
+
+    func download() async {
+        guard !busy, let release else { return }
+        #if arch(arm64)
+        let architecture = "arm64"
+        #else
+        let architecture = "x86_64"
+        #endif
+        guard let archive = release.archive(architecture: architecture),
+              let checksum = release.assets.first(where: { $0.name == archive.name + ".sha256" }) else {
+            message = "This release has no compatible download with a checksum. View it on GitHub for details."
+            return
+        }
+        busy = true
+        message = "Downloading and verifying…"
+        defer { busy = false }
+        do {
+            let sum = try await fetch(checksum)
+            guard let expected = String(data: sum, encoding: .utf8)?.split(whereSeparator: \.isWhitespace).first,
+                  expected.count == 64, expected.allSatisfy({ $0.isHexDigit }) else {
+                throw UpdateError.message("The release checksum is invalid. Nothing was installed.")
+            }
+            let data = try await fetch(archive)
+            let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard actual == expected.lowercased() else { throw UpdateError.message("Download verification failed. Try downloading again.") }
+            let folder = try FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                .appendingPathComponent("Mochi-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appendingPathComponent(archive.name)
+            try data.write(to: url, options: .atomic)
+            downloadedArchive = url
+            downloadedChecksum = actual
+            message = "Download verified. Install and Restart saves your current app and restores it if the update fails to start."
+        } catch { message = error.localizedDescription }
+    }
+
+    func install(rollback: Bool = false) async {
+        guard !busy else { return }
+        busy = true
+        message = rollback ? "Preparing rollback…" : "Preparing update…"
+        defer { busy = false }
+        do {
+            let archive = rollback ? nil : downloadedArchive
+            let previous = rollback ? rollbackApp : nil
+            if let archive {
+                let hash = SHA256.hash(data: try Data(contentsOf: archive)).map { String(format: "%02x", $0) }.joined()
+                guard hash == downloadedChecksum else { throw UpdateError.message("The downloaded ZIP changed. Download it again.") }
+            }
+            let current = Bundle.main.bundleURL
+            let version = rollback ? nil : release?.tag_name.replacingOccurrences(of: "v", with: "").components(separatedBy: "-beta.").first
+            let prepared = try await Task.detached {
+                try AppInstaller.prepare(archive: archive, rollback: previous, current: current, expectedVersion: version)
+            }.value
+            guard let resource = Bundle.main.url(forResource: "mochi-update", withExtension: "sh") else { throw UpdateError.message("The update helper is missing.") }
+            let helper = prepared.receipt.deletingLastPathComponent().appendingPathComponent("install.sh")
+            try FileManager.default.copyItem(at: resource, to: helper)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/bash")
+            process.arguments = [helper.path, prepared.stage.path, current.path, prepared.backup.path,
+                                 AppInstaller.updatesDirectory.appendingPathComponent("result.txt").path,
+                                 prepared.receipt.path, String(ProcessInfo.processInfo.processIdentifier), rollback ? "rollback" : "update"]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            UserDefaults.standard.set(prepared.backup.path, forKey: "updateRollbackPath")
+            NSApplication.shared.terminate(nil)
+        } catch { message = error.localizedDescription }
+    }
+
+    func loadInstallResult() {
+        if let result = try? String(contentsOf: AppInstaller.updatesDirectory.appendingPathComponent("result.txt"), encoding: .utf8) {
+            message = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    private func fetch(_ asset: MochiRelease.Asset) async throws -> Data {
+        let url = asset.browser_download_url
+        guard url.scheme == "https", url.host == "github.com",
+              url.path.hasPrefix("/mktaher/mochi/releases/download/") else {
+            throw UpdateError.message("Unexpected release download URL.")
+        }
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 120))
+        if (response as? HTTPURLResponse)?.statusCode == 404, let id = asset.id,
+           let privateData = await Self.githubCLI(endpoint: "repos/mktaher/mochi/releases/assets/\(id)", binary: true) {
+            return privateData
+        }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.message("The download failed. Try again later.") }
+        return data
+    }
+
+    nonisolated private static func githubCLI(endpoint: String, binary: Bool = false) async -> Data? {
+        await Task.detached {
+            let candidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
+            guard let executable = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return nil as Data? }
+            return runProcessWithTimeout(executablePath: executable,
+                arguments: ["api", "--hostname", "github.com", endpoint, "-H", binary ? "Accept: application/octet-stream" : "Accept: application/vnd.github+json"],
+                environment: ProcessInfo.processInfo.environment,
+                commandTimeout: 120)
+        }.value
+    }
+
+    private enum UpdateError: LocalizedError {
+        case message(String)
+        var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
+    }
+}

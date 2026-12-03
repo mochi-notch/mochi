@@ -105,6 +105,10 @@ struct PanelSettingsView: View {
     @ViewBuilder
     private func subScreen(for screen: SettingsScreen) -> some View {
         switch screen {
+        case .providerHealth:
+            ProviderHealthView()
+        case .updates:
+            AppUpdatesView()
         case .general:
             SettingsGeneralView()
         case .appearance:
@@ -170,6 +174,7 @@ struct PanelSettingsView: View {
             if areHooksExpanded {
                 hooksProviderList
             }
+            navigationRow(icon: "stethoscope", title: "Provider Health", screen: .providerHealth)
 
             Button(action: connectUsage) {
                 SettingsRowView(icon: "gauge.with.dots.needle.33percent", title: "Usage") {
@@ -333,6 +338,7 @@ struct PanelSettingsView: View {
 
     private var aboutSection: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+            navigationRow(icon: "arrow.down.circle", title: "Updates", screen: .updates)
             SettingsRowView(icon: "info.circle", title: "Mochi") {
                 Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
                     .panelFont(.caption)
