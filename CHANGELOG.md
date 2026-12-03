@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+- Pausing in the notch immediately flattens the waveform and preserves the song position. Older Spotify reads can no longer turn the notch back to playing.
+
+## Unreleased
+
 ### Added
 - Synced lyrics in the full music player, with an expand button (or **L**) for a lyrics-only view. Lyrics come from LRCLIB and can be turned off in Settings › Music.
 

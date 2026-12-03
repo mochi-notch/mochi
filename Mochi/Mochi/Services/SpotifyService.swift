@@ -37,9 +37,23 @@ final class SpotifyService: ObservableObject {
     @Published private(set) var isShowingTrackChange = false
     private var trackChangeTask: Task<Void, Never>?
     private var positionUpdatedAt = Date()
+    private var playbackRevision: UInt64 = 0
+    private var refreshGeneration: UInt64 = 0
+
+    private let isRunning: @MainActor () -> Bool
+    private let executeScript: @Sendable (String) async -> String?
+
+    init(
+        isRunning: @escaping @MainActor () -> Bool = { SpotifyService.isSpotifyRunning },
+        executeScript: @escaping @Sendable (String) async -> String? = { await SpotifyService.runAppleScript($0) }
+    ) {
+        self.isRunning = isRunning
+        self.executeScript = executeScript
+    }
 
     /// Metadata/artwork refreshes and pause/resume do not retrigger the reveal.
     func updateTrack(_ newTrack: SpotifyTrack, playing: Bool) {
+        playbackRevision &+= 1
         let changed = track?.id != newTrack.id
         let shouldReveal = track != nil && changed && playing
         if changed {
@@ -96,7 +110,7 @@ final class SpotifyService: ObservableObject {
         }
         observers.append((workspace, quitToken))
 
-        if Self.isSpotifyRunning {
+        if isRunning() {
             Task { await refresh() }
         }
     }
@@ -113,8 +127,14 @@ final class SpotifyService: ObservableObject {
     // MARK: - Controls
 
     func togglePlayPause() {
+        let position = currentPosition(at: Date())
+        playbackRevision &+= 1
         isPlaying.toggle()
-        setPosition(currentPosition(at: Date()))
+        setPosition(position)
+        if !isPlaying {
+            trackChangeTask?.cancel()
+            isShowingTrackChange = false
+        }
         send("playpause")
     }
 
@@ -136,6 +156,7 @@ final class SpotifyService: ObservableObject {
     func seek(to seconds: Double) {
         guard let track else { return }
         let target = min(max(0, seconds), track.durationSeconds)
+        playbackRevision &+= 1
         setPosition(target)
         // %f ignores the user's locale, so the decimal point is always a dot for AppleScript.
         send("set player position to \(String(format: "%.2f", target))")
@@ -148,9 +169,9 @@ final class SpotifyService: ObservableObject {
 
     private func send(_ command: String) {
         // Never launch Spotify just to send it a command.
-        guard Self.isSpotifyRunning else { return }
+        guard isRunning() else { return }
         Task {
-            _ = await Self.runAppleScript("tell application id \"\(Self.bundleIdentifier)\" to \(command)")
+            _ = await executeScript("tell application id \"\(Self.bundleIdentifier)\" to \(command)")
             await refresh()
         }
     }
@@ -175,8 +196,10 @@ final class SpotifyService: ObservableObject {
             artworkURL: track?.id == id ? track?.artworkURL : nil
         )
         let trackChanged = newTrack.id != track?.id
+        let position = (info["Playback Position"] as? NSNumber)?.doubleValue
+            ?? (trackChanged ? 0 : currentPosition(at: Date()))
         updateTrack(newTrack, playing: state == "Playing")
-        setPosition((info["Playback Position"] as? NSNumber)?.doubleValue ?? 0)
+        setPosition(position)
 
         // The notification has no artwork, so ask the app for it.
         if trackChanged || newTrack.artworkURL == nil {
@@ -186,7 +209,10 @@ final class SpotifyService: ObservableObject {
 
     /// Reads the full current state from Spotify, including the artwork URL.
     func refresh() async {
-        guard Self.isSpotifyRunning else {
+        refreshGeneration &+= 1
+        let requestGeneration = refreshGeneration
+        let requestRevision = playbackRevision
+        guard isRunning() else {
             clear()
             return
         }
@@ -198,7 +224,9 @@ final class SpotifyService: ObservableObject {
             return (player state as string) & sep & (id of t) & sep & (name of t) & sep & (artist of t) & sep & (album of t) & sep & (duration of t) & sep & (player position as string) & sep & (artwork url of t) & sep & (shuffling as string) & sep & (repeating as string)
         end tell
         """
-        guard let output = await Self.runAppleScript(script) else { return }
+        guard let output = await executeScript(script),
+              requestGeneration == refreshGeneration,
+              requestRevision == playbackRevision else { return }
         guard output != "stopped" else {
             clear()
             return
@@ -230,6 +258,8 @@ final class SpotifyService: ObservableObject {
     }
 
     private func clear() {
+        playbackRevision &+= 1
+        refreshGeneration &+= 1
         trackChangeTask?.cancel()
         isShowingTrackChange = false
         track = nil

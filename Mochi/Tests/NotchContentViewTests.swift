@@ -9,12 +9,12 @@ private enum VisibleScreenHeight {
 
 final class NotchContentViewTests: XCTestCase {
     func testMusicWaveformStaysVisibleWhileAnAgentWorks() {
-        XCTAssertTrue(NotchContentView.shouldShowMusicSlot(activity: .agent, musicPlaying: true))
-        XCTAssertTrue(NotchContentView.shouldShowMusicSlot(activity: .music, musicPlaying: true))
-        XCTAssertFalse(NotchContentView.shouldShowMusicSlot(activity: .agent, musicPlaying: false))
-        XCTAssertFalse(NotchContentView.shouldShowMusicSlot(activity: .approval, musicPlaying: true))
-        XCTAssertFalse(NotchContentView.shouldShowMusicSlot(activity: .volume, musicPlaying: true))
-        XCTAssertFalse(NotchContentView.shouldShowMusicSlot(activity: .timer, musicPlaying: true))
+        XCTAssertTrue(NotchContentView.shouldShowMusicSlot(activity: .agent, musicAvailable: true))
+        XCTAssertTrue(NotchContentView.shouldShowMusicSlot(activity: .music, musicAvailable: true))
+        XCTAssertFalse(NotchContentView.shouldShowMusicSlot(activity: .agent, musicAvailable: false))
+        XCTAssertFalse(NotchContentView.shouldShowMusicSlot(activity: .approval, musicAvailable: true))
+        XCTAssertFalse(NotchContentView.shouldShowMusicSlot(activity: .volume, musicAvailable: true))
+        XCTAssertFalse(NotchContentView.shouldShowMusicSlot(activity: .timer, musicAvailable: true))
     }
 
     func testSameNonNothingContentsConflict() {

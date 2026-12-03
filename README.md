@@ -16,7 +16,7 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 
 **The closed notch**
 - Shows the most important thing going on, in this order: approval needed → volume → timer → agent working → music. Anything else waits as small dots.
-- Volume level when you change it (optionally replacing the macOS volume pop-up), a countdown timer, and a music waveform tinted from the album art.
+- Volume level when you change it (optionally replacing the macOS volume pop-up), a countdown timer, and a music playback animation tinted from the album art that goes flat when paused. The bars are decorative; they do not measure audio.
 
 **Tabs** (switch by resting the pointer on them)
 - **Home**: the island, your sessions, usage and a Spotify strip. The full player shows synced lyrics beside the controls; expand them (or press **L**) to see only the lyrics, and **Esc** to go back.

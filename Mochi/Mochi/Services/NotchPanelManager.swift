@@ -310,8 +310,8 @@ final class NotchPanelManager {
     func refreshIdleMode() {
         cachedShouldUseCompactIdle = activeSessionCountProvider() == 0
             && (!AppSettings.showSpriteWhenIdle(in: userDefaults) || !collapsedRingVisibleProvider())
-            // The waveform needs the full-width notch while music plays.
-            && !(SpotifyService.shared.isPlaying && MochiPreferences.bool(MochiPreferences.showMusicInNotchKey, in: userDefaults))
+            // A loaded track keeps the waveform visible, including its paused baseline.
+            && !(SpotifyService.shared.track != nil && MochiPreferences.bool(MochiPreferences.showMusicInNotchKey, in: userDefaults))
             // So do the timer and the volume level, when they show in the notch.
             && !(FocusTimer.shared.isVisible && MochiPreferences.bool(MochiPreferences.showTimerInNotchKey, in: userDefaults))
             && !((VolumeMonitor.shared.isShowing || BrightnessMonitor.shared.isShowing) && MochiPreferences.bool(MochiPreferences.showVolumeInNotchKey, in: userDefaults))

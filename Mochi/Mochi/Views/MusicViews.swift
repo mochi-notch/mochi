@@ -92,9 +92,8 @@ struct PanelTabSwitcher: View {
 
 // MARK: - Waveform
 
-/// Pastel waveform bars that dance while music plays and rest as dots when paused.
-/// The motion is generated (macOS doesn't let apps hear other apps' audio without
-/// screen-recording permission), and the colours follow the album art.
+/// Playback animation, not an audio spectrum. The colours follow album art.
+/// Pause renders a static baseline immediately; no system audio is captured.
 struct WaveformView: View {
     let isPlaying: Bool
     var barCount: Int = 7
@@ -102,39 +101,40 @@ struct WaveformView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !isPlaying || reduceMotion)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            GeometryReader { geometry in
-                let barWidth = geometry.size.width / (CGFloat(barCount) * 2.0 - 1)
-                HStack(alignment: .center, spacing: barWidth) {
-                    ForEach(0..<barCount, id: \.self) { index in
-                        Capsule()
-                            .fill(palette.color(at: barCount > 1 ? Double(index) / Double(barCount - 1) : 0))
-                            .frame(
-                                width: barWidth,
-                                height: max(barWidth, geometry.size.height * level(index, time: time))
-                            )
-                    }
+        Group {
+            if isPlaying && !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                    bars(at: context.date.timeIntervalSinceReferenceDate)
                 }
-                .frame(width: geometry.size.width, height: geometry.size.height)
+            } else {
+                // Render outside the paused timeline, which can retain its last animated frame.
+                bars(at: 0)
             }
         }
-        .animation(MochiMotion.standard, value: isPlaying)
+        .transaction { transaction in
+            if !isPlaying || reduceMotion { transaction.animation = nil }
+        }
         .accessibilityHidden(true)
     }
 
-    private func level(_ index: Int, time: Double) -> CGFloat {
-        guard isPlaying, !reduceMotion else { return 0 }
-        let position = barCount > 1 ? Double(index) / Double(barCount - 1) : 0.5
-        // Taller in the middle, like the reference waveform.
-        let envelope = 0.45 + 0.55 * sin(position * .pi)
-        let seed = Double(index) * 1.618
-        let wobble = 0.5 + 0.5 * sin(time * (5.1 + seed.truncatingRemainder(dividingBy: 2.3)) + seed * 3.1)
-        let shimmer = 0.5 + 0.5 * sin(time * (8.7 + seed.truncatingRemainder(dividingBy: 3.7)) + seed)
-        let beat = pow(0.5 + 0.5 * sin(time * 2 * .pi * 2.0), 4) // ~120 bpm pulse
-        let value = envelope * (0.1 + 0.55 * wobble * wobble + 0.2 * shimmer + 0.3 * beat)
-        return CGFloat(min(1, max(0.08, value)))
+    private func bars(at time: Double) -> some View {
+        GeometryReader { geometry in
+            let count = max(1, barCount)
+            let barWidth = geometry.size.width / (CGFloat(count) * 2 - 1)
+            HStack(alignment: .center, spacing: barWidth) {
+                ForEach(0..<count, id: \.self) { index in
+                    Capsule()
+                        .fill(palette.color(at: count > 1 ? Double(index) / Double(count - 1) : 0))
+                        .frame(width: barWidth, height: WaveformLevels.height(
+                            index: index, count: count, time: time, availableHeight: geometry.size.height,
+                            isPlaying: isPlaying, reduceMotion: reduceMotion
+                        ))
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
     }
+
 }
 
 /// Two soft colours the waveform fades between, picked from the album art.

@@ -537,7 +537,7 @@ struct NotchContentView: View {
             volumeShowing: showVolumeInNotch && (volume.isShowing || brightness.isShowing),
             timerVisible: showTimerInNotch && focusTimer.isVisible,
             agentWorking: sessionStore.sortedSessions.contains { $0.isProcessing },
-            musicPlaying: showMusicInNotch && isMusicPlaying
+            musicPlaying: showMusicInNotch && spotify.track != nil
         )
     }
 
@@ -781,6 +781,9 @@ struct NotchContentView: View {
         .onChange(of: isMusicPlaying) { _, _ in
             panelManager.refreshIdleMode()
         }
+        .onChange(of: spotify.track?.id) { _, _ in
+            panelManager.refreshIdleMode()
+        }
         // Lyrics mode belongs to the full player: closing the player (or the panel) forgets it.
         .onChange(of: showingFullPlayer) { _, showing in
             if !showing { showingLyrics = false }
@@ -1013,7 +1016,7 @@ struct NotchContentView: View {
             HStack(spacing: 0) {
                 if Self.shouldShowMusicSlot(
                     activity: primaryActivity,
-                    musicPlaying: showMusicInNotch && isMusicPlaying
+                    musicAvailable: showMusicInNotch && spotify.track != nil
                 ) {
                     musicSlot
                 } else {
@@ -1177,13 +1180,13 @@ struct NotchContentView: View {
         spotify.isPlaying && spotify.track != nil
     }
 
-    static func shouldShowMusicSlot(activity: LiveActivity?, musicPlaying: Bool) -> Bool {
-        musicPlaying && (activity == .music || activity == .agent)
+    static func shouldShowMusicSlot(activity: LiveActivity?, musicAvailable: Bool) -> Bool {
+        musicAvailable && (activity == .music || activity == .agent)
     }
 
-    /// Dynamic-island style waveform shown on the left while Spotify plays.
+    /// Keep the left waveform visible while paused so it can settle to a flat baseline.
     private var musicSlot: some View {
-        WaveformView(isPlaying: true, barCount: 5, palette: spotify.palette)
+        WaveformView(isPlaying: isMusicPlaying, barCount: 5, palette: spotify.palette)
             .frame(width: sideWidth * 0.5, height: notchSize.height * 0.42)
             .frame(width: sideWidth, height: notchSize.height)
             // Nudged out of the camera, but not so far that the notch's outer curve clips it.
@@ -1216,7 +1219,7 @@ struct NotchContentView: View {
     /// Album art fills only an otherwise-empty right slot in the closed notch.
     @ViewBuilder
     private func emptySlot(side: NotchSide) -> some View {
-        if side == .right, !isExpanded, showMusicInNotch, isMusicPlaying,
+        if side == .right, !isExpanded, showMusicInNotch, spotify.track != nil,
            let artwork = spotify.artwork {
             Button {
                 panelTab = .home
