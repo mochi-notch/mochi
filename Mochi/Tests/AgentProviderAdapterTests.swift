@@ -262,20 +262,42 @@ final class AgentProviderAdapterTests: XCTestCase {
         ])
     }
 
-    func testCodexAdapterForwardsApprovalDetailsWithoutTranscriptPath() throws {
-        let payload: [String: Any] = [
+    func testCodexAdapterLeavesUnknownApprovalRoutingToCodex() throws {
+        let envelope = try codexPermissionEnvelope(transcriptPath: nil)
+        XCTAssertNil(CodexProviderAdapter().normalize(envelope))
+    }
+
+    func testCodexAdapterOnlyInterceptsHumanReviewedApprovals() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        for reviewer in ["auto_review", "user", "guardian_subagent", "unknown"] {
+            let context: [String: Any] = ["type": "turn_context", "payload": [
+                "approvals_reviewer": reviewer, "approval_policy": "on-request",
+                "collaboration_mode": ["mode": "plan"],
+            ]]
+            var data = try JSONSerialization.data(withJSONObject: context, options: .sortedKeys)
+            data.append(0x0A)
+            try data.write(to: path)
+            let event = CodexProviderAdapter().normalize(try codexPermissionEnvelope(transcriptPath: path.path))
+            if reviewer == "user" {
+                let manual = try XCTUnwrap(event)
+                XCTAssertEqual(manual.event, .permissionRequest)
+                XCTAssertEqual(manual.toolInput?["command"]?.value as? String, "npm test")
+            } else {
+                XCTAssertNil(event, "Automatic or unknown reviewers must stay with Codex")
+            }
+        }
+    }
+
+    private func codexPermissionEnvelope(transcriptPath: String?) throws -> AgentHookEnvelope {
+        var payload: [String: Any] = [
             "provider": "codex", "session_id": "codex-permission", "cwd": "/tmp",
             "event": "PermissionRequest", "status": "waiting_for_input",
             "tool": "Bash", "tool_use_id": "request-one",
             "tool_input": ["command": "npm test", "description": "Run the tests"],
         ]
-        let envelope = try JSONDecoder().decode(AgentHookEnvelope.self, from: JSONSerialization.data(withJSONObject: payload))
-        let event = try XCTUnwrap(CodexProviderAdapter().normalize(envelope))
-        XCTAssertEqual(event.event, .permissionRequest)
-        XCTAssertEqual(event.tool, "Bash")
-        XCTAssertEqual(event.toolInput?["command"]?.value as? String, "npm test")
-        XCTAssertEqual(NormalizedAgentEvent.codexEvent(named: "Interrupt"), .stop)
-        XCTAssertEqual(NormalizedAgentEvent.codexEvent(named: "PostToolUse"), .postToolUse)
+        payload["transcript_path"] = transcriptPath
+        return try JSONDecoder().decode(AgentHookEnvelope.self, from: JSONSerialization.data(withJSONObject: payload))
     }
 
     func testCodexAdapterDropsUnsupportedEnvelope() throws {

@@ -187,6 +187,25 @@ final class CodexPermissionModeReaderTests: XCTestCase {
         XCTAssertEqual(reader.mode(forTranscriptAt: rollout.path), "plan")
     }
 
+    func testApprovalRoutingTracksReviewerChangesIndependentlyOfPlanMode() throws {
+        try write([])
+        for reviewer in ["user", "auto_review", "guardian_subagent", "user"] {
+            try append(#"{"type":"turn_context","payload":{"approvals_reviewer":"\#(reviewer)","approval_policy":"on-request","collaboration_mode":{"mode":"plan"}}}"# + "\n")
+            XCTAssertEqual(reader.mode(forTranscriptAt: rollout.path), "plan")
+            XCTAssertEqual(reader.requiresManualApproval(forTranscriptAt: rollout.path), reviewer == "user")
+        }
+        try append(#"{"type":"turn_context","payload":{"approval_policy":"on-request"}}"# + "\n")
+        XCTAssertFalse(reader.requiresManualApproval(forTranscriptAt: rollout.path), "Missing reviewer must not retain the previous human route")
+    }
+
+    func testMissingReviewerAndNeverPolicyStayWithCodex() throws {
+        XCTAssertFalse(reader.requiresManualApproval(forTranscriptAt: ""))
+        try write([Self.readOnlyTurn])
+        XCTAssertFalse(reader.requiresManualApproval(forTranscriptAt: rollout.path))
+        try append(#"{"type":"turn_context","payload":{"approvals_reviewer":"user","approval_policy":"never"}}"# + "\n")
+        XCTAssertFalse(reader.requiresManualApproval(forTranscriptAt: rollout.path))
+    }
+
     private func write(_ lines: [String]) throws {
         try (lines.joined(separator: "\n") + "\n").write(to: rollout, atomically: true, encoding: .utf8)
     }

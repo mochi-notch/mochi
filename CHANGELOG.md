@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- Codex automatic reviews pass through without a notch prompt. Manual approval controls appear only for a confirmed human reviewer; unknown routing falls back to Codex.
 - Pausing in the notch immediately flattens the waveform and preserves the song position. Older Spotify reads can no longer turn the notch back to playing.
 
 ## Unreleased

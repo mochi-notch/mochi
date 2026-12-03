@@ -34,6 +34,15 @@ struct CodexProviderAdapter: AgentProviderAdapter {
             return nil
         }
 
+        // PermissionRequest runs before Codex routes to its automatic reviewer.
+        // Returning no event also returns no decision, leaving review entirely to Codex.
+        if event == .permissionRequest {
+            guard let path = envelope.transcriptPath,
+                  CodexPermissionModeReader.shared.requiresManualApproval(forTranscriptAt: path) else {
+                return nil
+            }
+        }
+
         if event != .permissionRequest && Self.shouldIgnoreUntrackableSessionEvent(envelope, event: event) {
             return nil
         }

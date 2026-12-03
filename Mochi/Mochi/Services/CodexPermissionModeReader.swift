@@ -37,6 +37,7 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
     private struct CacheEntry {
         var scannedThrough: UInt64
         var mode: String?
+        var requiresManualApproval = false
     }
 
     private let lock = NSLock()
@@ -44,6 +45,15 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
     private var bytesRead = 0
 
     func mode(forTranscriptAt path: String) -> String? {
+        context(forTranscriptAt: path)?.mode
+    }
+
+    /// Only a known human reviewer can be intercepted. Unknown routing stays with Codex.
+    func requiresManualApproval(forTranscriptAt path: String) -> Bool {
+        context(forTranscriptAt: path)?.requiresManualApproval == true
+    }
+
+    private func context(forTranscriptAt path: String) -> CacheEntry? {
         guard !path.isEmpty, let handle = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? handle.close() }
         guard let size = try? handle.seekToEnd() else { return nil }
@@ -51,14 +61,14 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
         let cached = lock.withLock { cache[path] }
         let entry: CacheEntry
         if let cached, cached.scannedThrough == size {
-            return cached.mode
+            return cached
         } else if let cached, cached.scannedThrough < size {
-            entry = scanForward(handle, from: cached.scannedThrough, to: size, previousMode: cached.mode)
+            entry = scanForward(handle, from: cached.scannedThrough, to: size, previous: cached)
         } else {
             entry = scanBackward(handle, size: size)
         }
         lock.withLock { cache[path] = entry }
-        return entry.mode
+        return entry
     }
 
     func bytesReadForTesting() -> Int {
@@ -73,14 +83,15 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
         return data
     }
 
-    private func scanForward(_ handle: FileHandle, from start: UInt64, to end: UInt64, previousMode: String?) -> CacheEntry {
+    private func scanForward(_ handle: FileHandle, from start: UInt64, to end: UInt64, previous: CacheEntry) -> CacheEntry {
         let data = read(handle, from: start, count: Int(end - start))
         guard let lastNewline = data.lastIndex(of: Self.newline) else {
-            return CacheEntry(scannedThrough: start, mode: previousMode)
+            return CacheEntry(scannedThrough: start, mode: previous.mode, requiresManualApproval: previous.requiresManualApproval)
         }
         let complete = data[data.startIndex...lastNewline]
-        let mode = Self.latestMode(inLines: complete.split(separator: Self.newline))
-        return CacheEntry(scannedThrough: start + UInt64(complete.count), mode: mode ?? previousMode)
+        var entry = Self.latestContext(inLines: complete.split(separator: Self.newline)) ?? previous
+        entry.scannedThrough = start + UInt64(complete.count)
+        return entry
     }
 
     private func scanBackward(_ handle: FileHandle, size: UInt64) -> CacheEntry {
@@ -97,8 +108,9 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
             var lines = tail.split(separator: Self.newline, omittingEmptySubsequences: false)
             if !lines.isEmpty { lines.removeLast() }
             if start > 0, !lines.isEmpty { lines.removeFirst() }
-            if let mode = Self.latestMode(inLines: lines) {
-                return CacheEntry(scannedThrough: scannedThrough, mode: mode)
+            if var entry = Self.latestContext(inLines: lines) {
+                entry.scannedThrough = scannedThrough
+                return entry
             }
             if start == 0 {
                 return CacheEntry(scannedThrough: scannedThrough, mode: nil)
@@ -107,19 +119,25 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
         }
     }
 
-    private static func latestMode(inLines lines: [Data]) -> String? {
+    private static func latestContext(inLines lines: [Data]) -> CacheEntry? {
         lines.reversed().lazy.compactMap(parseTurnContext).first
     }
 
-    private static func parseTurnContext(_ line: Data) -> String? {
+    private static func parseTurnContext(_ line: Data) -> CacheEntry? {
         guard line.range(of: turnContextMarker) != nil,
               let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               object["type"] as? String == "turn_context",
               let payload = object["payload"] as? [String: Any] else { return nil }
-        return CodexPermissionMode.resolve(
+        let mode = CodexPermissionMode.resolve(
             collaborationMode: (payload["collaboration_mode"] as? [String: Any])?["mode"] as? String,
             approvalsReviewer: payload["approvals_reviewer"] as? String,
             sandboxPolicy: payload["sandbox_policy"] as? [String: Any]
+        )
+        return CacheEntry(
+            scannedThrough: 0,
+            mode: mode,
+            requiresManualApproval: payload["approvals_reviewer"] as? String == "user"
+                && payload["approval_policy"] as? String != "never"
         )
     }
 }
