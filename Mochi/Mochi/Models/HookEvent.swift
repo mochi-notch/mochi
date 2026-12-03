@@ -59,6 +59,7 @@ struct AgentHookEnvelope: Decodable, Sendable {
     let codexProcessId: Int?
     let codexOrigin: CodexOrigin?
     let hasAttachments: Bool?
+    let antigravityStatus: AntigravityStatus?
     let lastAssistantMessage: String?
 
     enum CodingKeys: String, CodingKey {
@@ -77,6 +78,7 @@ struct AgentHookEnvelope: Decodable, Sendable {
         case codexProcessId = "codex_process_id"
         case codexOrigin = "codex_origin"
         case hasAttachments = "has_attachments"
+        case antigravityStatus = "antigravity_status"
         case lastAssistantMessage = "last_assistant_message"
     }
 
@@ -101,6 +103,7 @@ struct AgentHookEnvelope: Decodable, Sendable {
         codexProcessId = try container.decodeIfPresent(Int.self, forKey: .codexProcessId)
         codexOrigin = try container.decodeIfPresent(CodexOrigin.self, forKey: .codexOrigin)
         hasAttachments = try container.decodeIfPresent(Bool.self, forKey: .hasAttachments)
+        antigravityStatus = try container.decodeIfPresent(AntigravityStatus.self, forKey: .antigravityStatus)
         lastAssistantMessage = try container.decodeIfPresent(String.self, forKey: .lastAssistantMessage)
     }
 }
@@ -127,6 +130,7 @@ struct HookEvent: Sendable {
     let claudeConfigDir: String?
     let codexProcessId: Int?
     let codexOrigin: CodexOrigin?
+    let antigravityStatus: AntigravityStatus?
     let lastAssistantMessage: String?
     let interactionRequestId: String?
 
@@ -160,7 +164,8 @@ struct HookEvent: Sendable {
         codexProcessId: Int? = nil,
         codexOrigin: CodexOrigin? = nil,
         lastAssistantMessage: String? = nil,
-        interactionRequestId: String? = nil
+        interactionRequestId: String? = nil,
+        antigravityStatus: AntigravityStatus? = nil
     ) {
         self.provider = provider
         self.sessionKey = ProviderSessionKey(provider: provider, rawSessionId: rawSessionId)
@@ -182,6 +187,7 @@ struct HookEvent: Sendable {
         self.claudeConfigDir = claudeConfigDir
         self.codexProcessId = codexProcessId
         self.codexOrigin = codexOrigin
+        self.antigravityStatus = antigravityStatus
         self.lastAssistantMessage = lastAssistantMessage
         self.interactionRequestId = interactionRequestId
     }

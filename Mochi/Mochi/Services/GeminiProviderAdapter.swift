@@ -8,6 +8,7 @@ nonisolated struct GeminiProviderAdapter: AgentProviderAdapter {
     private static let events: Set<String> = ["SessionStart", "BeforeAgent", "AfterAgent", "SessionEnd"]
     private static let format: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys]
 
+    private let antigravity: AntigravityHookInstaller
     private let directory: URL
     private let script: URL
 
@@ -15,6 +16,7 @@ nonisolated struct GeminiProviderAdapter: AgentProviderAdapter {
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         configuredHome: String? = ProcessInfo.processInfo.environment["GEMINI_CLI_HOME"]
     ) {
+        antigravity = AntigravityHookInstaller(home: home)
         let parent = configuredHome.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } ?? home
         directory = parent.appendingPathComponent(".gemini", isDirectory: true)
         script = AppPaths.supportDirectory(home: home).appendingPathComponent("hooks/mochi-gemini-hook.sh")
@@ -23,12 +25,36 @@ nonisolated struct GeminiProviderAdapter: AgentProviderAdapter {
     private var config: URL { directory.appendingPathComponent("settings.json") }
     private var command: String { HookFile.shellQuote(script.path) }
 
-    func isProviderAvailable() -> Bool {
+    private var needsLegacyHooks: Bool {
+        FileManager.default.fileExists(atPath: config.path) || !antigravity.isAvailable()
+    }
+
+    func isProviderAvailable() -> Bool { antigravity.isAvailable() || isLegacyAvailable() }
+
+    func isInstalled() -> Bool {
+        isProviderAvailable()
+            && (!antigravity.isAvailable() || antigravity.isInstalled())
+            && (!needsLegacyHooks || isLegacyInstalled())
+    }
+
+    func installIfNeeded() -> Bool {
+        guard isProviderAvailable() else { return false }
+        let agyInstalled = !antigravity.isAvailable() || antigravity.installIfNeeded()
+        let legacyInstalled = !needsLegacyHooks || installLegacyIfNeeded()
+        return agyInstalled && legacyInstalled
+    }
+
+    func uninstall() {
+        antigravity.uninstall()
+        uninstallLegacy()
+    }
+
+    private func isLegacyAvailable() -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
-    func isInstalled() -> Bool {
+    private func isLegacyInstalled() -> Bool {
         guard HookFile.hasExecutablePermissions(at: script),
               let data = try? Data(contentsOf: config),
               let json = HookConfigJSON.editableObject(from: data),
@@ -44,8 +70,8 @@ nonisolated struct GeminiProviderAdapter: AgentProviderAdapter {
 
     func configureForLaunch() {}
 
-    func installIfNeeded() -> Bool {
-        guard isProviderAvailable() else { return false }
+    private func installLegacyIfNeeded() -> Bool {
+        guard isLegacyAvailable() else { return false }
         do {
             let original = try readConfig()
             guard var json = HookConfigJSON.editableObject(from: original),
@@ -70,7 +96,7 @@ nonisolated struct GeminiProviderAdapter: AgentProviderAdapter {
         }
     }
 
-    func uninstall() {
+    private func uninstallLegacy() {
         do {
             let original = try readConfig()
             guard HookConfigJSON.containsManagedHook(in: original, isManaged: { $0 == command }),
@@ -103,6 +129,9 @@ nonisolated struct GeminiProviderAdapter: AgentProviderAdapter {
         switch envelope.event {
         case "SessionStart": event = .sessionStarted
         case "BeforeAgent": event = .userPromptSubmitted
+        case "PreToolUse": event = .preToolUse
+        case "PostToolUse", "StatusLine": event = .postToolUse
+        case "Stop": event = .stop
         case "AfterAgent": event = .stop
         case "SessionEnd": event = .sessionEnded
         default: return nil
@@ -110,8 +139,9 @@ nonisolated struct GeminiProviderAdapter: AgentProviderAdapter {
         return HookEvent(
             provider: .gemini, rawSessionId: envelope.sessionId, transcriptPath: nil,
             cwd: envelope.cwd, event: event, status: envelope.status,
+            tool: envelope.tool, toolInput: envelope.toolInput, toolUseId: envelope.toolUseId,
             userPrompt: envelope.userPrompt, interactive: true,
-            lastAssistantMessage: envelope.lastAssistantMessage
+            lastAssistantMessage: envelope.lastAssistantMessage, antigravityStatus: envelope.antigravityStatus
         )
     }
 }

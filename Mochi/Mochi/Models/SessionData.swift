@@ -244,12 +244,19 @@ final class SessionData: Identifiable {
         return yOffsetBase - CGFloat(yBits % yOffsetRange)
     }
 
+    private(set) var inactiveSince: Date?
+
     func updateTask(_ newTask: MochiTask) {
         if newTask == .working, task == .compacting, hasActiveCodexCompactionSignal {
             lastActivity = Date()
             return
         }
 
+        if newTask == .idle || newTask == .sleeping {
+            if inactiveSince == nil { inactiveSince = Date() }
+        } else {
+            inactiveSince = nil
+        }
         task = newTask
         lastActivity = Date()
     }
@@ -526,9 +533,14 @@ final class SessionData: Identifiable {
         sleepTimer?.cancel()
         sleepTimer = Task {
             try? await Task.sleep(for: Self.sleepDelay)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, task == .idle else { return }
             updateTask(.sleeping)
         }
+    }
+
+    func hasBeenInactive(for duration: TimeInterval, now: Date) -> Bool {
+        guard !isProcessing, pendingQuestions.isEmpty, task == .idle || task == .sleeping else { return false }
+        return now.timeIntervalSince(inactiveSince ?? lastActivity) >= duration
     }
 
     func hasSlept(for duration: TimeInterval, now: Date) -> Bool {

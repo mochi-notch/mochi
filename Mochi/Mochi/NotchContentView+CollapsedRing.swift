@@ -11,12 +11,13 @@ extension NotchContentView {
         provider: AgentProvider,
         claudeUsage: QuotaPeriod?,
         codexSessionUsage: QuotaPeriod?,
-        codexWeeklyUsage: QuotaPeriod?
+        codexWeeklyUsage: QuotaPeriod?,
+        geminiUsage: QuotaPeriod? = nil
     ) -> QuotaPeriod? {
         switch provider {
         case .claude: claudeUsage
         case .codex: codexSessionUsage ?? codexWeeklyUsage
-        case .gemini: nil
+        case .gemini: geminiUsage
         }
     }
 
@@ -25,14 +26,16 @@ extension NotchContentView {
         provider: AgentProvider,
         claudeUsage: QuotaPeriod?,
         codexSessionUsage: QuotaPeriod?,
-        codexWeeklyUsage: QuotaPeriod?
+        codexWeeklyUsage: QuotaPeriod?,
+        geminiUsage: QuotaPeriod? = nil
     ) -> Int? {
         guard isUsageEnabled else { return nil }
         return collapsedRingUsage(
             provider: provider,
             claudeUsage: claudeUsage,
             codexSessionUsage: codexSessionUsage,
-            codexWeeklyUsage: codexWeeklyUsage
+            codexWeeklyUsage: codexWeeklyUsage,
+            geminiUsage: geminiUsage
         )?.usagePercentage
     }
 
@@ -47,7 +50,8 @@ extension NotchContentView {
         claudeUsage: QuotaPeriod?,
         codexSessionUsage: QuotaPeriod?,
         codexWeeklyUsage: QuotaPeriod?,
-        codexHasUnlimitedCredits: Bool
+        codexHasUnlimitedCredits: Bool,
+        geminiUsage: QuotaPeriod? = nil
     ) -> CollapsedRingContent? {
         guard isUsageEnabled else { return nil }
         if let percentage = collapsedRingPercentage(
@@ -55,7 +59,8 @@ extension NotchContentView {
             provider: provider,
             claudeUsage: claudeUsage,
             codexSessionUsage: codexSessionUsage,
-            codexWeeklyUsage: codexWeeklyUsage
+            codexWeeklyUsage: codexWeeklyUsage,
+            geminiUsage: geminiUsage
         ) {
             return .percentage(percentage)
         }

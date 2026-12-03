@@ -7,7 +7,7 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 ## What it does
 
 **Agents**
-- A pixel island where buddies for Claude Code, Codex and Gemini CLI react to your sessions in real time: working, waiting, sleeping, compacting, happy or upset. Codex can use its golem or a Terminal Buddy.
+- A pixel island where buddies for Claude Code, Codex, Antigravity CLI and Gemini CLI react to your sessions in real time: working, waiting, sleeping, compacting, happy or upset. Codex can use its golem or a Terminal Buddy.
 - Eight island scenes (forest, grassland, water, ground, desert, village, void, mushroom grotto), or let it cycle automatically.
 - One row per session; click a row to open its live activity feed.
 - When Claude Code or Codex asks for permission, the notch drops down with the exact command and **Deny / Always allow / Allow** buttons (Claude orange, Codex blue). It shows the full request and, before you choose *Always allow*, the exact rule that would be saved and where.
@@ -84,7 +84,9 @@ The XCTest suite requires full Xcode; run `./scripts/test.sh all` there.
 
 On first launch Mochi installs small hooks for Claude Code (`~/.claude/settings.json`) and Codex (`~/.codex/hooks.json`) so it can see session activity. In Codex, approve them once with `/hooks`. Hooks and agents can be turned off any time in **Settings › Providers**.
 
-To track Gemini CLI, start the CLI once so it creates its settings directory, then enable **Gemini** in **Settings › Providers** and reopen the CLI. Mochi adds local lifecycle hooks to Gemini CLI’s settings and backs up an existing file before editing it. The integration shows session activity and uses the CLI’s existing sign-in.
+To track Gemini through **Antigravity CLI (`agy`)**, start `agy` once, then enable **Gemini** in **Settings › Providers** and start a new Antigravity conversation. Mochi uses the Gemini mascot for Antigravity, tracks model/tool activity, and returns to idle when the turn finishes. Its status-line observer supplies quota percentages and reset times to the usage bars, detail page, and collapsed ring. Tool approvals remain in Antigravity. The integration adds a named `mochi` entry to `~/.gemini/config/hooks.json`, preserving other hooks and backing up changes. It also adds a silent status-line observer alongside the built-in display, or chains your existing custom status line; disabling the integration restores the previous configuration. Antigravity can list its active hooks with `/hooks`. See [Google’s setup guide](https://antigravity.google/docs/getting-started?tab=cli) for installation and sign-in.
+
+For legacy Gemini CLI accounts that still have access, start the CLI once so it creates its settings directory, then enable **Gemini** in **Settings › Providers** and reopen the CLI. Mochi adds local lifecycle hooks to Gemini CLI’s settings and backs up an existing file before editing it. The integration shows session activity and uses the CLI’s existing sign-in.
 
 ## Permissions
 

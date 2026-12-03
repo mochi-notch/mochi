@@ -365,7 +365,7 @@ struct NotchContentView: View {
         switch ringProvider {
         case .claude: ringClaudeUsageService.isUsageStale
         case .codex: codexUsageService.isUsageStale
-        case .gemini: false
+        case .gemini: AntigravityUsageService.shared.isStale
         }
     }
 
@@ -376,7 +376,8 @@ struct NotchContentView: View {
             claudeUsage: ringClaudeUsageService.currentUsage,
             codexSessionUsage: codexUsageService.currentUsage,
             codexWeeklyUsage: codexUsageService.currentWeeklyUsage,
-            codexHasUnlimitedCredits: codexUsageService.hasUnlimitedCredits
+            codexHasUnlimitedCredits: codexUsageService.hasUnlimitedCredits,
+            geminiUsage: AntigravityUsageService.shared.primaryUsage
         )
     }
 

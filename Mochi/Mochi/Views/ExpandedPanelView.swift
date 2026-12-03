@@ -22,6 +22,7 @@ enum ActivityItem: Identifiable {
 struct ExpandedPanelView: View {
     let sessionStore: SessionStore
     let usageService: ClaudeUsageService
+    private var antigravityUsage: AntigravityUsageService { .shared }
     let codexUsageService: CodexUsageService
     let usageDetailProvider: AgentProvider?
     /// The Claude account whose ring opened the usage page, which can differ from the session in view.
@@ -169,7 +170,7 @@ struct ExpandedPanelView: View {
 
     private var hasUsageDetailData: Bool {
         usageService.hasUsageData || claudeUsageService.hasUsageData
-            || codexUsageService.hasUsageData
+            || codexUsageService.hasUsageData || antigravityUsage.hasData
             || hasClaudeCostData || !CostHistoryStore.sharedCodex.buckets.isEmpty
     }
 
@@ -289,6 +290,7 @@ struct ExpandedPanelView: View {
             contextSession: usageContextSession,
             claude: claude,
             codex: codex,
+            gemini: activeSessions.contains { $0.provider == .gemini } ? pinnedGeminiUsageState : nil,
             lastUsedProvider: AppSettings.lastUsedAgentProvider,
             claudeUsageEnabled: claudeUsageService.isUsageEnabled
         )
@@ -556,12 +558,23 @@ struct ExpandedPanelView: View {
         )
     }
 
+    private var pinnedGeminiUsageState: SharedUsageBarState {
+        SharedUsageBarState(
+            provider: .gemini, usage: antigravityUsage.primaryUsage,
+            isUsingExtraUsage: false, isLoading: false, error: nil,
+            statusMessage: antigravityUsage.hasData ? nil : "Run agy to sync usage",
+            isStale: antigravityUsage.isStale, recoveryAction: .none,
+            labelOverride: antigravityUsage.primaryLabel
+        )
+    }
+
     /// Both usage bars, Claude Code on top and ChatGPT right under it.
     @ViewBuilder
     private var sharedUsageBar: some View {
         VStack(spacing: 6) {
             usageBar(for: pinnedClaudeUsageState)
             usageBar(for: pinnedChatGPTUsageState)
+            if antigravityUsage.hasData { usageBar(for: pinnedGeminiUsageState) }
         }
     }
 
@@ -601,9 +614,9 @@ struct ExpandedPanelView: View {
                     }
                 } : nil,
                 tint: state.provider.accentColor,
-                logo: state.provider == .codex ? .codex : .claude
+                logo: state.provider == .codex ? .codex : (state.provider == .gemini ? .gemini : .claude)
             )
-            .help(state.provider == .codex ? String(localized: "ChatGPT / Codex usage") : String(localized: "Claude Code usage"))
+            .help(state.provider == .gemini ? "Gemini / Antigravity usage" : (state.provider == .codex ? String(localized: "ChatGPT / Codex usage") : String(localized: "Claude Code usage")))
         }
     }
 
@@ -806,6 +819,9 @@ struct ExpandedPanelView: View {
             }
             if showsCodex {
                 usageBar(for: pinnedChatGPTUsageState)
+            }
+            if antigravityUsage.hasData || sessionStore.sortedSessions.contains(where: { $0.provider == .gemini }) {
+                usageBar(for: pinnedGeminiUsageState)
             }
         }
     }

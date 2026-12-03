@@ -34,6 +34,7 @@ final class GeminiProviderAdapterTests: XCTestCase {
         let cases: [(String, NormalizedAgentEvent)] = [
             ("SessionStart", .sessionStarted), ("BeforeAgent", .userPromptSubmitted),
             ("AfterAgent", .stop), ("SessionEnd", .sessionEnded),
+            ("PreToolUse", .preToolUse), ("PostToolUse", .postToolUse), ("Stop", .stop),
         ]
         for (name, expected) in cases {
             let data = try JSONSerialization.data(withJSONObject: [

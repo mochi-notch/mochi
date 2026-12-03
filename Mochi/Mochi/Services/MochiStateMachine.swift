@@ -14,6 +14,7 @@ final class MochiStateMachine {
     private var emotionDecayTimer: Task<Void, Never>?
     private var sleepRetirementTimer: Task<Void, Never>?
     private var emotionDecayInterval = EmotionState.decayInterval
+    private var lastAntigravityStatusAt: [ProviderSessionKey: Double] = [:]
     private var pendingSyncTasks: [ProviderSessionKey: Task<Void, Never>] = [:]
     private var pendingPositionMarks: [ProviderSessionKey: Task<Void, Never>] = [:]
     private var pendingSessionStartTimes: [ProviderSessionKey: Date] = [:]
@@ -50,7 +51,7 @@ final class MochiStateMachine {
     private nonisolated static let codexCompactionSignalRefreshDebounce: Duration = .milliseconds(150)
     private nonisolated static let codexCompactionSignalMinRefreshInterval: Duration = .seconds(2)
     private static let processMissLimit = 2
-    private static let sleepRetirementCheckInterval: Duration = .seconds(60)
+    private static let sleepRetirementCheckInterval: Duration = .seconds(15)
     private static let defaultSleepRetirementAge: () -> TimeInterval? = {
         AppSettings.sleepRetirement.duration
     }
@@ -61,6 +62,30 @@ final class MochiStateMachine {
     }
 
     func handleEvent(_ event: HookEvent) {
+        if event.provider == .gemini, let snapshot = event.antigravityStatus {
+            guard snapshot.observedAt.isFinite,
+                  snapshot.observedAt >= (lastAntigravityStatusAt[event.sessionKey] ?? 0) else { return }
+            lastAntigravityStatusAt[event.sessionKey] = snapshot.observedAt
+            AntigravityUsageService.shared.apply(snapshot)
+            // Status-line snapshots describe the current CLI state, including idle transitions
+            // that may happen after a Stop hook with outstanding background work.
+            if let session = sessionStore.session(for: event.sessionKey) {
+                let task: MochiTask
+                switch snapshot.state {
+                case "idle", "error": task = .idle
+                case "reviewing", "authenticating": task = .waiting
+                case "working", "tool_use", "initializing": task = .working
+                default: return
+                }
+                if !(task == .idle && session.task == .sleeping),
+                   session.task != task || session.isProcessing != (task == .working) {
+                    session.updateProcessingState(isProcessing: task == .working)
+                    session.updateTask(task)
+                    session.resetSleepTimer()
+                }
+            }
+            return
+        }
         trimPendingSessionStartTimes()
         startSleepRetirementTimerIfNeeded()
 
@@ -500,10 +525,10 @@ final class MochiStateMachine {
         }
     }
 
-    /// Dismisses sessions that have slept too long; like any dismissed session, the next event brings one back.
+    /// Dismisses finished sessions that have been inactive too long; like any dismissed session, the next event brings one back.
     func retireLongSleepingSessions(now: Date = Date()) {
         guard let age = sleepRetirementAge() else { return }
-        let retired = sessionStore.sessions.values.filter { $0.hasSlept(for: age, now: now) }
+        let retired = sessionStore.sessions.values.filter { $0.hasBeenInactive(for: age, now: now) }
         for session in retired {
             dismissSession(matchingStableId: session.id)
         }
@@ -692,6 +717,7 @@ final class MochiStateMachine {
         }
         emotionAnalysisTasks.values.forEach { $0.cancel() }
         emotionAnalysisTasks.removeAll()
+        lastAntigravityStatusAt.removeAll()
         emotionDecayTimer?.cancel()
         emotionDecayTimer = nil
         sleepRetirementTimer?.cancel()

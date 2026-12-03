@@ -2,7 +2,12 @@
 
 ## Unreleased
 
+### Added
+- Gemini mascot support for Antigravity CLI (`agy`), including working, tool activity, quota percentages, and reset times.
+
 ### Fixed
+- Antigravity status-line updates reconcile the mascot with the current idle or working state.
+- Session retirement offers 1, 2, 5, 10, and 15 minute options and counts from task completion, without waiting for the sleep animation.
 - Codex automatic reviews pass through without a notch prompt. Manual approval controls appear only for a confirmed human reviewer; unknown routing falls back to Codex.
 - Pausing in the notch immediately flattens the waveform and preserves the song position. Older Spotify reads can no longer turn the notch back to playing.
 

@@ -123,50 +123,17 @@ struct SettingsGeneralView: View {
 private struct SleepRetirementSettingsView: View {
     @AppStorage(AppSettings.sleepRetirementKey) private var retirementRaw = SleepRetirement.fiveHours.rawValue
 
-    private static let chipSpacing: CGFloat = 6
-    private static let chipCornerRadius: CGFloat = 6
-    private static let chipMinimumTextScale: CGFloat = 0.7
-
-    private var retirement: SleepRetirement { AppSettings.sleepRetirement(fromRaw: retirementRaw) }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: SettingsLayout.pickerInset) {
-            SettingsRowView(icon: "moon.zzz", title: "Retire Sleeping Sessions") {
-                Text(retirement.displayName)
-                    .panelFont(.footnote)
-                    .foregroundColor(TerminalColors.secondaryText)
-                    .lineLimit(1)
-            }
-
-            HStack(spacing: Self.chipSpacing) {
+        SettingsRowView(icon: "moon.zzz", title: "Retire Inactive Sessions") {
+            Picker("Retire Inactive Sessions", selection: $retirementRaw) {
                 ForEach(SleepRetirement.allCases) { option in
-                    chip(option)
+                    Text(option.displayName).tag(option.rawValue)
                 }
             }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+            .help("Remove finished sessions after this much inactivity. Working sessions and pending approvals stay visible.")
         }
-    }
-
-    private func chip(_ option: SleepRetirement) -> some View {
-        let isSelected = retirement == option
-        return Button(action: { AppSettings.sleepRetirement = option }) {
-            Text(option.shortName)
-                .panelFont(.footnote, weight: .medium)
-                .foregroundColor(isSelected ? TerminalColors.primaryText : TerminalColors.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(Self.chipMinimumTextScale)
-                .padding(.vertical, SettingsLayout.pickerOptionVerticalPadding)
-                .frame(maxWidth: .infinity)
-                .background(TerminalColors.subtleBackground)
-                .clipShape(RoundedRectangle(cornerRadius: Self.chipCornerRadius))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Self.chipCornerRadius)
-                        .stroke(isSelected ? TerminalColors.green : .clear, lineWidth: 1)
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(option.displayName)
-        .accessibilityLabel(option.displayName)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

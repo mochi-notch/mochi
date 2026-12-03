@@ -2,6 +2,7 @@ import SwiftUI
 
 struct UsageDetailView: View {
     let claudeUsage: ClaudeUsageService
+    private var antigravityUsage: AntigravityUsageService { .shared }
     let codexUsage: CodexUsageService
     let costStore: CostHistoryStore
     let codexCostStore: CostHistoryStore
@@ -161,7 +162,7 @@ struct UsageDetailView: View {
     }
 
     private var providersWithData: [AgentProvider] {
-        Self.providersWithData(claudeHasData: claudeHasData, codexHasData: codexHasData)
+        Self.providersWithData(claudeHasData: claudeHasData, codexHasData: codexHasData, geminiHasData: antigravityUsage.hasData)
     }
 
     var showsToggle: Bool {
@@ -184,13 +185,15 @@ struct UsageDetailView: View {
             return .provider(Self.resolvedProvider(
                 selected: defaultProvider,
                 claudeHasData: claudeHasData,
-                codexHasData: codexHasData
+                codexHasData: codexHasData,
+                geminiHasData: antigravityUsage.hasData
             ))
         case .provider(let provider):
             return .provider(Self.resolvedProvider(
                 selected: provider,
                 claudeHasData: claudeHasData,
-                codexHasData: codexHasData
+                codexHasData: codexHasData,
+                geminiHasData: antigravityUsage.hasData
             ))
         }
     }
@@ -205,17 +208,18 @@ struct UsageDetailView: View {
     static func resolvedProvider(
         selected: AgentProvider,
         claudeHasData: Bool,
-        codexHasData: Bool
+        codexHasData: Bool,
+        geminiHasData: Bool = false
     ) -> AgentProvider {
-        let withData = providersWithData(claudeHasData: claudeHasData, codexHasData: codexHasData)
+        let withData = providersWithData(claudeHasData: claudeHasData, codexHasData: codexHasData, geminiHasData: geminiHasData)
         guard let firstWithData = withData.first, !withData.contains(selected) else {
             return selected
         }
         return firstWithData
     }
 
-    private static func providersWithData(claudeHasData: Bool, codexHasData: Bool) -> [AgentProvider] {
-        [(AgentProvider.claude, claudeHasData), (.codex, codexHasData)]
+    private static func providersWithData(claudeHasData: Bool, codexHasData: Bool, geminiHasData: Bool = false) -> [AgentProvider] {
+        [(AgentProvider.claude, claudeHasData), (.codex, codexHasData), (.gemini, geminiHasData)]
             .filter(\.1)
             .map(\.0)
     }
@@ -223,7 +227,9 @@ struct UsageDetailView: View {
     var periods: [UsagePeriodDisplay] {
         switch resolvedProvider {
         case .gemini:
-            return []
+            return antigravityUsage.periods.keys.sorted().compactMap { id in
+                UsageMetrics.periodDisplay(title: AntigravityUsageService.label(id), usage: antigravityUsage.periods[id], isStale: antigravityUsage.isStale)
+            }
         case .claude:
             return Self.claudePeriods(selectedClaudeUsage)
         case .codex:
@@ -285,6 +291,8 @@ struct UsageDetailView: View {
     @ViewBuilder private var costDashboard: some View {
         let chartHeight = Self.chartHeight(showGrassIsland: showGrassIsland)
         switch resolvedTab {
+        case .provider(.gemini):
+            EmptyView()
         case .provider(let provider):
             CostDashboardView(
                 report: costReport(for: provider),

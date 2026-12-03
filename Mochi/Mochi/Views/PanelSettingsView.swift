@@ -208,7 +208,7 @@ struct PanelSettingsView: View {
         providerRow(
             dotColor: provider.accentColor,
             title: provider.displayName,
-            detail: nil,
+            detail: provider == .gemini ? "Antigravity / Gemini CLI" : nil,
             badge: provider == .codex && status == .installed ? codexSetupBadge() : hookProviderStatus(status),
             isOn: hooksEnabled(for: provider),
             isAvailable: status != .providerUnavailable,

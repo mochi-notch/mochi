@@ -308,11 +308,13 @@ private struct RecoveryButtonStyle: ButtonStyle {
 enum UsageLogo {
     case claude
     case codex
+    case gemini
 
     var name: String {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
+        case .gemini: "Gemini"
         }
     }
 }
@@ -327,6 +329,9 @@ struct UsageLogoView: View {
         let size: CGFloat = 13 * (panelScale > 1 ? 17.0 / 16.0 : 1)
         Group {
             switch logo {
+            case .gemini:
+                Image(systemName: "sparkle")
+                    .resizable().scaledToFit().foregroundColor(color)
             case .claude:
                 ClaudeSparkShape()
                     .stroke(color, style: StrokeStyle(lineWidth: size * 0.13, lineCap: .round))

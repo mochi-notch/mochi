@@ -1,7 +1,12 @@
 import Foundation
 
-/// How long a session may sleep before it is removed; its next event brings it back.
+/// How long a finished session may remain inactive before it is removed; its next event brings it back.
 enum SleepRetirement: String, CaseIterable, Identifiable {
+    case oneMinute
+    case twoMinutes
+    case fiveMinutes
+    case tenMinutes
+    case fifteenMinutes
     case thirtyMinutes
     case oneHour
     case twoHours
@@ -17,6 +22,11 @@ enum SleepRetirement: String, CaseIterable, Identifiable {
 
     var duration: TimeInterval? {
         switch self {
+        case .oneMinute: Self.secondsPerMinute
+        case .twoMinutes: 2 * Self.secondsPerMinute
+        case .fiveMinutes: 5 * Self.secondsPerMinute
+        case .tenMinutes: 10 * Self.secondsPerMinute
+        case .fifteenMinutes: 15 * Self.secondsPerMinute
         case .thirtyMinutes: 30 * Self.secondsPerMinute
         case .oneHour: Self.secondsPerHour
         case .twoHours: 2 * Self.secondsPerHour
@@ -29,6 +39,11 @@ enum SleepRetirement: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
+        case .oneMinute: String(localized: "1 minute")
+        case .twoMinutes: String(localized: "2 minutes")
+        case .fiveMinutes: String(localized: "5 minutes")
+        case .tenMinutes: String(localized: "10 minutes")
+        case .fifteenMinutes: String(localized: "15 minutes")
         case .thirtyMinutes: String(localized: "30 minutes")
         case .oneHour: String(localized: "1 hour")
         case .twoHours: String(localized: "2 hours")
@@ -42,6 +57,11 @@ enum SleepRetirement: String, CaseIterable, Identifiable {
     /// The label that fits a chip in the settings row.
     var shortName: String {
         switch self {
+        case .oneMinute: String(localized: "1m")
+        case .twoMinutes: String(localized: "2m")
+        case .fiveMinutes: String(localized: "5m")
+        case .tenMinutes: String(localized: "10m")
+        case .fifteenMinutes: String(localized: "15m")
         case .thirtyMinutes: String(localized: "30m")
         case .oneHour: String(localized: "1h")
         case .twoHours: String(localized: "2h")

@@ -54,12 +54,12 @@ final class SleepRetirementTests: XCTestCase {
         XCTAssertNil(SessionStore.shared.session(for: session.sessionKey))
     }
 
-    func testIdleSessionStaysHoweverLongItHasBeenQuiet() {
+    func testFinishedIdleSessionRetiresWithoutWaitingForSleepAnimation() {
         let session = makeSession(task: .idle)
 
         MochiStateMachine.shared.retireLongSleepingSessions(now: session.lastActivity.addingTimeInterval(Self.sixHours))
 
-        XCTAssertTrue(SessionStore.shared.session(for: session.sessionKey) === session)
+        XCTAssertNil(SessionStore.shared.session(for: session.sessionKey))
     }
 
     func testLongSleepingSessionStaysWhenRetirementIsSetToNever() {
@@ -80,8 +80,24 @@ final class SleepRetirementTests: XCTestCase {
         XCTAssertNotNil(SessionStore.shared.session(for: session.sessionKey))
     }
 
+    func testTwoMinuteRetirementKeepsWorkingAndWaitingSessions() {
+        MochiStateMachine.shared.sleepRetirementAge = { 120 }
+        for task in [MochiTask.working, .waiting] {
+            let session = makeSession(task: task)
+            MochiStateMachine.shared.retireLongSleepingSessions(now: session.lastActivity.addingTimeInterval(121))
+            XCTAssertNotNil(SessionStore.shared.session(for: session.sessionKey))
+        }
+        let idle = makeSession(task: .idle)
+        MochiStateMachine.shared.retireLongSleepingSessions(now: idle.lastActivity.addingTimeInterval(119))
+        XCTAssertNotNil(SessionStore.shared.session(for: idle.sessionKey))
+        MochiStateMachine.shared.retireLongSleepingSessions(now: idle.lastActivity.addingTimeInterval(120))
+        XCTAssertNil(SessionStore.shared.session(for: idle.sessionKey))
+    }
+
     func testEachRetirementOptionMapsToItsDurationInSeconds() {
         let expected: [SleepRetirement: TimeInterval?] = [
+            .oneMinute: 60, .twoMinutes: 120, .fiveMinutes: 300,
+            .tenMinutes: 600, .fifteenMinutes: 900,
             .thirtyMinutes: 1_800,
             .oneHour: 3_600,
             .twoHours: 7_200,

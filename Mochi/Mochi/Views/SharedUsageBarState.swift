@@ -161,10 +161,11 @@ extension ExpandedPanelView {
         contextSession: SessionData?,
         claude: SharedUsageBarState?,
         codex: SharedUsageBarState?,
+        gemini: SharedUsageBarState? = nil,
         lastUsedProvider: AgentProvider = .claude,
         claudeUsageEnabled: Bool = AppSettings.isUsageEnabled
     ) -> SharedUsageBarState? {
-        let candidates = [claude, codex].compactMap { $0 }
+        let candidates = [claude, codex, gemini].compactMap { $0 }
         guard candidates.count > 1 else {
             return candidates.first
         }
