@@ -22,6 +22,10 @@ struct SpotifyTrack: Equatable {
 /// (lyrics are looked up separately by LyricsService).
 @MainActor
 final class SpotifyService: ObservableObject {
+    nonisolated static let integrationEnabledKey = "spotifyIntegrationEnabled"
+    static var integrationEnabled: Bool {
+        UserDefaults.standard.object(forKey: integrationEnabledKey) as? Bool ?? true
+    }
     static let shared = SpotifyService()
     nonisolated static let bundleIdentifier = "com.spotify.client"
     nonisolated static let playbackNotification = Notification.Name("com.spotify.client.PlaybackStateChanged")
@@ -88,7 +92,7 @@ final class SpotifyService: ObservableObject {
     }
 
     func start() {
-        guard !started else { return }
+        guard Self.integrationEnabled, !started else { return }
         started = true
 
         let distributed = DistributedNotificationCenter.default()
@@ -113,6 +117,13 @@ final class SpotifyService: ObservableObject {
         if isRunning() {
             Task { await refresh() }
         }
+    }
+
+    func stop() {
+        for (center, token) in observers { center.removeObserver(token) }
+        observers.removeAll()
+        started = false
+        clear()
     }
 
     /// Where the song is now, counting time since the last update while playing.
@@ -209,6 +220,7 @@ final class SpotifyService: ObservableObject {
 
     /// Reads the full current state from Spotify, including the artwork URL.
     func refresh() async {
+        guard Self.integrationEnabled else { return }
         refreshGeneration &+= 1
         let requestGeneration = refreshGeneration
         let requestRevision = playbackRevision

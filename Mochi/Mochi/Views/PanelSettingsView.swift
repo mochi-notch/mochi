@@ -338,6 +338,11 @@ struct PanelSettingsView: View {
 
     private var aboutSection: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+            Button { SetupGuideController.shared.show() } label: {
+                SettingsRowView(icon: "sparkles", title: "Setup Guide") {
+                    Image(systemName: "arrow.up.right.square")
+                }
+            }.buttonStyle(.plain)
             navigationRow(icon: "arrow.down.circle", title: "Updates", screen: .updates)
             SettingsRowView(icon: "info.circle", title: "Mochi") {
                 Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")

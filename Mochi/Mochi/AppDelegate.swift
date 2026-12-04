@@ -20,6 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let setup = isRunningTests ? OnboardingState.Launch.completed : OnboardingState.prepare(
+            defaults: .standard, bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.mktaher.mochi")
+        if setup == .firstInstall {
+            for provider in AgentProvider.allCases { AppSettings.setHooksEnabled(false, for: provider) }
+            UserDefaults.standard.set(false, forKey: SpotifyService.integrationEnabledKey)
+            UserDefaults.standard.set(false, forKey: MochiPreferences.showLyricsKey)
+        }
         AppSettings.registerDefaults()
         guard !isRunningTests else { return }
 
@@ -37,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BrightnessMonitor.shared.start()
         VolumeKeyInterceptor.shared.applySetting()
         AppInstaller.acknowledgeLaunch()
+        if setup.shouldPresent { SetupGuideController.shared.show() }
         // Personal build: never contact the original project's update server.
     }
 
@@ -54,7 +62,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             integrationCoordinator.start { event in
                 MochiStateMachine.shared.handleEvent(event)
             }
-            ClaudeStatusLineUsage.installIfNeeded()
+            if AppSettings.areHooksEnabled(for: .claude) {
+                ClaudeStatusLineUsage.installIfNeeded()
+            }
             await ClaudeUsageService.shared.startPolling()
             // Builds the account list after the hooks install, which also starts each other account's usage.
             await ClaudeAccountStore.shared.refreshInBackground()

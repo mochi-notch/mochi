@@ -1,20 +1,20 @@
 # Changelog
 
-## Unreleased
+## 1.2.0-beta.1 — 2026-12-04
 
 ### Added
+- Optional first-run setup for providers, Spotify, and volume/brightness permissions; reopen it from Settings.
+- Provider Health with live activity, setup checks, and integration repair.
+- In-app release notes, verified downloads, automatic installation, and rollback if startup fails.
 - Gemini mascot support for Antigravity CLI (`agy`), including working, tool activity, quota percentages, and reset times.
+- Synced lyrics in the full music player, with an expand button (or **L**) for a lyrics-only view. Lyrics come from LRCLIB and can be turned off in Settings › Music.
 
 ### Fixed
 - Antigravity status-line updates reconcile the mascot with the current idle or working state.
 - Session retirement offers 1, 2, 5, 10, and 15 minute options and counts from task completion, without waiting for the sleep animation.
 - Codex automatic reviews pass through without a notch prompt. Manual approval controls appear only for a confirmed human reviewer; unknown routing falls back to Codex.
 - Pausing in the notch immediately flattens the waveform and preserves the song position. Older Spotify reads can no longer turn the notch back to playing.
-
-## Unreleased
-
-### Added
-- Synced lyrics in the full music player, with an expand button (or **L**) for a lyrics-only view. Lyrics come from LRCLIB and can be turned off in Settings › Music.
+- Local development builds can reuse a signing certificate to preserve Accessibility permission across rebuilds.
 
 ## 1.1.0-beta.1 — 2026-12-01
 

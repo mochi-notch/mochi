@@ -113,9 +113,14 @@ struct NotchContentSettingsView: View {
 // MARK: - Music
 
 struct MusicSettingsView: View {
+    @AppStorage(SpotifyService.integrationEnabledKey) private var musicEnabled = true
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
             SettingsGroupHeader(title: "Music")
+            Toggle("Spotify Integration", isOn: $musicEnabled)
+                .onChange(of: musicEnabled) { _, enabled in
+                    if enabled { SpotifyService.shared.start() } else { SpotifyService.shared.stop() }
+                }
             // Off means no lyrics column and no requests to lrclib.net.
             PreferenceToggleRow(icon: "quote.bubble", title: "Lyrics from LRCLIB", key: MochiPreferences.showLyricsKey) { _ in
                 LyricsService.shared.settingChanged()
