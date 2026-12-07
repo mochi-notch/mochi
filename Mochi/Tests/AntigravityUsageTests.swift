@@ -43,4 +43,32 @@ final class AntigravityUsageTests: XCTestCase {
         machine.handleEvent(snapshot("idle", time: 3000))
         XCTAssertEqual(session.task, .sleeping)
     }
+
+    func testParsesAgyUsageCLIOutputAndSeparatesSessionAndWeekly() throws {
+        let json = Data(#"""
+        {
+          "status": "SUCCESS",
+          "command": {
+            "name": "usage",
+            "data": {
+              "groups": [
+                {
+                  "name": "Gemini Models",
+                  "buckets": [
+                    {"id": "gemini-weekly", "remaining_fraction": 0.9, "reset_time": "2099-12-13T21:37:24Z"},
+                    {"id": "gemini-5h", "remaining_fraction": 0.72, "reset_time": "2099-12-07T19:30:21Z"}
+                  ]
+                }
+              ]
+            }
+          }
+        }
+        """#.utf8)
+        let status = try XCTUnwrap(AntigravityUsageCLI.parseStatus(from: json, observedAt: 5000))
+        let service = AntigravityUsageService(now: { Date(timeIntervalSince1970: 5010) })
+        service.apply(status)
+        XCTAssertEqual(service.sessionUsage?.usagePercentage, 28)
+        XCTAssertEqual(service.weeklyUsage?.usagePercentage, 10)
+        XCTAssertFalse(service.isStale)
+    }
 }

@@ -64,6 +64,7 @@ final class SessionData: Identifiable {
     private(set) var codexOrigin: CodexOrigin?
     private(set) var hostBundleIdentifier: String?
     private(set) var codexTitle: String?
+    private(set) var t3Title: String?
     private(set) var claudeSessionName: String?
     private(set) var codexTranscriptPath: String?
     private(set) var codexArchived: Bool = false
@@ -421,6 +422,20 @@ final class SessionData: Identifiable {
               !title.isEmpty else { return }
 
         codexTitle = title
+    }
+
+    func updateT3Title(_ title: String?) {
+        guard let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              trimmed.caseInsensitiveCompare("New thread") != .orderedSame else { return }
+        t3Title = trimmed
+    }
+
+    func seedInactiveSince(_ date: Date) {
+        guard task == .idle || task == .sleeping else { return }
+        let clamped = min(date, Date())
+        inactiveSince = clamped
+        lastActivity = clamped
     }
 
     func updateCodexThreadMetadata(transcriptPath: String, metadata: CodexThreadMetadata?) {

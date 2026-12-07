@@ -15,14 +15,162 @@ nonisolated struct AntigravityStatus: Decodable, Sendable {
     }
 }
 
+nonisolated enum AntigravityUsageCLI {
+    private struct CLIResponse: Decodable {
+        let status: String?
+        let command: CommandPayload?
+
+        struct CommandPayload: Decodable {
+            let name: String?
+            let data: GroupContainer?
+        }
+
+        struct GroupContainer: Decodable {
+            let groups: [Group]?
+        }
+
+        struct Group: Decodable {
+            let buckets: [Bucket]?
+        }
+
+        struct Bucket: Decodable {
+            let id: String
+            let remainingFraction: Double?
+            let resetTime: String?
+
+            enum CodingKeys: String, CodingKey {
+                case id
+                case remainingFraction = "remaining_fraction"
+                case resetTime = "reset_time"
+            }
+        }
+    }
+
+    static func resolveExecutableURL(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        var candidates: [String] = []
+        if let path = environment["PATH"] {
+            candidates.append(contentsOf: path.split(separator: ":").map { "\($0)/agy" })
+        }
+        candidates.append(contentsOf: [
+            homeURL.appendingPathComponent(".local/bin/agy").path,
+            "/opt/homebrew/bin/agy",
+            "/usr/local/bin/agy",
+        ])
+
+        var seen: Set<String> = []
+        for candidate in candidates where seen.insert(candidate).inserted {
+            if fileManager.isExecutableFile(atPath: candidate) {
+                return URL(fileURLWithPath: candidate)
+            }
+        }
+        return nil
+    }
+
+    static func parseStatus(from data: Data, observedAt: Double) -> AntigravityStatus? {
+        guard let decoded = try? JSONDecoder().decode(CLIResponse.self, from: data),
+              decoded.status == "SUCCESS",
+              decoded.command?.name == "usage",
+              let groups = decoded.command?.data?.groups else {
+            return nil
+        }
+
+        var quota: [String: AntigravityStatus.Bucket] = [:]
+        for group in groups {
+            for bucket in group.buckets ?? [] {
+                guard let remaining = bucket.remainingFraction,
+                      remaining.isFinite,
+                      (0...1).contains(remaining) else {
+                    continue
+                }
+                quota[bucket.id] = AntigravityStatus.Bucket(
+                    remainingFraction: remaining,
+                    resetTime: bucket.resetTime,
+                    disabled: false
+                )
+            }
+        }
+        guard !quota.isEmpty else { return nil }
+        return AntigravityStatus(state: "", quota: quota, observedAt: observedAt)
+    }
+
+    static func fetchStatus(now: @escaping @Sendable () -> Date = { Date() }) async -> AntigravityStatus? {
+        guard let executableURL = resolveExecutableURL() else { return nil }
+        return await Task.detached(priority: .utility) {
+            let process = Process()
+            process.executableURL = executableURL
+            process.arguments = ["usage", "--json"]
+            let stdoutPipe = Pipe()
+            process.standardOutput = stdoutPipe
+            process.standardError = FileHandle.nullDevice
+
+            do {
+                try process.run()
+            } catch {
+                return nil
+            }
+
+            let timeoutTask = Task.detached {
+                try? await Task.sleep(for: .seconds(8))
+                if process.isRunning {
+                    process.terminate()
+                }
+            }
+            defer { timeoutTask.cancel() }
+
+            let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return nil }
+            return parseStatus(from: data, observedAt: now().timeIntervalSince1970)
+        }.value
+    }
+}
+
 @MainActor @Observable
 final class AntigravityUsageService {
+    nonisolated deinit {}
+
     static let shared = AntigravityUsageService()
+    private static let pollInterval: TimeInterval = 60
+    private static let minimumRefreshInterval: TimeInterval = 20
+
     private(set) var periods: [String: QuotaPeriod] = [:]
     private(set) var updatedAt: Date?
 
-    var isStale: Bool { updatedAt.map { Date().timeIntervalSince($0) > 300 } ?? true }
+    private var pollTimer: (any UsagePollTimer)?
+    private var isFetching = false
+    private var lastFetchAttemptAt: Date?
+    private let fetchStatus: @Sendable () async -> AntigravityStatus?
+    private let now: @Sendable () -> Date
+    private let schedulePoll: (TimeInterval, @escaping @MainActor () -> Void) -> any UsagePollTimer
+
+    init(
+        fetchStatus: @escaping @Sendable () async -> AntigravityStatus? = { await AntigravityUsageCLI.fetchStatus() },
+        now: @escaping @Sendable () -> Date = { Date() },
+        schedulePoll: @escaping (TimeInterval, @escaping @MainActor () -> Void) -> any UsagePollTimer = { interval, action in
+            LiveUsagePollTimer(timer: Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
+                Task { @MainActor in action() }
+            })
+        }
+    ) {
+        self.fetchStatus = fetchStatus
+        self.now = now
+        self.schedulePoll = schedulePoll
+    }
+
+    var isStale: Bool { updatedAt.map { now().timeIntervalSince($0) > 300 } ?? true }
     var hasData: Bool { !periods.isEmpty }
+    var sessionUsage: QuotaPeriod? {
+        let sorted = periods.keys.sorted()
+        return sorted.first(where: { $0.hasPrefix("gemini") && ($0.contains("5h") || $0.contains("session")) }).flatMap { periods[$0] }
+    }
+    var weeklyUsage: QuotaPeriod? {
+        let sorted = periods.keys.sorted()
+        return sorted.first(where: { $0.hasPrefix("gemini") && $0.contains("weekly") }).flatMap { periods[$0] }
+    }
     var primaryId: String? {
         periods.keys.sorted().first(where: { $0.hasPrefix("gemini") && $0.contains("weekly") })
             ?? periods.keys.sorted().first(where: { $0.hasPrefix("gemini") })
@@ -33,6 +181,35 @@ final class AntigravityUsageService {
 
     static func label(_ id: String) -> String {
         id.split(separator: "-").map { $0.capitalized }.joined(separator: " ")
+    }
+
+    func startPolling() async {
+        stopPolling()
+        pollTimer = schedulePoll(Self.pollInterval) { [weak self] in
+            Task { await self?.refreshFromCLI() }
+        }
+        await refreshFromCLI(force: true)
+    }
+
+    func stopPolling() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+    }
+
+    func refreshFromCLI(force: Bool = false) async {
+        guard !isFetching else { return }
+        let current = now()
+        if !force,
+           let lastFetchAttemptAt,
+           current.timeIntervalSince(lastFetchAttemptAt) < Self.minimumRefreshInterval {
+            return
+        }
+        isFetching = true
+        lastFetchAttemptAt = current
+        defer { isFetching = false }
+
+        guard let status = await fetchStatus() else { return }
+        apply(status)
     }
 
     func apply(_ status: AntigravityStatus) {

@@ -41,6 +41,7 @@ final class MochiStateMachine {
     var onCodexSessionsEnded: () -> Void = {
         Task { await CodexUsageService.shared.refreshFromAPI() }
     }
+    var onExternalHookEvent: ((HookEvent) -> Void)?
 
     private static let syncDebounce: Duration = .milliseconds(100)
     private static let waitingClearGuard: TimeInterval = 2.0
@@ -171,14 +172,18 @@ final class MochiStateMachine {
                !SessionStore.isLocalSlashCommand(event.userPrompt) {
                 handleClaudeUsageResumeTrigger(.userPromptSubmit)
             }
+            if event.provider == .gemini {
+                Task { await AntigravityUsageService.shared.refreshFromCLI() }
+            }
 
         case .preToolUse:
-            if isDone {
+            if isDone, !event.suppressNotificationSound {
                 SoundService.shared.playNotificationSound(sessionKey: event.sessionKey, isInteractive: session.isInteractive)
             }
 
         case .permissionRequest:
-            if event.provider.capabilities.supportsPermissionPrompts {
+            if !event.suppressNotificationSound,
+               event.provider.capabilities.supportsPermissionPrompts || event.isWaitingForProviderAction {
                 SoundService.shared.playNotificationSound(sessionKey: event.sessionKey, isInteractive: session.isInteractive)
             }
 
@@ -204,7 +209,12 @@ final class MochiStateMachine {
             }
 
         case .stop:
-            SoundService.shared.playNotificationSound(sessionKey: event.sessionKey, isInteractive: session.isInteractive)
+            if !event.suppressNotificationSound {
+                SoundService.shared.playNotificationSound(sessionKey: event.sessionKey, isInteractive: session.isInteractive)
+            }
+            if event.provider == .gemini {
+                Task { await AntigravityUsageService.shared.refreshFromCLI() }
+            }
             stopFileWatcher(sessionKey: event.sessionKey)
             if let transcriptPath {
                 scheduleFileSync(sessionKey: event.sessionKey, transcriptPath: transcriptPath)
@@ -221,12 +231,15 @@ final class MochiStateMachine {
             return
 
         default:
-            if isDone && session.task != .idle {
+            if isDone && session.task != .idle && !event.suppressNotificationSound {
                 SoundService.shared.playNotificationSound(sessionKey: event.sessionKey, isInteractive: session.isInteractive)
             }
         }
 
         session.resetSleepTimer()
+        if !event.rawSessionId.hasPrefix("t3:") {
+            onExternalHookEvent?(event)
+        }
     }
 
     private func analyzeEmotion(of prompt: String, for session: SessionData) {
@@ -726,6 +739,7 @@ final class MochiStateMachine {
         onCodexSessionsEnded = {
             Task { await CodexUsageService.shared.refreshFromAPI() }
         }
+        onExternalHookEvent = nil
         processMonitorTask?.cancel()
         processMonitorTask = nil
         codexThreadMetadataMonitorTask?.cancel()

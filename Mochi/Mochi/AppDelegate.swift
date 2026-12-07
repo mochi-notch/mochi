@@ -62,6 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             integrationCoordinator.start { event in
                 MochiStateMachine.shared.handleEvent(event)
             }
+            await MainActor.run {
+                MochiStateMachine.shared.onExternalHookEvent = { event in
+                    T3CodeSessionMonitor.shared.reconcileIfHookClaimed(event)
+                }
+                T3CodeSessionMonitor.shared.start()
+            }
             if AppSettings.areHooksEnabled(for: .claude) {
                 ClaudeStatusLineUsage.installIfNeeded()
             }
@@ -69,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Builds the account list after the hooks install, which also starts each other account's usage.
             await ClaudeAccountStore.shared.refreshInBackground()
             await CodexUsageService.shared.startPolling()
+            await AntigravityUsageService.shared.startPolling()
             await CostHistoryStore.shared.start()
             await CostHistoryStore.sharedCodex.start()
         }
@@ -82,9 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         removeMinimizeShortcutGuard()
         globalShortcutService.stop()
         integrationCoordinator.stop()
+        T3CodeSessionMonitor.shared.stop()
         ClaudeUsageService.shared.stopPolling()
         ClaudeUsageServices.shared.stopPolling()
         CodexUsageService.shared.stopPolling()
+        AntigravityUsageService.shared.stopPolling()
     }
 
     @MainActor private func setupNotchWindow() {

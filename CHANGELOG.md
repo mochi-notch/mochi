@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0-beta.2 — 2026-12-07
+
+### Added
+- Live session tracking for T3 Code threads across Antigravity, Codex, and Claude, including thread titles, prompts, tool activity, replies, waiting state, and click-to-focus.
+
+### Fixed
+- Antigravity usage bars and the collapsed quota ring now sync from `agy usage` even when sessions run via T3 Code without the CLI status line.
+
 ## 1.2.0-beta.1 — 2026-12-04
 
 ### Added

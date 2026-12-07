@@ -133,6 +133,11 @@ struct HookEvent: Sendable {
     let antigravityStatus: AntigravityStatus?
     let lastAssistantMessage: String?
     let interactionRequestId: String?
+    let hostBundleIdentifier: String?
+    let t3ThreadTitle: String?
+    let inactiveSinceOverride: Date?
+    let suppressNotificationSound: Bool
+    let isWaitingForProviderAction: Bool
 
     nonisolated var sessionId: String {
         sessionKey.stableId
@@ -165,7 +170,12 @@ struct HookEvent: Sendable {
         codexOrigin: CodexOrigin? = nil,
         lastAssistantMessage: String? = nil,
         interactionRequestId: String? = nil,
-        antigravityStatus: AntigravityStatus? = nil
+        antigravityStatus: AntigravityStatus? = nil,
+        hostBundleIdentifier: String? = nil,
+        t3ThreadTitle: String? = nil,
+        inactiveSinceOverride: Date? = nil,
+        suppressNotificationSound: Bool = false,
+        isWaitingForProviderAction: Bool = false
     ) {
         self.provider = provider
         self.sessionKey = ProviderSessionKey(provider: provider, rawSessionId: rawSessionId)
@@ -190,6 +200,11 @@ struct HookEvent: Sendable {
         self.antigravityStatus = antigravityStatus
         self.lastAssistantMessage = lastAssistantMessage
         self.interactionRequestId = interactionRequestId
+        self.hostBundleIdentifier = hostBundleIdentifier
+        self.t3ThreadTitle = t3ThreadTitle
+        self.inactiveSinceOverride = inactiveSinceOverride
+        self.suppressNotificationSound = suppressNotificationSound
+        self.isWaitingForProviderAction = isWaitingForProviderAction
     }
 }
 

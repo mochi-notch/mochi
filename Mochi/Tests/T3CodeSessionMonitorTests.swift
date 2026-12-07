@@ -1,0 +1,281 @@
+import SQLite3
+import XCTest
+@testable import Mochi
+
+@MainActor
+final class T3CodeSessionMonitorTests: XCTestCase {
+    func testSQLiteReaderReadsActiveThreadsToolsAndRequests() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let dbURL = tempDir.appendingPathComponent("statev2.sqlite")
+        try Self.createFixtureDatabase(at: dbURL)
+
+        let snapshots = try XCTUnwrap(T3CodeSQLiteReader.readActiveSnapshots(databaseURL: dbURL))
+        XCTAssertEqual(snapshots.count, 2)
+
+        let agy = try XCTUnwrap(snapshots.first { $0.threadId == "thread-agy" })
+        XCTAssertEqual(agy.provider, .gemini)
+        XCTAssertEqual(agy.title, "Mochi T3 Support")
+        XCTAssertEqual(agy.cwd, "/Users/test/mochi")
+        XCTAssertEqual(agy.runtimeMode, "full-access")
+        XCTAssertEqual(agy.runStatus, "running")
+        XCTAssertEqual(agy.userPrompt, "Add T3 Code support")
+        XCTAssertEqual(agy.toolItems.count, 2)
+        XCTAssertEqual(agy.toolItems[0].toolName, "Bash")
+        XCTAssertEqual(agy.toolItems[0].toolInput["command"], "swift test")
+        XCTAssertEqual(agy.toolItems[1].toolName, "Read")
+        XCTAssertEqual(agy.toolItems[1].toolInput["file_path"], "/Users/test/mochi/README.md")
+
+        let codex = try XCTUnwrap(snapshots.first { $0.threadId == "thread-codex" })
+        XCTAssertEqual(codex.provider, .codex)
+        XCTAssertEqual(codex.nativeThreadId, "01a232a4-c6f6-7280-9486-7b8e430baec5")
+        XCTAssertEqual(codex.cwd, "/Users/test/mochi/.worktrees/feature")
+        XCTAssertEqual(codex.pendingRequestId, "req-1")
+        XCTAssertEqual(codex.pendingRequestKind, "command")
+    }
+
+    func testMonitorDeduplicatesHookClaimedSessionsAndHandlesLifecycle() {
+        let now = Date()
+        var emittedEvents: [HookEvent] = []
+        var activeInStore: Set<ProviderSessionKey> = []
+        var hookedIDs: [AgentProvider: Set<String>] = [:]
+
+        let monitor = T3CodeSessionMonitor(
+            isServerRunning: { true },
+            hooksEnabled: { _ in true },
+            activeHookSessionIDs: { hookedIDs },
+            sleepRetirementAge: { 120 },
+            hasSessionInStore: { activeInStore.contains($0) },
+            now: { now },
+            emitEvent: { event in
+                emittedEvents.append(event)
+                if event.event == .sessionEnded {
+                    activeInStore.remove(event.sessionKey)
+                } else {
+                    activeInStore.insert(event.sessionKey)
+                }
+            },
+            updateSessionDetails: { _, _, _, _ in },
+            readSnapshots: { _ in nil }
+        )
+
+        let runningAgy = T3CodeThreadSnapshot(
+            threadId: "thread-agy",
+            nativeThreadId: nil,
+            provider: .gemini,
+            title: "Mochi",
+            cwd: "/Users/test/mochi",
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            providerSessionStatus: "ready",
+            runId: "run-1",
+            runStatus: "running",
+            runRequestedAt: now,
+            runStartedAt: now,
+            runCompletedAt: nil,
+            pendingRequestId: nil,
+            pendingRequestKind: nil,
+            userPrompt: "Help me",
+            assistantMessageId: nil,
+            assistantMessage: nil,
+            toolItems: [],
+            updatedAt: now
+        )
+        let runningCodex = T3CodeThreadSnapshot(
+            threadId: "thread-codex",
+            nativeThreadId: "native-codex-1",
+            provider: .codex,
+            title: "Codex Task",
+            cwd: "/Users/test/mochi",
+            runtimeMode: "auto",
+            interactionMode: "default",
+            providerSessionStatus: "ready",
+            runId: "run-c1",
+            runStatus: "running",
+            runRequestedAt: now,
+            runStartedAt: now,
+            runCompletedAt: nil,
+            pendingRequestId: nil,
+            pendingRequestKind: nil,
+            userPrompt: "Check tests",
+            assistantMessageId: nil,
+            assistantMessage: nil,
+            toolItems: [],
+            updatedAt: now
+        )
+
+        monitor.applyPollResult(serverRunning: true, snapshots: [runningAgy, runningCodex])
+        XCTAssertEqual(emittedEvents.count, 2)
+        XCTAssertTrue(emittedEvents.allSatisfy { $0.hostBundleIdentifier == T3CodeSessionMonitor.bundleIdentifier })
+
+        // Hook session claims the Codex thread; monitor must end its duplicate t3 session.
+        emittedEvents.removeAll()
+        hookedIDs[.codex] = ["native-codex-1"]
+        monitor.applyPollResult(serverRunning: true, snapshots: [runningAgy, runningCodex])
+        XCTAssertEqual(emittedEvents.count, 1)
+        XCTAssertEqual(emittedEvents[0].event, .sessionEnded)
+        XCTAssertEqual(emittedEvents[0].rawSessionId, "t3:thread-codex")
+
+        // Antigravity thread completes -> emits stop with sound enabled after initial scan.
+        emittedEvents.removeAll()
+        let completedAgy = T3CodeThreadSnapshot(
+            threadId: "thread-agy",
+            nativeThreadId: nil,
+            provider: .gemini,
+            title: "Mochi",
+            cwd: "/Users/test/mochi",
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            providerSessionStatus: "ready",
+            runId: "run-1",
+            runStatus: "completed",
+            runRequestedAt: now,
+            runStartedAt: now,
+            runCompletedAt: now,
+            pendingRequestId: nil,
+            pendingRequestKind: nil,
+            userPrompt: "Help me",
+            assistantMessageId: "msg-1",
+            assistantMessage: "All set.",
+            toolItems: [],
+            updatedAt: now
+        )
+        monitor.applyPollResult(serverRunning: true, snapshots: [completedAgy])
+        XCTAssertEqual(emittedEvents.count, 1)
+        XCTAssertEqual(emittedEvents[0].event, .stop)
+        XCTAssertEqual(emittedEvents[0].lastAssistantMessage, "All set.")
+        XCTAssertFalse(emittedEvents[0].suppressNotificationSound)
+
+        // Sleep retirement removes from store -> same idle snapshot does not revive it.
+        emittedEvents.removeAll()
+        activeInStore.removeAll()
+        monitor.applyPollResult(serverRunning: true, snapshots: [completedAgy])
+        XCTAssertTrue(emittedEvents.isEmpty)
+
+        // Server exits -> remaining tracked sessions end.
+        activeInStore.insert(ProviderSessionKey(provider: .gemini, rawSessionId: "t3:thread-agy"))
+        monitor.applyPollResult(serverRunning: false, snapshots: nil)
+        XCTAssertEqual(emittedEvents.count, 1)
+        XCTAssertEqual(emittedEvents[0].event, .sessionEnded)
+    }
+
+    func testWaitingForProviderActionSetsWaitingWithoutFakePendingQuestions() {
+        let store = SessionStore.shared
+        let key = ProviderSessionKey(provider: .gemini, rawSessionId: "t3:waiting-test")
+        defer { store.dismissSession(key) }
+
+        _ = store.process(
+            HookEvent(
+                provider: .gemini,
+                rawSessionId: key.rawSessionId,
+                transcriptPath: nil,
+                cwd: "/Users/test/mochi",
+                event: .userPromptSubmitted,
+                status: "processing",
+                userPrompt: "Run check",
+                hostBundleIdentifier: T3CodeSessionMonitor.bundleIdentifier,
+                t3ThreadTitle: "T3 Waiting Thread"
+            )
+        )
+        let session = store.process(
+            HookEvent(
+                provider: .gemini,
+                rawSessionId: key.rawSessionId,
+                transcriptPath: nil,
+                cwd: "/Users/test/mochi",
+                event: .permissionRequest,
+                status: "waiting_for_input",
+                tool: "Bash",
+                hostBundleIdentifier: T3CodeSessionMonitor.bundleIdentifier,
+                t3ThreadTitle: "T3 Waiting Thread",
+                isWaitingForProviderAction: true
+            )
+        )
+
+        XCTAssertEqual(session.task, .waiting)
+        XCTAssertFalse(session.isProcessing)
+        XCTAssertTrue(session.pendingQuestions.isEmpty)
+        XCTAssertEqual(store.displayTitle(for: session), "T3 Waiting Thread")
+        XCTAssertEqual(session.hostBundleIdentifier, T3CodeSessionMonitor.bundleIdentifier)
+    }
+
+    private static func createFixtureDatabase(at url: URL) throws {
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+
+        let sql = """
+        CREATE TABLE projection_projects (project_id TEXT PRIMARY KEY, workspace_root TEXT NOT NULL);
+        CREATE TABLE orchestration_v2_projection_threads (
+            thread_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL,
+            default_provider TEXT NOT NULL, runtime_mode TEXT NOT NULL, interaction_mode TEXT NOT NULL,
+            active_provider_thread_id TEXT, updated_at TEXT NOT NULL, archived_at TEXT, deleted_at TEXT,
+            payload_json TEXT NOT NULL
+        );
+        CREATE TABLE orchestration_v2_projection_provider_sessions (
+            provider_session_id TEXT PRIMARY KEY, thread_id TEXT, provider TEXT NOT NULL,
+            status TEXT NOT NULL, updated_at TEXT NOT NULL, driver TEXT
+        );
+        CREATE TABLE orchestration_v2_projection_runs (
+            run_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+            provider TEXT NOT NULL, provider_thread_id TEXT, status TEXT NOT NULL,
+            requested_at TEXT NOT NULL, completed_at TEXT, payload_json TEXT NOT NULL
+        );
+        CREATE TABLE orchestration_v2_projection_runtime_requests (
+            runtime_request_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL
+        );
+        CREATE TABLE provider_session_runtime (
+            thread_id TEXT PRIMARY KEY, resume_cursor_json TEXT
+        );
+        CREATE TABLE orchestration_v2_projection_turn_items (
+            turn_item_id TEXT PRIMARY KEY, run_id TEXT, ordinal INTEGER NOT NULL,
+            type TEXT NOT NULL, status TEXT NOT NULL, payload_json TEXT NOT NULL
+        );
+        CREATE TABLE orchestration_v2_projection_messages (
+            message_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, run_id TEXT,
+            role TEXT NOT NULL, streaming INTEGER NOT NULL, payload_json TEXT NOT NULL
+        );
+
+        INSERT INTO projection_projects VALUES ('proj-1', '/Users/test/mochi');
+        INSERT INTO orchestration_v2_projection_threads VALUES (
+            'thread-agy', 'proj-1', 'Mochi T3 Support', 'antigravity', 'full-access', 'default',
+            'provider-thread:provider:antigravity:native-thread:pending:run1', '2026-12-07T14:35:00Z',
+            NULL, NULL, '{"lineage":{"relationshipToParent":null}}'
+        );
+        INSERT INTO orchestration_v2_projection_threads VALUES (
+            'thread-codex', 'proj-1', 'Codex Task', 'codex', 'auto', 'default',
+            'provider-thread:provider:codex:provider-instance:codex:native-thread:01a232a4-c6f6-7280-9486-7b8e430baec5',
+            '2026-12-07T14:34:00Z', NULL, NULL,
+            '{"worktreePath":"/Users/test/mochi/.worktrees/feature","lineage":{"relationshipToParent":null}}'
+        );
+        INSERT INTO orchestration_v2_projection_threads VALUES (
+            'thread-subagent', 'proj-1', 'Subagent', 'antigravity', 'auto', 'default',
+            NULL, '2026-12-07T14:34:00Z', NULL, NULL,
+            '{"lineage":{"relationshipToParent":"subagent"}}'
+        );
+        INSERT INTO orchestration_v2_projection_provider_sessions VALUES
+            ('ps-1', 'thread-agy', 'antigravity', 'ready', '2026-12-07T14:35:00Z', 'antigravity'),
+            ('ps-2', 'thread-codex', 'codex', 'ready', '2026-12-07T14:34:00Z', 'codex'),
+            ('ps-3', 'thread-subagent', 'antigravity', 'ready', '2026-12-07T14:34:00Z', 'antigravity');
+        INSERT INTO orchestration_v2_projection_runs VALUES
+            ('run-agy', 'thread-agy', 1, 'antigravity', NULL, 'running', '2026-12-07T14:35:00Z', NULL, '{"startedAt":"2026-12-07T14:35:01Z"}'),
+            ('run-codex', 'thread-codex', 1, 'codex', NULL, 'running', '2026-12-07T14:34:00Z', NULL, '{"startedAt":"2026-12-07T14:34:01Z"}');
+        INSERT INTO orchestration_v2_projection_runtime_requests VALUES
+            ('req-1', 'thread-codex', 'command', 'pending');
+        INSERT INTO orchestration_v2_projection_messages VALUES
+            ('msg-u1', 'thread-agy', 'run-agy', 'user', 0, '{"text":"Add T3 Code support"}');
+        INSERT INTO orchestration_v2_projection_turn_items VALUES
+            ('item-1', 'run-agy', 1, 'command_execution', 'completed', '{"input":"swift test","title":"Ran command"}'),
+            ('item-2', 'run-agy', 2, 'dynamic_tool', 'running', '{"toolName":"Read","input":{"Path":"/Users/test/mochi/README.md"}}');
+        """
+        var errMsg: UnsafeMutablePointer<CChar>?
+        let rc = sqlite3_exec(db, sql, nil, nil, &errMsg)
+        if rc != SQLITE_OK {
+            let msg = errMsg.map { String(cString: $0) } ?? "unknown sqlite error"
+            sqlite3_free(errMsg)
+            XCTFail("SQLite fixture setup failed: \(msg)")
+        }
+    }
+}

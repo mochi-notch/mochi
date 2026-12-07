@@ -559,12 +559,27 @@ struct ExpandedPanelView: View {
     }
 
     private var pinnedGeminiUsageState: SharedUsageBarState {
-        SharedUsageBarState(
-            provider: .gemini, usage: antigravityUsage.primaryUsage,
-            isUsingExtraUsage: false, isLoading: false, error: nil,
+        let effectivePeriod = Self.effectiveMainUsagePeriod(
+            for: mainUsageBarPeriod,
+            sessionUsage: antigravityUsage.sessionUsage,
+            weeklyUsage: antigravityUsage.weeklyUsage
+        )
+        let selectedUsage = Self.mainUsage(
+            for: effectivePeriod,
+            sessionUsage: antigravityUsage.sessionUsage,
+            weeklyUsage: antigravityUsage.weeklyUsage
+        ) ?? antigravityUsage.primaryUsage
+        return SharedUsageBarState(
+            provider: .gemini,
+            usage: selectedUsage,
+            isUsingExtraUsage: false,
+            isLoading: false,
+            error: nil,
             statusMessage: antigravityUsage.hasData ? nil : "Run agy to sync usage",
-            isStale: antigravityUsage.isStale, recoveryAction: .none,
-            labelOverride: antigravityUsage.primaryLabel
+            isStale: antigravityUsage.isStale,
+            recoveryAction: .none,
+            labelOverride: selectedUsage == nil ? antigravityUsage.primaryLabel : nil,
+            period: effectivePeriod
         )
     }
 

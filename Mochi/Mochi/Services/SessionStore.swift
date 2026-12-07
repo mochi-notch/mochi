@@ -237,6 +237,12 @@ final class SessionStore {
            let processId = pid_t(exactly: hostProcessId) {
             session.updateHostBundleIdentifier(resolveHostBundleIdentifier(processId))
         }
+        if let hostBundleIdentifier = event.hostBundleIdentifier {
+            session.updateHostBundleIdentifier(hostBundleIdentifier)
+        }
+        if let t3ThreadTitle = event.t3ThreadTitle {
+            session.updateT3Title(t3ThreadTitle)
+        }
         if event.provider == .codex, let transcriptPath = event.transcriptPath {
             session.updateCodexThreadMetadata(
                 transcriptPath: transcriptPath,
@@ -298,7 +304,9 @@ final class SessionStore {
 
         case .permissionRequest:
             session.updateTask(.waiting)
-            if event.tool == "AskUserQuestion" {
+            if event.isWaitingForProviderAction {
+                session.clearPendingQuestions()
+            } else if event.tool == "AskUserQuestion" {
                 session.setPendingQuestions(
                     Self.parseQuestions(from: event.toolInput),
                     responseContext: Self.buildQuestionResponseContext(for: event, kind: .askUserQuestion)
@@ -325,6 +333,9 @@ final class SessionStore {
         case .stop, .subagentStop:
             session.clearPendingQuestions()
             session.updateTask(.idle)
+            if let inactiveSinceOverride = event.inactiveSinceOverride {
+                session.seedInactiveSince(inactiveSinceOverride)
+            }
 
         case .sessionEnded:
             session.endSession()
@@ -355,11 +366,37 @@ final class SessionStore {
 
     func displayTitle(for session: SessionData) -> String {
         if session.provider == .codex, let title = session.codexTitle { return title }
+        if let title = session.t3Title { return title }
         let label = displaySessionLabel(for: session)
         if let detail = session.codexTitle ?? session.lastUserPrompt {
             return "\(label) - \(detail.truncatedForPrompt())"
         }
         return label
+    }
+
+    func updateT3SessionDetails(
+        for sessionKey: ProviderSessionKey,
+        title: String?,
+        userPrompt: UserPromptContent?,
+        permissionMode: String?
+    ) {
+        guard let session = sessions[sessionKey] else { return }
+        if let title {
+            session.updateT3Title(title)
+        }
+        if let permissionMode {
+            session.updatePermissionMode(permissionMode)
+        }
+        if let userPrompt,
+           session.lastUserPrompt == nil,
+           userPrompt.text != nil || userPrompt.hasAttachments {
+            session.recordUserPrompt(
+                userPrompt.text,
+                hasAttachments: userPrompt.hasAttachments,
+                imageAttachments: userPrompt.imageAttachments,
+                hasOtherAttachments: userPrompt.hasOtherAttachments
+            )
+        }
     }
 
     private func getOrCreateSession(

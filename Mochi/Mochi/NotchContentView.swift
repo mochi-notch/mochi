@@ -377,7 +377,7 @@ struct NotchContentView: View {
             codexSessionUsage: codexUsageService.currentUsage,
             codexWeeklyUsage: codexUsageService.currentWeeklyUsage,
             codexHasUnlimitedCredits: codexUsageService.hasUnlimitedCredits,
-            geminiUsage: AntigravityUsageService.shared.primaryUsage
+            geminiUsage: AntigravityUsageService.shared.sessionUsage ?? AntigravityUsageService.shared.primaryUsage
         )
     }
 

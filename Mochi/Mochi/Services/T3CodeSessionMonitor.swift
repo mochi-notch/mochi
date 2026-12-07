@@ -1,0 +1,1198 @@
+import AppKit
+import Darwin
+import Foundation
+import SQLite3
+import os.log
+
+private nonisolated let t3MonitorLogger = Logger(subsystem: "com.mktaher.mochi", category: "T3CodeMonitor")
+
+nonisolated struct T3CodeToolItemSnapshot: Equatable, Sendable {
+    let id: String
+    let type: String
+    let status: String
+    let toolName: String
+    let toolInput: [String: String]
+}
+
+nonisolated struct T3CodeThreadSnapshot: Equatable, Sendable {
+    let threadId: String
+    let nativeThreadId: String?
+    let provider: AgentProvider
+    let title: String?
+    let cwd: String
+    let runtimeMode: String?
+    let interactionMode: String?
+    let providerSessionStatus: String?
+    let runId: String?
+    let runStatus: String?
+    let runRequestedAt: Date?
+    let runStartedAt: Date?
+    let runCompletedAt: Date?
+    let pendingRequestId: String?
+    let pendingRequestKind: String?
+    let userPrompt: String?
+    let assistantMessageId: String?
+    let assistantMessage: String?
+    let toolItems: [T3CodeToolItemSnapshot]
+    let updatedAt: Date?
+
+    var latestActivityDate: Date? {
+        [runCompletedAt, runStartedAt, runRequestedAt, updatedAt].compactMap { $0 }.max()
+    }
+}
+
+nonisolated enum T3CodeProviderMapper {
+    static func agentProvider(from rawProvider: String?) -> AgentProvider? {
+        switch rawProvider?.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case "antigravity":
+            return .gemini
+        case "codex":
+            return .codex
+        case "claudeAgent", "claude":
+            return .claude
+        default:
+            return nil
+        }
+    }
+
+    static func permissionMode(runtimeMode: String?, interactionMode: String?) -> String? {
+        if interactionMode == "plan" {
+            return "plan"
+        }
+        switch runtimeMode {
+        case "full-access":
+            return CodexPermissionMode.fullAccess
+        case "auto":
+            return "auto"
+        case "auto-accept-edits":
+            return "acceptEdits"
+        case "approval-required":
+            return "default"
+        default:
+            return nil
+        }
+    }
+
+    static func nativeThreadId(
+        provider: AgentProvider,
+        activeProviderThreadId: String?,
+        runProviderThreadId: String?,
+        resumeCursorJSON: String?
+    ) -> String? {
+        guard provider == .codex || provider == .claude else { return nil }
+        for candidate in [runProviderThreadId, activeProviderThreadId] {
+            if let extracted = extractNativeThreadId(from: candidate) {
+                return extracted
+            }
+        }
+        if let resumeCursorJSON,
+           let data = resumeCursorJSON.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            for key in ["threadId", "sessionId"] {
+                if let value = json[key] as? String, !value.isEmpty {
+                    return value
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func extractNativeThreadId(from raw: String?) -> String? {
+        guard let raw, let marker = raw.range(of: ":native-thread:") else { return nil }
+        let suffix = String(raw[marker.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !suffix.isEmpty, !suffix.hasPrefix("pending:") else { return nil }
+        return suffix
+    }
+}
+
+nonisolated enum T3CodeSQLiteReader {
+    private static let activeThreadsQuery = """
+    WITH latest_run AS (
+        SELECT r1.thread_id, r1.run_id, r1.provider, r1.provider_thread_id,
+               r1.status, r1.requested_at, r1.completed_at, r1.payload_json
+        FROM orchestration_v2_projection_runs r1
+        WHERE r1.ordinal = (
+            SELECT MAX(r2.ordinal)
+            FROM orchestration_v2_projection_runs r2
+            WHERE r2.thread_id = r1.thread_id
+        )
+    ),
+    pending_req AS (
+        SELECT thread_id,
+               MIN(runtime_request_id) AS runtime_request_id,
+               MIN(kind) AS kind
+        FROM orchestration_v2_projection_runtime_requests
+        WHERE status = 'pending'
+        GROUP BY thread_id
+    )
+    SELECT
+        t.thread_id,
+        t.title,
+        t.default_provider,
+        t.runtime_mode,
+        t.interaction_mode,
+        t.active_provider_thread_id,
+        t.updated_at,
+        COALESCE(NULLIF(json_extract(t.payload_json, '$.worktreePath'), ''), p.workspace_root, '') AS cwd,
+        ps.driver AS ps_driver,
+        ps.provider AS ps_provider,
+        ps.status AS ps_status,
+        ps.updated_at AS ps_updated_at,
+        lr.run_id,
+        lr.provider AS run_provider,
+        lr.provider_thread_id AS run_provider_thread_id,
+        lr.status AS run_status,
+        lr.requested_at AS run_requested_at,
+        lr.completed_at AS run_completed_at,
+        json_extract(lr.payload_json, '$.startedAt') AS run_started_at,
+        pr.runtime_request_id,
+        pr.kind AS pending_kind,
+        psr.resume_cursor_json
+    FROM orchestration_v2_projection_threads t
+    LEFT JOIN projection_projects p ON t.project_id = p.project_id
+    LEFT JOIN orchestration_v2_projection_provider_sessions ps
+        ON ps.rowid = (
+            SELECT ps2.rowid
+            FROM orchestration_v2_projection_provider_sessions ps2
+            WHERE ps2.thread_id = t.thread_id
+            ORDER BY ps2.updated_at DESC, ps2.rowid DESC
+            LIMIT 1
+        )
+    LEFT JOIN latest_run lr ON lr.thread_id = t.thread_id
+    LEFT JOIN pending_req pr ON pr.thread_id = t.thread_id
+    LEFT JOIN provider_session_runtime psr ON psr.thread_id = t.thread_id
+    WHERE t.deleted_at IS NULL
+      AND t.archived_at IS NULL
+      AND COALESCE(json_extract(t.payload_json, '$.lineage.relationshipToParent'), '') <> 'subagent'
+      AND COALESCE(json_extract(t.payload_json, '$.lineage.sideChat'), 0) <> 1
+      AND COALESCE(json_extract(t.payload_json, '$.lineage.workflowStep'), 0) <> 1
+      AND json_type(t.payload_json, '$.delegatedFrom') IS NULL
+      AND (
+          ps.provider_session_id IS NOT NULL
+          OR lr.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+          OR pr.runtime_request_id IS NOT NULL
+      );
+    """
+
+    private static let runToolItemsQuery = """
+    SELECT turn_item_id, type, status, payload_json
+    FROM orchestration_v2_projection_turn_items
+    WHERE run_id = ?
+      AND type IN ('command_execution', 'dynamic_tool', 'file_change', 'file_search', 'web_search')
+    ORDER BY ordinal ASC;
+    """
+
+    private static let latestRunUserPromptQuery = """
+    SELECT json_extract(payload_json, '$.text')
+    FROM orchestration_v2_projection_messages
+    WHERE thread_id = ?
+      AND role = 'user'
+      AND (run_id = ? OR ? IS NULL)
+    ORDER BY rowid DESC
+    LIMIT 1;
+    """
+
+    private static let latestThreadUserPromptQuery = """
+    SELECT json_extract(payload_json, '$.text')
+    FROM orchestration_v2_projection_messages
+    WHERE thread_id = ?
+      AND role = 'user'
+    ORDER BY rowid DESC
+    LIMIT 1;
+    """
+
+    private static let latestRunAssistantMessageQuery = """
+    SELECT message_id, json_extract(payload_json, '$.text')
+    FROM orchestration_v2_projection_messages
+    WHERE thread_id = ?
+      AND run_id = ?
+      AND role = 'assistant'
+      AND streaming = 0
+    ORDER BY rowid DESC
+    LIMIT 1;
+    """
+
+    static func readActiveSnapshots(databaseURL: URL) -> [T3CodeThreadSnapshot]? {
+        guard FileManager.default.fileExists(atPath: databaseURL.path) else {
+            return nil
+        }
+
+        var db: OpaquePointer?
+        let openFlags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
+        guard sqlite3_open_v2(databaseURL.path, &db, openFlags, nil) == SQLITE_OK, let db else {
+            if let db { sqlite3_close_v2(db) }
+            return nil
+        }
+        defer { sqlite3_close_v2(db) }
+        sqlite3_busy_timeout(db, 100)
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, activeThreadsQuery, -1, &statement, nil) == SQLITE_OK, let statement else {
+            return nil
+        }
+        defer { sqlite3_finalize(statement) }
+
+        var snapshots: [T3CodeThreadSnapshot] = []
+        while true {
+            let stepResult = sqlite3_step(statement)
+            if stepResult == SQLITE_ROW {
+                if let snapshot = parseThreadRow(statement: statement, db: db) {
+                    snapshots.append(snapshot)
+                }
+            } else if stepResult == SQLITE_DONE {
+                break
+            } else {
+                return nil
+            }
+        }
+        return snapshots
+    }
+
+    private static func parseThreadRow(statement: OpaquePointer, db: OpaquePointer) -> T3CodeThreadSnapshot? {
+        guard let threadId = columnText(statement, 0), !threadId.isEmpty else { return nil }
+        let title = columnText(statement, 1)
+        let defaultProvider = columnText(statement, 2)
+        let runtimeMode = columnText(statement, 3)
+        let interactionMode = columnText(statement, 4)
+        let activeProviderThreadId = columnText(statement, 5)
+        let threadUpdatedAt = columnDate(statement, 6)
+        let cwd = columnText(statement, 7) ?? ""
+        let psDriver = columnText(statement, 8)
+        let psProvider = columnText(statement, 9)
+        let psStatus = columnText(statement, 10)
+        let psUpdatedAt = columnDate(statement, 11)
+        let runId = columnText(statement, 12)
+        let runProvider = columnText(statement, 13)
+        let runProviderThreadId = columnText(statement, 14)
+        let runStatus = columnText(statement, 15)
+        let runRequestedAt = columnDate(statement, 16)
+        let runCompletedAt = columnDate(statement, 17)
+        let runStartedAt = columnDate(statement, 18)
+        let pendingRequestId = columnText(statement, 19)
+        let pendingRequestKind = columnText(statement, 20)
+        let resumeCursorJSON = columnText(statement, 21)
+
+        guard let provider = T3CodeProviderMapper.agentProvider(
+            from: runProvider ?? psDriver ?? psProvider ?? defaultProvider
+        ) else {
+            return nil
+        }
+
+        let nativeThreadId = T3CodeProviderMapper.nativeThreadId(
+            provider: provider,
+            activeProviderThreadId: activeProviderThreadId,
+            runProviderThreadId: runProviderThreadId,
+            resumeCursorJSON: resumeCursorJSON
+        )
+
+        let toolItems = runId.map { readToolItems(runId: $0, db: db) } ?? []
+        let userPrompt = readUserPrompt(threadId: threadId, runId: runId, db: db)
+        let assistant = runId.flatMap { readAssistantMessage(threadId: threadId, runId: $0, db: db) }
+        let updatedAt = [psUpdatedAt, threadUpdatedAt].compactMap { $0 }.max()
+
+        return T3CodeThreadSnapshot(
+            threadId: threadId,
+            nativeThreadId: nativeThreadId,
+            provider: provider,
+            title: title,
+            cwd: cwd,
+            runtimeMode: runtimeMode,
+            interactionMode: interactionMode,
+            providerSessionStatus: psStatus,
+            runId: runId,
+            runStatus: runStatus,
+            runRequestedAt: runRequestedAt,
+            runStartedAt: runStartedAt,
+            runCompletedAt: runCompletedAt,
+            pendingRequestId: pendingRequestId,
+            pendingRequestKind: pendingRequestKind,
+            userPrompt: userPrompt,
+            assistantMessageId: assistant?.id,
+            assistantMessage: assistant?.text,
+            toolItems: toolItems,
+            updatedAt: updatedAt
+        )
+    }
+
+    private static func readToolItems(runId: String, db: OpaquePointer) -> [T3CodeToolItemSnapshot] {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, runToolItemsQuery, -1, &statement, nil) == SQLITE_OK, let statement else {
+            return []
+        }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_text(statement, 1, runId, -1, sqliteTransient)
+
+        var items: [T3CodeToolItemSnapshot] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let id = columnText(statement, 0),
+                  let type = columnText(statement, 1),
+                  let status = columnText(statement, 2),
+                  let payload = columnText(statement, 3),
+                  let item = parseToolItem(id: id, type: type, status: status, payloadJSON: payload) else {
+                continue
+            }
+            items.append(item)
+        }
+        return items
+    }
+
+    private static func readUserPrompt(threadId: String, runId: String?, db: OpaquePointer) -> String? {
+        if let runId, let runPrompt = readSingleText(
+            query: latestRunUserPromptQuery,
+            bindings: [threadId, runId, runId],
+            db: db
+        ) {
+            return runPrompt
+        }
+        return readSingleText(query: latestThreadUserPromptQuery, bindings: [threadId], db: db)
+    }
+
+    private static func readAssistantMessage(
+        threadId: String,
+        runId: String,
+        db: OpaquePointer
+    ) -> (id: String, text: String)? {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, latestRunAssistantMessageQuery, -1, &statement, nil) == SQLITE_OK, let statement else {
+            return nil
+        }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_text(statement, 1, threadId, -1, sqliteTransient)
+        sqlite3_bind_text(statement, 2, runId, -1, sqliteTransient)
+        guard sqlite3_step(statement) == SQLITE_ROW,
+              let id = columnText(statement, 0),
+              let text = columnText(statement, 1),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return (id: id, text: text)
+    }
+
+    private static func readSingleText(query: String, bindings: [String], db: OpaquePointer) -> String? {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK, let statement else {
+            return nil
+        }
+        defer { sqlite3_finalize(statement) }
+        for (index, value) in bindings.enumerated() {
+            sqlite3_bind_text(statement, Int32(index + 1), value, -1, sqliteTransient)
+        }
+        guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+        return columnText(statement, 0)
+    }
+
+    static func parseToolItem(
+        id: String,
+        type: String,
+        status: String,
+        payloadJSON: String
+    ) -> T3CodeToolItemSnapshot? {
+        guard let data = payloadJSON.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let title = json["title"] as? String
+        switch type {
+        case "command_execution":
+            let command = (json["input"] as? String) ?? (json["command"] as? String) ?? title
+            let toolInput = command.flatMap { $0.isEmpty ? nil : ["command": String($0.prefix(2000))] } ?? [:]
+            return T3CodeToolItemSnapshot(id: id, type: type, status: status, toolName: "Bash", toolInput: toolInput)
+
+        case "file_change":
+            let filePath = (json["fileName"] as? String)
+                ?? (json["filePath"] as? String)
+                ?? (json["path"] as? String)
+                ?? title
+            let toolInput = filePath.flatMap { $0.isEmpty ? nil : ["file_path": String($0.prefix(2000))] } ?? [:]
+            return T3CodeToolItemSnapshot(id: id, type: type, status: status, toolName: "Edit", toolInput: toolInput)
+
+        case "file_search":
+            let pattern = (json["pattern"] as? String) ?? (json["query"] as? String) ?? title
+            let toolInput = pattern.flatMap { $0.isEmpty ? nil : ["pattern": String($0.prefix(2000))] } ?? [:]
+            return T3CodeToolItemSnapshot(id: id, type: type, status: status, toolName: "Grep", toolInput: toolInput)
+
+        case "web_search":
+            let description = (json["query"] as? String) ?? title
+            let toolInput = description.flatMap { $0.isEmpty ? nil : ["description": String($0.prefix(2000))] } ?? [:]
+            return T3CodeToolItemSnapshot(id: id, type: type, status: status, toolName: "WebSearch", toolInput: toolInput)
+
+        case "dynamic_tool":
+            let rawToolName = (json["toolName"] as? String) ?? title ?? "Tool"
+            let normalizedTool = normalizeDynamicToolName(rawToolName)
+            let input = json["input"] as? [String: Any]
+            var toolInput: [String: String] = [:]
+            if let path = firstString(in: input, keys: ["file_path", "Path", "path", "TargetFile", "SearchPath"]) {
+                toolInput["file_path"] = String(path.prefix(2000))
+            }
+            if let command = firstString(in: input, keys: ["command", "CommandLine"]) {
+                toolInput["command"] = String(command.prefix(2000))
+            }
+            if let pattern = firstString(in: input, keys: ["pattern", "Query", "query"]) {
+                toolInput["pattern"] = String(pattern.prefix(2000))
+            }
+            if toolInput.isEmpty,
+               let desc = firstString(in: input, keys: ["description", "toolSummary"]) ?? title,
+               !desc.isEmpty {
+                toolInput["description"] = String(desc.prefix(2000))
+            }
+            return T3CodeToolItemSnapshot(id: id, type: type, status: status, toolName: normalizedTool, toolInput: toolInput)
+
+        default:
+            return nil
+        }
+    }
+
+    private static func normalizeDynamicToolName(_ name: String) -> String {
+        switch name.lowercased() {
+        case "read", "read_file", "view_file":
+            return "Read"
+        case "write", "write_file", "write_to_file":
+            return "Write"
+        case "edit", "edit_file", "replace_file_content", "multi_replace_file_content":
+            return "Edit"
+        case "bash", "run_command":
+            return "Bash"
+        case "grep", "grep_search":
+            return "Grep"
+        case "glob", "find_by_name":
+            return "Glob"
+        default:
+            return name
+        }
+    }
+
+    private static func firstString(in dict: [String: Any]?, keys: [String]) -> String? {
+        guard let dict else { return nil }
+        for key in keys {
+            if let value = dict[key] as? String, !value.isEmpty {
+                return value
+            }
+        }
+        return nil
+    }
+
+    private static func columnText(_ statement: OpaquePointer, _ index: Int32) -> String? {
+        guard sqlite3_column_type(statement, index) != SQLITE_NULL,
+              let pointer = sqlite3_column_text(statement, index) else {
+            return nil
+        }
+        return String(cString: pointer)
+    }
+
+    private static func columnDate(_ statement: OpaquePointer, _ index: Int32) -> Date? {
+        guard let string = columnText(statement, index) else { return nil }
+        return ISO8601Timestamps.date(from: string)
+    }
+
+    private static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+}
+
+@MainActor
+final class T3CodeSessionMonitor {
+    static let shared = T3CodeSessionMonitor()
+    nonisolated static let bundleIdentifier = "com.t3tools.t3code"
+
+    private enum RunPhase: Equatable {
+        case working
+        case waiting
+        case idle
+    }
+
+    private struct TrackedThread {
+        var snapshot: T3CodeThreadSnapshot
+        var sessionKey: ProviderSessionKey
+        var isActiveInStore: Bool
+        var emittedRunId: String?
+        var emittedPhase: RunPhase
+        var emittedToolStatuses: [String: String]
+        var emittedAssistantMessageId: String?
+    }
+
+    private nonisolated struct ServerRuntimeInfo: Decodable {
+        let pid: Int?
+    }
+
+    private static let activeRunStatuses: Set<String> = ["queued", "preparing", "starting", "running", "waiting"]
+    private static let inactiveProviderSessionStatuses: Set<String> = ["stopped", "closed", "error"]
+    private static let defaultInitialIdleWindow: TimeInterval = 30 * 60
+    private static let activePollInterval: Duration = .seconds(2)
+    private static let idlePollInterval: Duration = .seconds(5)
+    private static let walDebounceInterval: Duration = .milliseconds(150)
+
+    private let stateDirectoryURL: URL
+    private let databaseURL: URL
+    private let walURL: URL
+    private let runtimeJSONURL: URL
+    private let isServerRunning: @Sendable () -> Bool
+    private let hooksEnabled: @MainActor (AgentProvider) -> Bool
+    private let activeHookSessionIDs: @MainActor () -> [AgentProvider: Set<String>]
+    private let sleepRetirementAge: @MainActor () -> TimeInterval?
+    private let hasSessionInStore: @MainActor (ProviderSessionKey) -> Bool
+    private let now: @MainActor () -> Date
+    private let emitEvent: @MainActor (HookEvent) -> Void
+    private let updateSessionDetails: @MainActor (ProviderSessionKey, String?, UserPromptContent?, String?) -> Void
+    private let readSnapshots: @Sendable (URL) -> [T3CodeThreadSnapshot]?
+
+    private let ioQueue = DispatchQueue(label: "com.mktaher.mochi.t3-monitor.io", qos: .utility)
+    private var trackedThreads: [String: TrackedThread] = [:]
+    private var hasCompletedInitialScan = false
+    private var isStarted = false
+    private var isRefreshInFlight = false
+    private var needsAnotherRefresh = false
+    private var pollTask: Task<Void, Never>?
+    private var debounceTask: Task<Void, Never>?
+    private var walSource: DispatchSourceFileSystemObject?
+    private var dirSource: DispatchSourceFileSystemObject?
+    private var defaultsObserver: NSObjectProtocol?
+
+    init(
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        isServerRunning: (@Sendable () -> Bool)? = nil,
+        hooksEnabled: @escaping @MainActor (AgentProvider) -> Bool = { AppSettings.areHooksEnabled(for: $0) },
+        activeHookSessionIDs: @escaping @MainActor () -> [AgentProvider: Set<String>] = T3CodeSessionMonitor.defaultActiveHookSessionIDs,
+        sleepRetirementAge: @escaping @MainActor () -> TimeInterval? = { AppSettings.sleepRetirement.duration },
+        hasSessionInStore: @escaping @MainActor (ProviderSessionKey) -> Bool = { SessionStore.shared.session(for: $0) != nil },
+        now: @escaping @MainActor () -> Date = Date.init,
+        emitEvent: @escaping @MainActor (HookEvent) -> Void = { MochiStateMachine.shared.handleEvent($0) },
+        updateSessionDetails: @escaping @MainActor (ProviderSessionKey, String?, UserPromptContent?, String?) -> Void = { key, title, prompt, mode in
+            SessionStore.shared.updateT3SessionDetails(for: key, title: title, userPrompt: prompt, permissionMode: mode)
+        },
+        readSnapshots: @escaping @Sendable (URL) -> [T3CodeThreadSnapshot]? = { T3CodeSQLiteReader.readActiveSnapshots(databaseURL: $0) }
+    ) {
+        let stateDir = homeURL.appendingPathComponent(".t3/userdata", isDirectory: true)
+        self.stateDirectoryURL = stateDir
+        self.databaseURL = stateDir.appendingPathComponent("statev2.sqlite")
+        self.walURL = stateDir.appendingPathComponent("statev2.sqlite-wal")
+        self.runtimeJSONURL = stateDir.appendingPathComponent("server-runtime.json")
+        self.isServerRunning = isServerRunning ?? { [runtimeURL = self.runtimeJSONURL] in
+            Self.defaultIsServerRunning(runtimeJSONURL: runtimeURL)
+        }
+        self.hooksEnabled = hooksEnabled
+        self.activeHookSessionIDs = activeHookSessionIDs
+        self.sleepRetirementAge = sleepRetirementAge
+        self.hasSessionInStore = hasSessionInStore
+        self.now = now
+        self.emitEvent = emitEvent
+        self.updateSessionDetails = updateSessionDetails
+        self.readSnapshots = readSnapshots
+    }
+
+    func start() {
+        guard !isStarted else { return }
+        isStarted = true
+        installWatchers()
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.scheduleRefresh()
+            }
+        }
+        scheduleRefresh()
+        startPollLoop()
+    }
+
+    func stop() {
+        isStarted = false
+        pollTask?.cancel()
+        pollTask = nil
+        debounceTask?.cancel()
+        debounceTask = nil
+        walSource?.cancel()
+        walSource = nil
+        dirSource?.cancel()
+        dirSource = nil
+        if let defaultsObserver {
+            NotificationCenter.default.removeObserver(defaultsObserver)
+            self.defaultsObserver = nil
+        }
+    }
+
+    func reconcileIfHookClaimed(_ event: HookEvent) {
+        guard isStarted, !event.rawSessionId.hasPrefix("t3:"),
+              event.provider == .codex || event.provider == .claude else { return }
+        let hasMatchingNativeThread = trackedThreads.values.contains {
+            $0.isActiveInStore && $0.snapshot.provider == event.provider && $0.snapshot.nativeThreadId == event.rawSessionId
+        }
+        if hasMatchingNativeThread {
+            scheduleRefresh()
+        }
+    }
+
+    func scheduleRefresh() {
+        guard isStarted else { return }
+        debounceTask?.cancel()
+        debounceTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.walDebounceInterval)
+            guard let self, !Task.isCancelled else { return }
+            self.refreshNow()
+        }
+    }
+
+    func refreshNow() {
+        guard !isRefreshInFlight else {
+            needsAnotherRefresh = true
+            return
+        }
+        isRefreshInFlight = true
+        let dbURL = databaseURL
+        let checkRunning = isServerRunning
+        let reader = readSnapshots
+
+        ioQueue.async { [weak self] in
+            let running = checkRunning()
+            let snapshots = running ? reader(dbURL) : nil
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.applyPollResult(serverRunning: running, snapshots: snapshots)
+                self.isRefreshInFlight = false
+                if self.needsAnotherRefresh {
+                    self.needsAnotherRefresh = false
+                    self.scheduleRefresh()
+                }
+            }
+        }
+    }
+
+    func applyPollResult(serverRunning: Bool, snapshots: [T3CodeThreadSnapshot]?) {
+        guard serverRunning else {
+            endAllTrackedThreads()
+            hasCompletedInitialScan = false
+            return
+        }
+
+        if walSource == nil && FileManager.default.fileExists(atPath: walURL.path) {
+            installWALWatcher()
+        }
+
+        guard let snapshots else {
+            if !FileManager.default.fileExists(atPath: databaseURL.path) {
+                endAllTrackedThreads()
+            }
+            return
+        }
+
+        reconcile(snapshots: snapshots)
+        hasCompletedInitialScan = true
+    }
+
+    func reconcile(snapshots: [T3CodeThreadSnapshot]) {
+        let currentNow = now()
+        let hookedByProvider = activeHookSessionIDs()
+        let idleWindow = min(sleepRetirementAge() ?? Self.defaultInitialIdleWindow, Self.defaultInitialIdleWindow)
+
+        var eligibleByThreadId: [String: T3CodeThreadSnapshot] = [:]
+        for snapshot in snapshots {
+            guard hooksEnabled(snapshot.provider) else { continue }
+            if let nativeId = snapshot.nativeThreadId,
+               hookedByProvider[snapshot.provider]?.contains(nativeId) == true {
+                continue
+            }
+            eligibleByThreadId[snapshot.threadId] = snapshot
+        }
+
+        let removedThreadIds = trackedThreads.keys.filter { eligibleByThreadId[$0] == nil }
+        for threadId in removedThreadIds {
+            if let removed = trackedThreads.removeValue(forKey: threadId), removed.isActiveInStore {
+                emitEnd(for: removed)
+            }
+        }
+
+        for (threadId, snapshot) in eligibleByThreadId {
+            let phase = Self.phase(for: snapshot)
+            if let existing = trackedThreads[threadId] {
+                updateExistingThread(existing, with: snapshot, phase: phase, now: currentNow)
+            } else {
+                handleNewThread(snapshot, phase: phase, idleWindow: idleWindow, now: currentNow)
+            }
+        }
+    }
+
+    private func handleNewThread(
+        _ snapshot: T3CodeThreadSnapshot,
+        phase: RunPhase,
+        idleWindow: TimeInterval,
+        now: Date
+    ) {
+        let sessionKey = ProviderSessionKey(provider: snapshot.provider, rawSessionId: "t3:\(snapshot.threadId)")
+        guard snapshot.runId != nil || snapshot.pendingRequestId != nil else {
+            return
+        }
+
+        if phase == .idle {
+            let psActive = snapshot.providerSessionStatus.map { !Self.inactiveProviderSessionStatuses.contains($0) } ?? false
+            let recentEnough = snapshot.latestActivityDate.map { now.timeIntervalSince($0) <= idleWindow } ?? false
+            guard psActive && recentEnough else {
+                trackedThreads[snapshot.threadId] = TrackedThread(
+                    snapshot: snapshot,
+                    sessionKey: sessionKey,
+                    isActiveInStore: false,
+                    emittedRunId: snapshot.runId,
+                    emittedPhase: .idle,
+                    emittedToolStatuses: Dictionary(
+                        uniqueKeysWithValues: snapshot.toolItems.map { ($0.id, $0.status) }
+                    ),
+                    emittedAssistantMessageId: snapshot.assistantMessageId
+                )
+                return
+            }
+        }
+
+        let prompt = parsedPrompt(snapshot.userPrompt)
+        let mode = T3CodeProviderMapper.permissionMode(
+            runtimeMode: snapshot.runtimeMode,
+            interactionMode: snapshot.interactionMode
+        )
+
+        emitEvent(
+            HookEvent(
+                provider: snapshot.provider,
+                rawSessionId: sessionKey.rawSessionId,
+                transcriptPath: nil,
+                cwd: snapshot.cwd,
+                event: .userPromptSubmitted,
+                status: "processing",
+                userPrompt: prompt.text,
+                userPromptHasAttachments: prompt.hasAttachments,
+                userPromptImageAttachments: prompt.imageAttachments,
+                userPromptHasOtherAttachments: prompt.hasOtherAttachments,
+                permissionMode: mode,
+                interactive: true,
+                hostBundleIdentifier: Self.bundleIdentifier,
+                t3ThreadTitle: snapshot.title,
+                suppressNotificationSound: true
+            )
+        )
+
+        var toolStatuses = Dictionary(uniqueKeysWithValues: snapshot.toolItems.map { ($0.id, $0.status) })
+        for item in snapshot.toolItems.suffix(20) {
+            emitToolTransition(
+                item: item,
+                previousStatus: nil,
+                snapshot: snapshot,
+                sessionKey: sessionKey,
+                permissionMode: mode,
+                suppressSound: true
+            )
+            toolStatuses[item.id] = item.status
+        }
+
+        if phase == .waiting {
+            emitWaitingEvent(
+                snapshot: snapshot,
+                sessionKey: sessionKey,
+                permissionMode: mode,
+                suppressSound: !hasCompletedInitialScan
+            )
+        } else if phase == .idle {
+            emitStopEvent(
+                snapshot: snapshot,
+                sessionKey: sessionKey,
+                permissionMode: mode,
+                inactiveSince: snapshot.latestActivityDate,
+                suppressSound: true
+            )
+        }
+
+        trackedThreads[snapshot.threadId] = TrackedThread(
+            snapshot: snapshot,
+            sessionKey: sessionKey,
+            isActiveInStore: true,
+            emittedRunId: snapshot.runId,
+            emittedPhase: phase,
+            emittedToolStatuses: toolStatuses,
+            emittedAssistantMessageId: phase == .idle ? snapshot.assistantMessageId : nil
+        )
+    }
+
+    private func updateExistingThread(
+        _ previous: TrackedThread,
+        with snapshot: T3CodeThreadSnapshot,
+        phase: RunPhase,
+        now: Date
+    ) {
+        var current = previous
+        let runChanged = snapshot.runId != previous.emittedRunId
+        let mode = T3CodeProviderMapper.permissionMode(
+            runtimeMode: snapshot.runtimeMode,
+            interactionMode: snapshot.interactionMode
+        )
+
+        if !previous.isActiveInStore {
+            guard runChanged || phase != .idle else {
+                current.snapshot = snapshot
+                trackedThreads[snapshot.threadId] = current
+                return
+            }
+            handleNewThread(snapshot, phase: phase, idleWindow: .greatestFiniteMagnitude, now: now)
+            return
+        }
+
+        let sessionInStore = hasSessionInStore(current.sessionKey)
+        if !sessionInStore {
+            // Respect user dismissal or sleep retirement until a new run or active state change happens.
+            let meaningfulChange = runChanged
+                || (phase != .idle && phase != previous.emittedPhase)
+                || (previous.emittedPhase != .idle && phase == .idle)
+            guard meaningfulChange else {
+                current.snapshot = snapshot
+                trackedThreads[snapshot.threadId] = current
+                return
+            }
+        }
+
+        if runChanged {
+            let prompt = parsedPrompt(snapshot.userPrompt)
+            emitEvent(
+                HookEvent(
+                    provider: snapshot.provider,
+                    rawSessionId: current.sessionKey.rawSessionId,
+                    transcriptPath: nil,
+                    cwd: snapshot.cwd,
+                    event: .userPromptSubmitted,
+                    status: "processing",
+                    userPrompt: prompt.text,
+                    userPromptHasAttachments: prompt.hasAttachments,
+                    userPromptImageAttachments: prompt.imageAttachments,
+                    userPromptHasOtherAttachments: prompt.hasOtherAttachments,
+                    permissionMode: mode,
+                    interactive: true,
+                    hostBundleIdentifier: Self.bundleIdentifier,
+                    t3ThreadTitle: snapshot.title,
+                    suppressNotificationSound: true
+                )
+            )
+            current.emittedRunId = snapshot.runId
+            current.emittedToolStatuses = [:]
+            current.emittedAssistantMessageId = nil
+            current.emittedPhase = .working
+        } else {
+            let prompt = snapshot.userPrompt.map { parsedPrompt($0) }
+            updateSessionDetails(current.sessionKey, snapshot.title, prompt, mode)
+        }
+
+        for item in snapshot.toolItems {
+            let previousStatus = current.emittedToolStatuses[item.id]
+            if previousStatus != item.status {
+                emitToolTransition(
+                    item: item,
+                    previousStatus: previousStatus,
+                    snapshot: snapshot,
+                    sessionKey: current.sessionKey,
+                    permissionMode: mode,
+                    suppressSound: !hasCompletedInitialScan
+                )
+                current.emittedToolStatuses[item.id] = item.status
+            }
+        }
+
+        if phase != current.emittedPhase {
+            switch phase {
+            case .waiting:
+                emitWaitingEvent(
+                    snapshot: snapshot,
+                    sessionKey: current.sessionKey,
+                    permissionMode: mode,
+                    suppressSound: !hasCompletedInitialScan
+                )
+            case .working:
+                emitResumeWorkingEvent(snapshot: snapshot, sessionKey: current.sessionKey, permissionMode: mode)
+            case .idle:
+                emitStopEvent(
+                    snapshot: snapshot,
+                    sessionKey: current.sessionKey,
+                    permissionMode: mode,
+                    inactiveSince: nil,
+                    suppressSound: !hasCompletedInitialScan
+                )
+                current.emittedAssistantMessageId = snapshot.assistantMessageId
+            }
+            current.emittedPhase = phase
+        } else if phase == .idle,
+                  let messageId = snapshot.assistantMessageId,
+                  messageId != current.emittedAssistantMessageId,
+                  sessionInStore {
+            emitStopEvent(
+                snapshot: snapshot,
+                sessionKey: current.sessionKey,
+                permissionMode: mode,
+                inactiveSince: nil,
+                suppressSound: true
+            )
+            current.emittedAssistantMessageId = messageId
+        }
+
+        current.snapshot = snapshot
+        trackedThreads[snapshot.threadId] = current
+    }
+
+    private func emitToolTransition(
+        item: T3CodeToolItemSnapshot,
+        previousStatus: String?,
+        snapshot: T3CodeThreadSnapshot,
+        sessionKey: ProviderSessionKey,
+        permissionMode: String?,
+        suppressSound: Bool
+    ) {
+        let input = item.toolInput.isEmpty ? nil : item.toolInput.mapValues { AnyCodable($0) }
+        let isRunning = Self.isToolRunning(item.status)
+        if previousStatus == nil {
+            emitEvent(
+                HookEvent(
+                    provider: snapshot.provider,
+                    rawSessionId: sessionKey.rawSessionId,
+                    transcriptPath: nil,
+                    cwd: snapshot.cwd,
+                    event: .preToolUse,
+                    status: "running_tool",
+                    tool: item.toolName,
+                    toolInput: input,
+                    toolUseId: item.id,
+                    permissionMode: permissionMode,
+                    interactive: true,
+                    hostBundleIdentifier: Self.bundleIdentifier,
+                    t3ThreadTitle: snapshot.title,
+                    suppressNotificationSound: suppressSound
+                )
+            )
+            if !isRunning {
+                emitEvent(
+                    HookEvent(
+                        provider: snapshot.provider,
+                        rawSessionId: sessionKey.rawSessionId,
+                        transcriptPath: nil,
+                        cwd: snapshot.cwd,
+                        event: .postToolUse,
+                        status: item.status == "failed" ? "error" : "processing",
+                        tool: item.toolName,
+                        toolInput: input,
+                        toolUseId: item.id,
+                        permissionMode: permissionMode,
+                        interactive: true,
+                        hostBundleIdentifier: Self.bundleIdentifier,
+                        t3ThreadTitle: snapshot.title,
+                        suppressNotificationSound: suppressSound
+                    )
+                )
+            }
+        } else if Self.isToolRunning(previousStatus ?? "") && !isRunning {
+            emitEvent(
+                HookEvent(
+                    provider: snapshot.provider,
+                    rawSessionId: sessionKey.rawSessionId,
+                    transcriptPath: nil,
+                    cwd: snapshot.cwd,
+                    event: .postToolUse,
+                    status: item.status == "failed" ? "error" : "processing",
+                    tool: item.toolName,
+                    toolInput: input,
+                    toolUseId: item.id,
+                    permissionMode: permissionMode,
+                    interactive: true,
+                    hostBundleIdentifier: Self.bundleIdentifier,
+                    t3ThreadTitle: snapshot.title,
+                    suppressNotificationSound: suppressSound
+                )
+            )
+        }
+    }
+
+    private func emitWaitingEvent(
+        snapshot: T3CodeThreadSnapshot,
+        sessionKey: ProviderSessionKey,
+        permissionMode: String?,
+        suppressSound: Bool
+    ) {
+        let toolName = snapshot.pendingRequestKind == "command" ? "Bash" : (snapshot.pendingRequestKind ?? "Approval")
+        emitEvent(
+            HookEvent(
+                provider: snapshot.provider,
+                rawSessionId: sessionKey.rawSessionId,
+                transcriptPath: nil,
+                cwd: snapshot.cwd,
+                event: .permissionRequest,
+                status: "waiting_for_input",
+                tool: toolName,
+                toolUseId: snapshot.pendingRequestId,
+                permissionMode: permissionMode,
+                interactive: true,
+                hostBundleIdentifier: Self.bundleIdentifier,
+                t3ThreadTitle: snapshot.title,
+                suppressNotificationSound: suppressSound,
+                isWaitingForProviderAction: true
+            )
+        )
+    }
+
+    private func emitResumeWorkingEvent(
+        snapshot: T3CodeThreadSnapshot,
+        sessionKey: ProviderSessionKey,
+        permissionMode: String?
+    ) {
+        emitEvent(
+            HookEvent(
+                provider: snapshot.provider,
+                rawSessionId: sessionKey.rawSessionId,
+                transcriptPath: nil,
+                cwd: snapshot.cwd,
+                event: .postToolUse,
+                status: "processing",
+                permissionMode: permissionMode,
+                interactive: true,
+                hostBundleIdentifier: Self.bundleIdentifier,
+                t3ThreadTitle: snapshot.title,
+                suppressNotificationSound: true
+            )
+        )
+    }
+
+    private func emitStopEvent(
+        snapshot: T3CodeThreadSnapshot,
+        sessionKey: ProviderSessionKey,
+        permissionMode: String?,
+        inactiveSince: Date?,
+        suppressSound: Bool
+    ) {
+        emitEvent(
+            HookEvent(
+                provider: snapshot.provider,
+                rawSessionId: sessionKey.rawSessionId,
+                transcriptPath: nil,
+                cwd: snapshot.cwd,
+                event: .stop,
+                status: "waiting_for_input",
+                permissionMode: permissionMode,
+                interactive: true,
+                lastAssistantMessage: snapshot.assistantMessage,
+                hostBundleIdentifier: Self.bundleIdentifier,
+                t3ThreadTitle: snapshot.title,
+                inactiveSinceOverride: inactiveSince,
+                suppressNotificationSound: suppressSound
+            )
+        )
+    }
+
+    private func endAllTrackedThreads() {
+        for tracked in trackedThreads.values where tracked.isActiveInStore {
+            emitEnd(for: tracked)
+        }
+        trackedThreads.removeAll()
+    }
+
+    private func emitEnd(for tracked: TrackedThread) {
+        guard hasSessionInStore(tracked.sessionKey) else { return }
+        emitEvent(
+            HookEvent(
+                provider: tracked.snapshot.provider,
+                rawSessionId: tracked.sessionKey.rawSessionId,
+                transcriptPath: nil,
+                cwd: tracked.snapshot.cwd,
+                event: .sessionEnded,
+                status: "ended",
+                interactive: true,
+                hostBundleIdentifier: Self.bundleIdentifier,
+                suppressNotificationSound: true
+            )
+        )
+    }
+
+    private func parsedPrompt(_ rawPrompt: String?) -> UserPromptContent {
+        UserPromptContentParser.parse(rawPrompt, supportsFilesPreamble: true)
+    }
+
+    private static func phase(for snapshot: T3CodeThreadSnapshot) -> RunPhase {
+        if snapshot.pendingRequestId != nil {
+            return .waiting
+        }
+        if let runStatus = snapshot.runStatus, activeRunStatuses.contains(runStatus) {
+            return .working
+        }
+        return .idle
+    }
+
+    private static func isToolRunning(_ status: String) -> Bool {
+        status == "pending" || status == "running" || status == "waiting" || status == "starting"
+    }
+
+    private func installWatchers() {
+        installDirectoryWatcher()
+        installWALWatcher()
+    }
+
+    private func installDirectoryWatcher() {
+        dirSource?.cancel()
+        dirSource = nil
+        let fd = open(stateDirectoryURL.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: [.write, .rename, .delete],
+            queue: .main
+        )
+        source.setEventHandler { [weak self] in
+            self?.scheduleRefresh()
+        }
+        source.setCancelHandler {
+            close(fd)
+        }
+        source.resume()
+        dirSource = source
+    }
+
+    private func installWALWatcher() {
+        walSource?.cancel()
+        walSource = nil
+        let fd = open(walURL.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: [.write, .extend, .delete, .rename],
+            queue: .main
+        )
+        source.setEventHandler { [weak self] in
+            self?.scheduleRefresh()
+        }
+        source.setCancelHandler {
+            close(fd)
+        }
+        source.resume()
+        walSource = source
+    }
+
+    private func startPollLoop() {
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let interval = self?.trackedThreads.isEmpty == false ? Self.activePollInterval : Self.idlePollInterval
+                try? await Task.sleep(for: interval)
+                guard let self, !Task.isCancelled else { return }
+                self.refreshNow()
+            }
+        }
+    }
+
+    nonisolated static func defaultIsServerRunning(runtimeJSONURL: URL) -> Bool {
+        if let data = try? Data(contentsOf: runtimeJSONURL),
+           let info = try? JSONDecoder().decode(ServerRuntimeInfo.self, from: data),
+           let pid = info.pid,
+           pid > 0,
+           pid <= Int(Int32.max) {
+            errno = 0
+            if kill(pid_t(pid), 0) == 0 || errno == EPERM {
+                return true
+            }
+        }
+        // Check NSWorkspace on main or via running processes if runtime JSON is missing/stale.
+        return false
+    }
+
+    private static func defaultActiveHookSessionIDs() -> [AgentProvider: Set<String>] {
+        var result: [AgentProvider: Set<String>] = [:]
+        for session in SessionStore.shared.sessions.values where !session.rawSessionId.hasPrefix("t3:") {
+            result[session.provider, default: []].insert(session.rawSessionId)
+        }
+        return result
+    }
+}
