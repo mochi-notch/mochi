@@ -4,17 +4,19 @@ enum PanelTab: String, CaseIterable {
     case home
     case files
     case calendar
+    case tasks
     /// CPU and memory. Opened from the chip button on the right, so not in the left switcher.
     case system
 
     /// The tabs in the left-hand switcher.
-    static let switcherTabs: [PanelTab] = [.home, .files, .calendar]
+    static let switcherTabs: [PanelTab] = [.home, .files, .calendar, .tasks]
 
     var symbol: String {
         switch self {
         case .home: "house"
         case .files: "tray.and.arrow.down"
         case .calendar: "calendar"
+        case .tasks: "checklist"
         case .system: "cpu"
         }
     }
@@ -24,6 +26,7 @@ enum PanelTab: String, CaseIterable {
         case .home: String(localized: "Home")
         case .files: String(localized: "Files")
         case .calendar: String(localized: "Calendar")
+        case .tasks: String(localized: "Tasks")
         case .system: String(localized: "System")
         }
     }
@@ -31,17 +34,25 @@ enum PanelTab: String, CaseIterable {
 
 // MARK: - Tab switcher
 
-/// Home | Files | Calendar pill in the panel header. Resting the pointer on a tab switches to it,
+/// Tab pill in the panel header. Resting the pointer on a tab switches to it,
 /// so there's nothing to click; skimming across on the way elsewhere does nothing.
 struct PanelTabSwitcher: View {
     @Binding var selection: PanelTab
+    var availableWidth: CGFloat
     @Environment(\.panelScale) private var panelScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var highlight
     @State private var hoverTask: Task<Void, Never>?
 
     /// How long the pointer has to rest on a tab before it switches.
     nonisolated static let hoverDwell: Duration = .milliseconds(90)
     static let switchAnimation: Animation = MochiMotion.standard
+
+    static func buttonWidth(availableWidth: CGFloat, preferredWidth: CGFloat) -> CGFloat {
+        let count = CGFloat(PanelTab.switcherTabs.count)
+        let gapsAndPadding = (count - 1) * 2 + 4
+        return min(preferredWidth, max(0, (availableWidth - gapsAndPadding) / count))
+    }
 
     var body: some View {
         let buttonScale: CGFloat = panelScale > 1 ? 17 / 16 : 1
@@ -55,7 +66,7 @@ struct PanelTabSwitcher: View {
                     Image(systemName: tab.symbol)
                         .font(.system(size: 14 * buttonScale, weight: .medium))
                         .foregroundColor(selection == tab ? .white : MochiInk.secondary)
-                        .frame(width: size, height: size - 4)
+                        .frame(width: Self.buttonWidth(availableWidth: availableWidth, preferredWidth: size), height: size - 4)
                         .background {
                             if selection == tab {
                                 Capsule()
@@ -86,7 +97,7 @@ struct PanelTabSwitcher: View {
 
     private func select(_ tab: PanelTab) {
         guard selection != tab else { return }
-        withAnimation(Self.switchAnimation) { selection = tab }
+        withAnimation(reduceMotion ? nil : Self.switchAnimation) { selection = tab }
     }
 }
 

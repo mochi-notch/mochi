@@ -451,6 +451,8 @@ struct NotchContentView: View {
             return FileShelfView.height(itemCount: fileShelf.items.count)
         case .calendar:
             return CalendarTabView.panelHeight
+        case .tasks:
+            return TasksTabView.panelHeight
         case .system:
             return SystemStatsView.panelHeight
         case .home:
@@ -769,7 +771,7 @@ struct NotchContentView: View {
             showingSessionActivity = false
             showingFullPlayer = false
             approvalPeekSessionId = nil
-            withAnimation(PanelTabSwitcher.switchAnimation) { panelTab = tab }
+            withAnimation(accessibilityReduceMotion ? nil : PanelTabSwitcher.switchAnimation) { panelTab = tab }
         }
         .onChange(of: sessionStore.activeSessionCount) { _, count in
             if count == 0 {
@@ -853,7 +855,7 @@ struct NotchContentView: View {
                             backButton
                                 .padding(.leading, 7 * panelScale)
                         } else {
-                            PanelTabSwitcher(selection: $panelTab)
+                            PanelTabSwitcher(selection: $panelTab, availableWidth: headerSideWidth - 4 * panelScale)
                         }
                     }
                     .padding(.leading, 4 * panelScale)

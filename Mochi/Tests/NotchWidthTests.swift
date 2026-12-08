@@ -42,15 +42,14 @@ final class NotchWidthTests: XCTestCase {
         XCTAssertEqual(manager.collapsedTrackingRect, usual)
     }
 
-    func testHeaderSidesFitTabsAndTimerBesideTheCamera() {
+    func testFourTabsFitBesideTheCamera() {
         let side = NotchContentView.headerSideWidth(
             contentWidth: NotchConstants.expandedPanelContentWidth,
             notchWidth: 200
         )
-        // Two tab buttons (32 each, plus the pill's padding), the 28 pt timer button and spacing.
-        // Typed up front: as one literal expression it times out the type checker.
-        let tabs: CGFloat = 32 * 2 + 6
-        let needed: CGFloat = 4 + tabs + 4 + 28
-        XCTAssertGreaterThanOrEqual(side, needed)
+        let buttonWidth = PanelTabSwitcher.buttonWidth(availableWidth: side - 4, preferredWidth: 32)
+        let tabs = buttonWidth * 4 + 10
+        XCTAssertGreaterThanOrEqual(buttonWidth, 23)
+        XCTAssertLessThanOrEqual(tabs + 4, side)
     }
 }

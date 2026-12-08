@@ -42,7 +42,8 @@ struct ExpandedPanelView: View {
     @State private var hooksInstalled: Bool?
     /// The session the arrow keys are on in the home list.
     @State private var keyboardSessionId: String?
-    /// Which tab the panel shows: agent activity and usage, or the music player.
+    @State private var taskDraft: String?
+    /// Which tab the panel shows.
     var panelTab: PanelTab = .home
     /// Room left at the top for the forest, which NotchContentView draws behind this view.
     var forestClearance: CGFloat = 0
@@ -348,6 +349,13 @@ struct ExpandedPanelView: View {
                         .transition(primaryContentTransition)
                 }
 
+                if !showingSettings && panelTab == .tasks {
+                    TasksTabView(draft: $taskDraft)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 10)
+                        .transition(reduceMotion ? .identity : primaryContentTransition)
+                }
+
                 if !showingSettings && panelTab == .system {
                     SystemStatsView()
                         .padding(.horizontal, 14)
@@ -365,7 +373,7 @@ struct ExpandedPanelView: View {
         .animation(MochiMotion.standard, value: showingSettings)
         .animation(MochiMotion.standard, value: showingUsageDetail)
         .animation(MochiMotion.standard, value: shouldShowSessionPicker)
-        .animation(MochiMotion.standard, value: panelTab)
+        .animation(reduceMotion ? nil : MochiMotion.standard, value: panelTab)
         .animation(MochiMotion.standard, value: showingSessionActivity)
         .animation(MochiMotion.panel, value: showingFullPlayer)
         .onChange(of: showingSettings) { _, isShowing in
