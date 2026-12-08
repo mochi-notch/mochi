@@ -11,6 +11,12 @@ nonisolated enum AppInstaller {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Mochi/Updates")
     }
 
+    static func isApplicationDestination(_ current: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Bool {
+        let folders = [URL(fileURLWithPath: "/Applications", isDirectory: true),
+            home.appendingPathComponent("Applications", isDirectory: true)]
+        return current.pathExtension == "app" && folders.contains(current.standardizedFileURL.deletingLastPathComponent())
+    }
+
     static func run(_ executable: String, _ arguments: [String]) throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -69,9 +75,12 @@ nonisolated enum AppInstaller {
 
     static func prepare(archive: URL?, rollback: URL?, current: URL, expectedVersion: String?) throws -> (stage: URL, backup: URL, receipt: URL) {
         let fm = FileManager.default
-        let allowed = [URL(fileURLWithPath: "/Applications/Mochi.app"), fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Mochi.app")]
-        guard allowed.contains(current.standardizedFileURL), !((try? current.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? true) else {
+        guard isApplicationDestination(current),
+              !((try? current.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? true) else {
             throw Failure.invalid("Move Mochi to Applications before installing updates.")
+        }
+        guard fm.isWritableFile(atPath: current.deletingLastPathComponent().path) else {
+            throw Failure.invalid("Mochi cannot write to its Applications folder. Move it to your home folder’s Applications folder to use automatic updates, or install the verified download manually.")
         }
         try fm.createDirectory(at: updatesDirectory, withIntermediateDirectories: true)
         let work = updatesDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

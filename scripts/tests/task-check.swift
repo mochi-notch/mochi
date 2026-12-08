@@ -51,6 +51,8 @@ struct TaskChecks {
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        check(DailyTask.defaultDeadline(now: date("2026-03-08T15:00:00Z"), calendar: calendar) == date("2026-03-09T03:59:00Z"), "new task defaults to local EOD across spring DST")
+        check(DailyTask.defaultDeadline(now: date("2026-11-01T15:00:00Z"), calendar: calendar) == date("2026-11-02T04:59:00Z"), "new task defaults to local EOD across fall DST")
         check(GoogleTaskImport.deadline(day: "2026-03-08", hour: 18, calendar: calendar) == date("2026-03-08T22:00:00Z"), "DST spring date is not shifted")
         check(GoogleTaskImport.deadline(day: "2026-11-01", hour: 18, calendar: calendar) == date("2026-11-01T23:00:00Z"), "DST fall date is not shifted")
         check(GoogleTaskImport.deadline(day: nil, hour: 18, calendar: calendar) == nil, "undated import stays undated")

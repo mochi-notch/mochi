@@ -22,6 +22,6 @@ Mochi is a macOS notch companion built with SwiftUI and AppKit. Keep changes foc
 
 ## Versions and releases
 
-Follow `docs/RELEASING.md`. `VERSION` and `BUILD_NUMBER` are authoritative; keep the Xcode project's defaults in sync. Release notes describe user-visible changes, not implementation history. Never claim an unrun check passed or label an ad hoc build as notarized.
+Follow `docs/RELEASING.md`. `VERSION`, `BUILD_NUMBER`, and `RELEASE_TAG` are authoritative; keep the Xcode project's defaults in sync. Release notes describe user-visible changes, not implementation history. Never claim an unrun check passed or label an ad hoc build as notarized.
 
 Only commit, push, tag, or publish when requested. Do not rewrite shared history. GitHub destination: `mktaher/mochi`.

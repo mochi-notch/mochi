@@ -4,6 +4,10 @@ import XCTest
 
 @MainActor
 final class DailyTaskStoreTests: XCTestCase {
+    func testNewTaskDeadlineDefaultsToLocalEndOfDayAcrossDST() {
+        XCTAssertEqual(DailyTask.defaultDeadline(now: date("2026-03-08T15:00:00Z"), calendar: calendar), date("2026-03-09T03:59:00Z"))
+        XCTAssertEqual(DailyTask.defaultDeadline(now: date("2026-11-01T15:00:00Z"), calendar: calendar), date("2026-11-02T04:59:00Z"))
+    }
     func testUrgencyTracksChosenDeadlineInsteadOfAgeOrMidnight() throws {
         try withStore { store, _ in
             let created = date("2026-12-09T04:57:00Z")

@@ -1,6 +1,7 @@
 # Tasks
 
-Local tasks work without an account. Choose a date and time when adding a task,
+Local tasks work without an account. New tasks default to 11:59 PM local time.
+Choose a date and time when adding a task,
 or turn off **Due** to leave it unscheduled. Click a task's deadline to change or
 remove it. Existing tasks retain their saved deadlines until edited.
 In **Prior Tasks**, click the green checkmark to mark a task incomplete and return

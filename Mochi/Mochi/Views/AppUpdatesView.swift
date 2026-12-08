@@ -47,6 +47,14 @@ struct AppUpdatesView: View {
                     .panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
             }
         }.foregroundStyle(TerminalColors.primaryText)
+        .alert("Update could not be installed", isPresented: Binding(
+            get: { updater.installError != nil },
+            set: { if !$0 { updater.dismissInstallError() } }
+        )) {
+            Button("OK", role: .cancel) { updater.dismissInstallError() }
+        } message: {
+            Text(updater.installError ?? "Your installed app was left unchanged.")
+        }
         .onAppear { updater.loadInstallResult() }
     }
 }

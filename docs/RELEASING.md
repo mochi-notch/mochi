@@ -1,6 +1,6 @@
 # Releases
 
-Use semantic versions: patch for fixes, minor for compatible features, major for breaking changes. Increment `BUILD_NUMBER` for each distributed build. `VERSION` contains three numbers, for example `1.1.0`; keep the app target's `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` defaults in sync.
+Use semantic versions: patch for fixes, minor for compatible features, major for breaking changes. Increment `BUILD_NUMBER` for each distributed build. `VERSION` contains three numbers, for example `1.1.0`; `RELEASE_TAG` contains the full name, including any beta suffix. Keep the app target's `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`, and `MochiReleaseTag` defaults in sync. The app displays the full tag while retaining a numeric macOS bundle version.
 
 Until production readiness, publish GitHub prereleases tagged `vX.Y.Z-beta.N`. The bundle keeps `X.Y.Z` as its display version and the numeric build number distinguishes builds. The first release under this process is `v1.1.0-beta.1`, build 2. Never replace an existing release asset with different code; increment the beta/build instead.
 

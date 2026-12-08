@@ -25,6 +25,7 @@ recover() {
     fi
 }
 trap recover ERR HUP INT TERM
+printf '%s\n' ready > "${receipt}.installer-ready"
 for ((i=0;i<100;i++)); do
     kill -0 "$parent" 2>/dev/null || break
     sleep 0.1

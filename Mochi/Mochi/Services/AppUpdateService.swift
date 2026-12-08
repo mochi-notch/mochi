@@ -45,16 +45,21 @@ final class AppUpdateService {
     private(set) var release: MochiRelease?
     private(set) var busy = false
     private(set) var message = "Check GitHub for a newer release."
+    private(set) var installError: String?
     private(set) var downloadedArchive: URL?
     private(set) var rollbackApp: URL? = UserDefaults.standard.string(forKey: "updateRollbackPath").map { URL(fileURLWithPath: $0) }
     private var downloadedChecksum: String?
+    private var installerProcess: Process?
     private(set) var lastChecked: Date?
-    let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+    let currentVersion = AppVersion.display(in: Bundle.main.infoDictionary ?? [:])
 
     var isNewer: Bool {
         guard let release, let remote = MochiRelease.version(release.tag_name),
               let local = MochiRelease.version(currentVersion) else { return false }
-        // Beta builds share the bundle marketing version; expose matching betas for manual selection.
+        if AppVersion.releaseTag(in: Bundle.main.infoDictionary ?? [:]) != nil {
+            return local.lexicographicallyPrecedes(remote)
+        }
+        // Older builds lack channel metadata; keep their existing comparison.
         return local.prefix(3).lexicographicallyPrecedes(remote.prefix(3))
     }
 
@@ -146,11 +151,15 @@ final class AppUpdateService {
     func install(rollback: Bool = false) async {
         guard !busy else { return }
         busy = true
+        installError = nil
         message = rollback ? "Preparing rollback…" : "Preparing update…"
         defer { busy = false }
         do {
             let archive = rollback ? nil : downloadedArchive
             let previous = rollback ? rollbackApp : nil
+            guard rollback ? previous != nil : archive != nil else {
+                throw UpdateError.message(rollback ? "No previous version is available to restore." : "Download the update before installing.")
+            }
             if let archive {
                 let hash = SHA256.hash(data: try Data(contentsOf: archive)).map { String(format: "%02x", $0) }.joined()
                 guard hash == downloadedChecksum else { throw UpdateError.message("The downloaded ZIP changed. Download it again.") }
@@ -170,11 +179,29 @@ final class AppUpdateService {
                                  prepared.receipt.path, String(ProcessInfo.processInfo.processIdentifier), rollback ? "rollback" : "update"]
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
+            process.standardInput = FileHandle.nullDevice
             try process.run()
+            installerProcess = process
+            let ready = URL(fileURLWithPath: prepared.receipt.path + ".installer-ready")
+            for _ in 0..<60 {
+                if FileManager.default.fileExists(atPath: ready.path) { break }
+                guard process.isRunning else { throw UpdateError.message("The update helper could not start. Your app was left unchanged.") }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            guard FileManager.default.fileExists(atPath: ready.path) else {
+                process.terminate()
+                throw UpdateError.message("The update helper did not respond. Your app was left unchanged. Try again or install the verified download manually.")
+            }
             UserDefaults.standard.set(prepared.backup.path, forKey: "updateRollbackPath")
             NSApplication.shared.terminate(nil)
-        } catch { message = error.localizedDescription }
+        } catch {
+            installerProcess = nil
+            message = error.localizedDescription
+            installError = message
+        }
     }
+
+    func dismissInstallError() { installError = nil }
 
     func loadInstallResult() {
         if let result = try? String(contentsOf: AppInstaller.updatesDirectory.appendingPathComponent("result.txt"), encoding: .utf8) {

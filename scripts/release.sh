@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 version="$(cat VERSION)"
 tag="${1:?Usage: ./scripts/release.sh vX.Y.Z[-beta.N]}"
 [[ "$tag" == "v$version" || "$tag" == "v$version-beta."* ]] || { echo 'Tag must match VERSION.' >&2; exit 1; }
+[[ "$tag" == "$(cat RELEASE_TAG)" ]] || { echo 'Tag must match RELEASE_TAG.' >&2; exit 1; }
 if [[ "$tag" == "v$version" ]]; then export MOCHI_REQUIRE_GOOGLE_TASKS_CLIENT=1; fi
 MOCHI_BUILD_CONFIGURATION=Release ./scripts/dev.sh build
 app="$PWD/build/dev/Mochi.app"

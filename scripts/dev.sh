@@ -9,6 +9,8 @@ esac
 root="$PWD"
 configuration="${MOCHI_BUILD_CONFIGURATION:-Debug}"
 version="$(cat VERSION)"
+release_tag="$(cat RELEASE_TAG)"
+[[ "$release_tag" == "v$version" || "$release_tag" == "v$version-beta."* ]] || { echo 'RELEASE_TAG must match VERSION.' >&2; exit 1; }
 build_number="$(cat BUILD_NUMBER)"
 build="$root/build/dev"
 app="$build/Mochi.app"
@@ -71,6 +73,8 @@ else
 fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Delete :MochiReleaseTag' "$app/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :MochiReleaseTag string $release_tag" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Delete :MochiUpdateProtocolVersion' "$app/Contents/Info.plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c 'Add :MochiUpdateProtocolVersion integer 1' "$app/Contents/Info.plist"
 codesign --force --sign "$sign_identity" --entitlements Mochi/Mochi/Mochi.entitlements "$app"

@@ -8,7 +8,7 @@ struct TasksTabView: View {
     @ObservedObject private var google: GoogleTasksService = .shared
     @FocusState private var composerFocused: Bool
     @State private var showingPriorTasks = false
-    @State private var draftDeadline = Date().addingTimeInterval(3600)
+    @State private var draftDeadline = DailyTask.defaultDeadline()
     @State private var draftHasDeadline = true
     @State private var editingTask: DailyTask?
     @State private var showingGoogle = false
@@ -40,7 +40,7 @@ struct TasksTabView: View {
                     headerButton("Prior Tasks", symbol: "clock.arrow.circlepath") { showingPriorTasks = true }
                     if draft == nil {
                         headerButton("New Task", symbol: "plus") {
-                            draftDeadline = Date().addingTimeInterval(3600)
+                            draftDeadline = DailyTask.defaultDeadline()
                             draftHasDeadline = true
                             draft = ""
                         }

@@ -26,6 +26,10 @@ struct DailyTask: Identifiable, Codable, Equatable {
     var completedAt: Date?
     var google: GoogleSource?
 
+    static func defaultDeadline(now: Date = .now, calendar: Calendar = .autoupdatingCurrent) -> Date {
+        (calendar.dateInterval(of: .day, for: now)?.end ?? now).addingTimeInterval(-60)
+    }
+
     func urgency(at date: Date) -> Urgency {
         guard let dueAt else { return .unscheduled }
         guard date < dueAt else { return .overdue }

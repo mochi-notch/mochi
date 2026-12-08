@@ -27,7 +27,17 @@ import Foundation
             let backup = dir.appendingPathComponent("Backup.app")
             let result = dir.appendingPathComponent("result.txt")
             let receipt = dir.appendingPathComponent("ready")
-            let status = try run("/bin/bash", [CommandLine.arguments[2], stage.path, target.path, backup.path, result.path, receipt.path, "99999999", "update"])
+            let status: Int32
+            if fails {
+                status = try run("/bin/bash", [CommandLine.arguments[2], stage.path, target.path, backup.path, result.path, receipt.path, "99999999", "update"])
+            } else {
+                status = try run(CommandLine.arguments[1], ["--handoff", CommandLine.arguments[2], stage.path, target.path, backup.path, result.path, receipt.path])
+                for _ in 0..<450 {
+                    if fm.fileExists(atPath: result.path) { break }
+                    Thread.sleep(forTimeInterval: 0.1)
+                }
+                precondition(fm.fileExists(atPath: receipt.path + ".installer-ready"))
+            }
             let text = try String(contentsOf: result, encoding: .utf8)
             let info = NSDictionary(contentsOf: target.appendingPathComponent("Contents/Info.plist"))!
             precondition(info["CFBundleVersion"] as? String == (fails ? "1" : "2"))

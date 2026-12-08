@@ -351,7 +351,7 @@ struct PanelSettingsView: View {
             }.buttonStyle(.plain)
             navigationRow(icon: "arrow.down.circle", title: "Updates", screen: .updates)
             SettingsRowView(icon: "info.circle", title: "Mochi") {
-                Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
+                Text("v\(AppVersion.display(in: Bundle.main.infoDictionary ?? [:]))")
                     .panelFont(.caption)
                     .foregroundColor(TerminalColors.dimmedText)
             }

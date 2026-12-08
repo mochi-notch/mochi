@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0-beta.2 — 2026-12-08
+
+### Fixed
+- Installed version labels include the full beta name, and update comparisons recognize later betas of the same version.
+- New local tasks default to 11:59 PM in the local time zone.
+- Installation failures appear in an alert instead of being hidden above release notes. Renamed app bundles in Applications can update, and unwritable folders get an actionable error.
+
 ## 1.4.0-beta.1 — 2026-12-08
 
 ### Added

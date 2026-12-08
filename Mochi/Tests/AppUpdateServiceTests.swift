@@ -2,6 +2,22 @@ import XCTest
 @testable import Mochi
 
 final class AppUpdateServiceTests: XCTestCase {
+    func testInstalledVersionPreservesBetaName() {
+        let info: [String: Any] = ["CFBundleShortVersionString": "1.4.0", "MochiReleaseTag": "v1.4.0-beta.2"]
+        XCTAssertEqual(AppVersion.display(in: info), "1.4.0-beta.2")
+        XCTAssertNil(AppVersion.releaseTag(in: ["CFBundleShortVersionString": "1.3.0", "MochiReleaseTag": "v1.4.0-beta.2"]))
+    }
+    @MainActor
+    func testInstallFailureRemainsVisibleUntilDismissed() async {
+        let service = AppUpdateService()
+        await service.install()
+        XCTAssertEqual(service.installError, "Download the update before installing.")
+        XCTAssertEqual(service.message, service.installError)
+        XCTAssertFalse(service.busy)
+        service.dismissInstallError()
+        XCTAssertNil(service.installError)
+    }
+
     func testReleaseOrderingAndChannels() throws {
         func release(_ tag: String, beta: Bool = false, draft: Bool = false) throws -> MochiRelease {
             let json = try JSONSerialization.data(withJSONObject: [
