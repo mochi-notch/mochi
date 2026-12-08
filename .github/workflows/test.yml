@@ -37,6 +37,11 @@ jobs:
       - name: Build and test
         run: ./scripts/test.sh all
 
+      - name: Task and Google client checks
+        run: |
+          bash scripts/test-tasks.sh
+          python3 scripts/tests/test-google-tasks-client.py
+
       - name: Upload test result bundle
         if: always()
         uses: actions/upload-artifact@v7

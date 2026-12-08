@@ -13,6 +13,13 @@ build_number="$(cat BUILD_NUMBER)"
 build="$root/build/dev"
 app="$build/Mochi.app"
 target="${MOCHI_APP_PATH:-/Applications/Mochi.app}"
+google_tasks_client="${MOCHI_GOOGLE_TASKS_CLIENT_FILE:-$root/Mochi/Mochi/Resources/google-tasks-client.json}"
+if [[ -f "$google_tasks_client" ]]; then
+    python3 scripts/prepare-google-tasks-client.py "$google_tasks_client"
+elif [[ -n "${MOCHI_GOOGLE_TASKS_CLIENT_FILE:-}" || "${MOCHI_REQUIRE_GOOGLE_TASKS_CLIENT:-0}" == 1 ]]; then
+    echo 'Google Tasks client missing. Set MOCHI_GOOGLE_TASKS_CLIENT_FILE to the Desktop app JSON.' >&2
+    exit 1
+fi
 sign_identity="${MOCHI_SIGN_IDENTITY:-}"
 if [[ -z "$sign_identity" ]]; then
     if security find-identity -v -p codesigning | grep -q '"Mochi Local Development"'; then
@@ -54,6 +61,13 @@ else
         tail -80 "$build/build.log"; exit 1;
     }
     ditto Mochi/Mochi/Resources "$app/Contents/Resources"
+fi
+# Always stage explicitly: CLT builds must not inherit another build's client
+# from the installed app. Only app registration fields enter the signed bundle.
+if [[ -f "$google_tasks_client" ]]; then
+    python3 scripts/prepare-google-tasks-client.py "$google_tasks_client" "$app/Contents/Resources/google-tasks-client.json"
+else
+    rm -f "$app/Contents/Resources/google-tasks-client.json"
 fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"

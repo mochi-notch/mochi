@@ -108,6 +108,16 @@ nonisolated enum KeychainManager {
 
     // MARK: - Cached OAuth Token
 
+    static func getGoogleTasksConnection() -> String? {
+        readString(service: mochiService, account: "googleTasksConnection", allowInteraction: false)
+    }
+
+    @discardableResult
+    static func setGoogleTasksConnection(_ value: String?) -> Bool {
+        if let value { return saveString(value, service: mochiService, account: "googleTasksConnection") }
+        return deleteItem(service: mochiService, account: "googleTasksConnection")
+    }
+
     // Kept in memory, not mochi's keychain: writing that item prompts again whenever mochi's code
     // signature changes (every update or rebuild). A fresh launch re-reads Claude Code's own item
     // through /usr/bin/security, which doesn't prompt.

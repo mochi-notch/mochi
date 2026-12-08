@@ -5,8 +5,14 @@ struct TasksTabView: View {
 
     @Binding var draft: String?
     @ObservedObject var store: DailyTaskStore = .shared
+    @ObservedObject private var google: GoogleTasksService = .shared
     @FocusState private var composerFocused: Bool
     @State private var showingPriorTasks = false
+    @State private var draftDeadline = Date().addingTimeInterval(3600)
+    @State private var draftHasDeadline = true
+    @State private var editingTask: DailyTask?
+    @State private var showingGoogle = false
+    @State private var previousPin: Bool?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -27,9 +33,17 @@ struct TasksTabView: View {
                 if showingPriorTasks {
                     headerButton("Back", symbol: "chevron.left") { showingPriorTasks = false }
                 } else {
+                    iconButton("Google Tasks", symbol: google.isConnected ? "cloud.fill" : "cloud", color: MochiInk.secondary) {
+                        showingGoogle = true
+                    }
+                    .popover(isPresented: $showingGoogle) { GoogleTasksSettingsView(service: google) }
                     headerButton("Prior Tasks", symbol: "clock.arrow.circlepath") { showingPriorTasks = true }
                     if draft == nil {
-                        headerButton("New Task", symbol: "plus") { draft = "" }
+                        headerButton("New Task", symbol: "plus") {
+                            draftDeadline = Date().addingTimeInterval(3600)
+                            draftHasDeadline = true
+                            draft = ""
+                        }
                     }
                 }
             }
@@ -53,10 +67,26 @@ struct TasksTabView: View {
         }
         .padding(.top, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .popover(item: $editingTask) { task in
+            TaskDeadlineEditor(task: task) { deadline in
+                store.setDeadline(task.id, to: deadline)
+                editingTask = nil
+            }
+        }
+        .onChange(of: showingGoogle) { _, _ in holdPanel() }
+        .onChange(of: editingTask?.id) { _, _ in holdPanel() }
+        .onDisappear { restorePin() }
+        .task {
+            while !Task.isCancelled {
+                google.refreshIfNeeded()
+                do { try await Task.sleep(for: .seconds(300)) } catch { return }
+            }
+        }
     }
 
     private var composer: some View {
-        HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 6) {
             TextField("Task name", text: Binding(
                 get: { draft ?? "" },
                 set: { draft = $0 }
@@ -73,6 +103,16 @@ struct TasksTabView: View {
             iconButton("Discard draft", symbol: "xmark", color: MochiInk.secondary) {
                 closeComposer()
             }
+          }
+          HStack(spacing: 8) {
+              Toggle("Due", isOn: $draftHasDeadline).toggleStyle(.checkbox)
+              if draftHasDeadline {
+                  DatePicker("Deadline", selection: $draftDeadline, displayedComponents: [.date, .hourAndMinute])
+                      .labelsHidden().datePickerStyle(.field)
+              }
+              Spacer(minLength: 0)
+          }
+          .controlSize(.small).panelFont(.caption)
         }
         .padding(.leading, 9)
         .padding(.trailing, 3)
@@ -81,7 +121,7 @@ struct TasksTabView: View {
     }
 
     private func saveTask() {
-        guard let draft, store.add(draft) else { return }
+        guard let draft, store.add(draft, dueAt: draftHasDeadline ? draftDeadline : nil) else { return }
         closeComposer()
     }
 
@@ -141,12 +181,33 @@ struct TasksTabView: View {
                 store.complete(task.id)
             }
 
-            Text(task.title)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(task.title)
                 .panelFont(.body, weight: .medium)
                 .foregroundStyle(MochiInk.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityValue(Text(urgency.label))
+              if let source = task.google {
+                  Text("Google Tasks · \(source.listTitle)")
+                      .panelFont(.caption).foregroundStyle(MochiInk.secondary).lineLimit(1)
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button { editingTask = task } label: {
+                VStack(alignment: .trailing, spacing: 2) {
+                    if let deadline = task.dueAt {
+                        Text(deadline, format: .dateTime.month(.abbreviated).day().hour().minute())
+                    } else { Text("Set deadline") }
+                }
+                .panelFont(.caption).foregroundStyle(MochiInk.secondary)
+                .padding(.vertical, 5).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Edit deadline. Yellow within 3 hours, red within 1 hour.")
+            .accessibilityLabel("Edit deadline for \(task.title)")
+            .accessibilityValue(task.dueAt?.formatted(date: .abbreviated, time: .shortened) ?? "No deadline")
 
             if urgency == .overdue {
                 Text("Overdue")
@@ -164,11 +225,9 @@ struct TasksTabView: View {
 
     private func priorRow(_ task: DailyTask) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "checkmark.circle.fill")
-                .panelIcon(size: 15)
-                .foregroundStyle(TerminalColors.green)
-                .frame(width: 26)
-                .accessibilityHidden(true)
+            iconButton("Mark task incomplete", symbol: "checkmark.circle.fill", color: TerminalColors.green) {
+                store.reopen(task.id)
+            }
 
             Text(task.title)
                 .panelFont(.body, weight: .medium)
@@ -187,6 +246,21 @@ struct TasksTabView: View {
         iconButton("Delete task", symbol: "trash", color: MochiInk.secondary) {
             store.delete(task.id)
         }
+    }
+
+    private func holdPanel() {
+        let manager = NotchPanelManager.shared
+        if showingGoogle || editingTask != nil {
+            if previousPin == nil { previousPin = manager.isPinned }
+            if !manager.isPinned { manager.togglePin() }
+        } else { restorePin() }
+    }
+
+    private func restorePin() {
+        guard let previousPin else { return }
+        let manager = NotchPanelManager.shared
+        if manager.isPinned != previousPin { manager.togglePin() }
+        self.previousPin = nil
     }
 
     private func headerButton(
@@ -228,6 +302,7 @@ struct TasksTabView: View {
 private extension DailyTask.Urgency {
     var accent: Color {
         switch self {
+        case .unscheduled: MochiInk.secondary
         case .fresh: TerminalColors.green
         case .approaching: Color(red: 1, green: 0.82, blue: 0.32)
         case .urgent: TerminalColors.red
@@ -244,10 +319,45 @@ private extension DailyTask.Urgency {
 
     var label: LocalizedStringKey {
         switch self {
-        case .fresh: "Due today"
-        case .approaching: "Due later today"
-        case .urgent: "Due soon"
+        case .unscheduled: "No deadline"
+        case .fresh: "More than 3 hours remaining"
+        case .approaching: "Due within 3 hours"
+        case .urgent: "Due within 1 hour"
         case .overdue: "Overdue"
         }
+    }
+}
+
+private struct TaskDeadlineEditor: View {
+    let task: DailyTask
+    let save: (Date?) -> Void
+    @State private var enabled: Bool
+    @State private var date: Date
+
+    init(task: DailyTask, save: @escaping (Date?) -> Void) {
+        self.task = task
+        self.save = save
+        _enabled = State(initialValue: task.dueAt != nil)
+        _date = State(initialValue: task.dueAt ?? Date().addingTimeInterval(3600))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(task.title).font(.headline).lineLimit(2)
+            Toggle("Set deadline", isOn: $enabled)
+            if enabled {
+                DatePicker("Due", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                    .datePickerStyle(.field)
+            }
+            Text("Yellow within 3 hours. Red within 1 hour. Overdue after the deadline.")
+                .font(.caption).foregroundStyle(.secondary)
+            if task.google != nil {
+                Text("This deadline is saved in Mochi. Google Tasks dates stay unchanged.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack { Spacer(); Button("Save") { save(enabled ? date : nil) }.keyboardShortcut(.defaultAction) }
+        }
+        .padding(16).frame(width: 310)
+        .preferredColorScheme(.dark)
     }
 }

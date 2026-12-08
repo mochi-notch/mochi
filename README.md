@@ -22,13 +22,14 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 - **Home**: the island, your sessions, usage and a Spotify strip. The full player shows synced lyrics beside the controls; expand them (or press **L**) to see only the lyrics, and **Esc** to go back.
 - **Files**: drop files on the notch to keep them on a shelf or AirDrop them.
 - **Calendar**: a month you can click through and the day's events, with **Join** for meeting links.
+- **Tasks**: tasks with editable deadlines, urgency colors and completion history. Click a completed task's checkmark to reopen it. Optional read-only Google Tasks imports use your chosen local time for scheduled dates.
 - **System**: live CPU and memory graphs.
 
 **Settings**
 - Hover timing presets and sliders, haptics, and hiding in full-screen apps.
 - Choose what the closed notch shows, glass strength, which calendars to show, and which agents to connect.
 
-Everything runs on your Mac. Mochi only goes online to download Spotify album art, to look up lyrics on [LRCLIB](https://lrclib.net) (turn off under Settings › Music) and, if you turn it on, for emotion analysis with your own key.
+Mochi runs on your Mac. Features that connect to online services include Spotify album art, lyrics from [LRCLIB](https://lrclib.net), provider usage, update checks, optional Google Tasks imports and optional emotion analysis with your own key. Google Tasks is opt-in; imports are cached locally and do not change the originals. See [Tasks setup](docs/TASKS.md) for details.
 
 ## Requirements
 
@@ -38,8 +39,8 @@ Everything runs on your Mac. Mochi only goes online to download Spotify album ar
 
 ## Download
 
-[Download the latest beta](https://github.com/mktaher/mochi/releases/tag/v1.1.0-beta.1).
-The first beta supports Apple silicon and is not notarized. Release notes include
+[Download the latest beta](https://github.com/mktaher/mochi/releases).
+Beta downloads currently support Apple silicon and are not notarized. Release notes include
 installation details and known limitations.
 
 See [release conventions](docs/RELEASING.md) for versioning, packaging, and the

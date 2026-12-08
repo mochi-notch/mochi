@@ -41,4 +41,11 @@ The detached installer waits for Mochi to quit, moves the current app into a uni
 
 ## Production gate
 
+Google Tasks sign-in uses one registered Mochi desktop client bundled at build
+time. Stable packaging requires that client. Follow [the Google Tasks launch
+checklist](GOOGLE_TASKS_LAUNCH.md): public homepage/privacy policy, domain ownership,
+production audience, required Google verification, and a sign-in test with an
+account outside the test-user list. A bundled testing client does not establish
+public readiness.
+
 Before stable distribution, use a full-source universal Xcode build, Developer ID signing and notarization, verify Gatekeeper acceptance on a separate Mac, and test installation/upgrade, permission recovery, and provider-hook review. Do not work around macOS security checks in the release scripts.

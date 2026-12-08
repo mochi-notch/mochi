@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0-beta.1 — 2026-12-08
+
+### Added
+- Tasks tab with editable date/time deadlines, optional unscheduled tasks, and urgency colors based on time remaining.
+- Optional read-only Google Tasks imports with a bundled sign-in client. This beta requires the Google account to be on Mochi's test-user list.
+- Completion history with a checkmark to reopen completed tasks.
+
+### Fixed
+- Google refreshes preserve local deadlines, completions, reopened tasks, and dismissals.
+- Imported Google dates stay on the correct local calendar day, with a configurable time instead of a midnight cutoff.
+
 ## 1.3.0-beta.1 — 2026-12-08
 
 ### Added

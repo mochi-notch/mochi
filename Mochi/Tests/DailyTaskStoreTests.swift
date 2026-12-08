@@ -4,29 +4,35 @@ import XCTest
 
 @MainActor
 final class DailyTaskStoreTests: XCTestCase {
-    func testLateTaskProgressesThroughAllThreeColorsAndBecomesOverdueAtMidnight() throws {
+    func testUrgencyTracksChosenDeadlineInsteadOfAgeOrMidnight() throws {
         try withStore { store, _ in
             let created = date("2026-12-09T04:57:00Z")
-            XCTAssertTrue(store.add("Send notes", now: created, calendar: calendar))
+            let deadline = created.addingTimeInterval(4 * 3600)
+            XCTAssertTrue(store.add("Send notes", dueAt: deadline, now: created))
             let task = try XCTUnwrap(store.activeTasks.first)
 
-            XCTAssertEqual(task.dueAt, date("2026-12-09T05:00:00Z"))
+            XCTAssertEqual(task.dueAt, deadline)
             XCTAssertEqual(task.urgency(at: created), .fresh)
-            XCTAssertEqual(task.urgency(at: created.addingTimeInterval(59)), .fresh)
-            XCTAssertEqual(task.urgency(at: created.addingTimeInterval(60)), .approaching)
-            XCTAssertEqual(task.urgency(at: created.addingTimeInterval(120)), .urgent)
-            XCTAssertEqual(task.urgency(at: task.dueAt), .overdue)
+            XCTAssertEqual(task.urgency(at: deadline.addingTimeInterval(-10801)), .fresh)
+            XCTAssertEqual(task.urgency(at: deadline.addingTimeInterval(-10800)), .approaching)
+            XCTAssertEqual(task.urgency(at: deadline.addingTimeInterval(-3600)), .urgent)
+            XCTAssertEqual(task.urgency(at: deadline), .overdue)
         }
     }
 
-    func testRolloverRespectsLocalMidnightOnDaylightSavingTransition() throws {
+    func testTasksCanHaveNoDeadlineAndDeadlinesCanBeEdited() throws {
         try withStore { store, _ in
             let created = date("2026-03-08T05:00:00Z")
-            XCTAssertTrue(store.add("Clean up", now: created, calendar: calendar))
+            XCTAssertTrue(store.add("Clean up", now: created))
             let task = try XCTUnwrap(store.activeTasks.first)
 
-            XCTAssertEqual(task.dueAt, date("2026-03-09T04:00:00Z"))
-            XCTAssertEqual(task.dueAt.timeIntervalSince(created), 23 * 60 * 60)
+            XCTAssertNil(task.dueAt)
+            XCTAssertEqual(task.urgency(at: created), .unscheduled)
+            let deadline = date("2026-03-09T14:30:00Z")
+            store.setDeadline(task.id, to: deadline)
+            XCTAssertEqual(store.activeTasks.first?.dueAt, deadline)
+            store.setDeadline(task.id, to: nil)
+            XCTAssertNil(store.activeTasks.first?.dueAt)
         }
     }
 
@@ -34,12 +40,12 @@ final class DailyTaskStoreTests: XCTestCase {
         try withStore { store, defaults in
             let yesterday = date("2026-12-08T23:00:00Z")
             let today = date("2026-12-09T15:00:00Z")
-            XCTAssertFalse(store.add(" \n ", now: yesterday, calendar: calendar))
-            store.add("  Still open  ", now: yesterday, calendar: calendar)
-            store.add("First finished", now: yesterday, calendar: calendar)
-            store.add("Deleted", now: yesterday, calendar: calendar)
-            store.add("New today", now: today, calendar: calendar)
-            store.add("Last finished", now: today, calendar: calendar)
+            XCTAssertFalse(store.add(" \n ", now: yesterday))
+            store.add("  Still open  ", dueAt: yesterday.addingTimeInterval(3600), now: yesterday)
+            store.add("First finished", dueAt: yesterday.addingTimeInterval(3600), now: yesterday)
+            store.add("Deleted", dueAt: yesterday.addingTimeInterval(3600), now: yesterday)
+            store.add("New today", dueAt: today.addingTimeInterval(14400), now: today)
+            store.add("Last finished", dueAt: today.addingTimeInterval(14400), now: today)
 
             let active = store.activeTasks
             XCTAssertEqual(active.map(\.title), ["Still open", "First finished", "Deleted", "New today", "Last finished"])
@@ -80,12 +86,49 @@ final class DailyTaskStoreTests: XCTestCase {
         }
     }
 
+    func testReopeningTaskPreservesDeadlineAndRemovesItFromHistoryAfterReload() throws {
+        try withStore { store, defaults in
+            let deadline = date("2026-12-10T15:30:00Z")
+            store.add("Reopen me", dueAt: deadline)
+            store.add("Keep completed")
+            let reopened = try XCTUnwrap(store.activeTasks.first { $0.title == "Reopen me" })
+            let kept = try XCTUnwrap(store.activeTasks.first { $0.title == "Keep completed" })
+            store.complete(reopened.id)
+            store.complete(kept.id)
+            store.reopen(reopened.id)
+            store.reopen(UUID())
+            let reload = DailyTaskStore(defaults: defaults)
+            XCTAssertEqual(reload.activeTasks.map(\.id), [reopened.id])
+            XCTAssertEqual(reload.activeTasks.first?.dueAt, deadline)
+            XCTAssertEqual(reload.priorTasks.map(\.id), [kept.id])
+        }
+    }
+
+    func testReopeningGoogleTaskSurvivesRefreshOfRemoteCompletion() throws {
+        try withStore { store, defaults in
+            let connectionID = UUID()
+            let remote = GoogleTaskImport(listID: "list", listTitle: "My tasks", taskID: "done",
+                title: "Completed in Google", dueDay: nil, completedAt: .now)
+            store.mergeGoogle([remote], connectionID: connectionID, defaultHour: 18)
+            let completed = try XCTUnwrap(store.priorTasks.first)
+            store.reopen(completed.id)
+            let reload = DailyTaskStore(defaults: defaults)
+            reload.mergeGoogle([remote], connectionID: connectionID, defaultHour: 18)
+            XCTAssertEqual(reload.activeTasks.map(\.id), [completed.id])
+            XCTAssertTrue(reload.priorTasks.isEmpty)
+            reload.complete(completed.id)
+            reload.mergeGoogle([remote], connectionID: connectionID, defaultHour: 18)
+            XCTAssertTrue(reload.activeTasks.isEmpty)
+            XCTAssertEqual(reload.priorTasks.map(\.id), [completed.id])
+        }
+    }
+
     func testHistoryGroupsByLocalCompletionDayWithNewestFirst() throws {
         try withStore { store, defaults in
             let created = date("2026-12-07T18:00:00Z")
-            store.add("Before midnight", now: created, calendar: calendar)
-            store.add("At midnight", now: created, calendar: calendar)
-            store.add("Later that morning", now: created, calendar: calendar)
+            store.add("Before midnight", now: created)
+            store.add("At midnight", now: created)
+            store.add("Later that morning", now: created)
             let tasks = store.activeTasks
             let before = try XCTUnwrap(tasks.first { $0.title == "Before midnight" })
             let midnight = try XCTUnwrap(tasks.first { $0.title == "At midnight" })
@@ -104,6 +147,56 @@ final class DailyTaskStoreTests: XCTestCase {
 
             reloaded.delete(before.id)
             XCTAssertEqual(reloaded.priorTaskDays(calendar: calendar).map(\.date), [date("2026-12-09T05:00:00Z")])
+        }
+    }
+
+    func testLegacyMidnightTasksArePreservedAndRemainEditable() throws {
+        try withStore { _, defaults in
+            struct LegacyTask: Codable {
+                let id: UUID
+                let title: String
+                let createdAt: Date
+                let dueAt: Date
+            }
+            let legacy = LegacyTask(id: UUID(), title: "Existing task", createdAt: .distantPast,
+                dueAt: date("2026-12-09T05:00:00Z"))
+            defaults.set(try JSONEncoder().encode([legacy]), forKey: "dailyTasks")
+            let reloaded = DailyTaskStore(defaults: defaults)
+            XCTAssertEqual(reloaded.activeTasks.first?.id, legacy.id)
+            XCTAssertEqual(reloaded.activeTasks.first?.dueAt, legacy.dueAt)
+            reloaded.setDeadline(legacy.id, to: date("2026-12-09T15:30:00Z"))
+            XCTAssertEqual(DailyTaskStore(defaults: defaults).activeTasks.first?.dueAt, date("2026-12-09T15:30:00Z"))
+        }
+    }
+
+    func testGoogleDatesStayOnTheirCalendarDayAcrossTimeZonesAndDST() throws {
+        XCTAssertEqual(GoogleTaskImport.deadline(day: "2026-03-08", hour: 18, calendar: calendar), date("2026-03-08T22:00:00Z"))
+        XCTAssertEqual(GoogleTaskImport.deadline(day: "2026-11-01", hour: 18, calendar: calendar), date("2026-11-01T23:00:00Z"))
+        XCTAssertNil(GoogleTaskImport.deadline(day: nil, hour: 18, calendar: calendar))
+        XCTAssertNil(GoogleTaskImport.deadline(day: "2026-02-30", hour: 18, calendar: calendar))
+    }
+
+    func testGoogleRefreshPreservesLocalEditsCompletionsAndDismissals() throws {
+        try withStore { store, defaults in
+            let connectionID = UUID()
+            let snapshot = (1...3).map { GoogleTaskImport(listID: "list", listTitle: "My tasks", taskID: "\($0)",
+                title: "Task \($0)", dueDay: "2026-12-09", completedAt: nil) }
+            store.mergeGoogle(snapshot, connectionID: connectionID, defaultHour: 18, calendar: calendar)
+            let first = try XCTUnwrap(store.activeTasks.first { $0.title == "Task 1" })
+            let second = try XCTUnwrap(store.activeTasks.first { $0.title == "Task 2" })
+            let third = try XCTUnwrap(store.activeTasks.first { $0.title == "Task 3" })
+            let chosen = date("2026-12-09T16:45:00Z")
+            store.setDeadline(first.id, to: chosen)
+            store.complete(second.id)
+            store.delete(third.id)
+            let reloaded = DailyTaskStore(defaults: defaults)
+            reloaded.mergeGoogle(snapshot, connectionID: connectionID, defaultHour: 20, calendar: calendar)
+            XCTAssertEqual(reloaded.activeTasks.map(\.id), [first.id])
+            XCTAssertEqual(reloaded.activeTasks.first?.dueAt, chosen)
+            XCTAssertEqual(reloaded.priorTasks.map(\.id), [second.id])
+            reloaded.detachGoogleTasks(connectionID: connectionID)
+            XCTAssertNil(reloaded.activeTasks.first?.google)
+            XCTAssertEqual(reloaded.activeTasks.first?.dueAt, chosen)
         }
     }
 
