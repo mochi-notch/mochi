@@ -117,6 +117,12 @@ struct PanelSettingsView: View {
             EmotionAnalysisSettingsView()
         case .codexAppearance:
             CodexAppearanceSettingsView()
+        case .geminiAppearance:
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Antigravity / Gemini").panelFont(.title, weight: .semibold)
+                Text("Mascot").panelFont(.footnote, weight: .medium)
+                CodexPetPickerView(provider: .gemini)
+            }
         case .claudeAccount(let id):
             ClaudeAccountSettingsView(accountId: id)
         }
@@ -218,7 +224,7 @@ struct PanelSettingsView: View {
             isOn: hooksEnabled(for: provider),
             isAvailable: status != .providerUnavailable,
             toggle: { toggleHooks(for: provider) },
-            open: provider == .codex ? { path.append(.codexAppearance) } : nil
+            open: provider == .codex ? { path.append(.codexAppearance) } : provider == .gemini ? { path.append(.geminiAppearance) } : nil
         )
     }
 

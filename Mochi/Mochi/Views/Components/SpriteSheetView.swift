@@ -73,18 +73,29 @@ struct SpriteSheetView: View {
     var animationStartDate: Date = SpriteAnimationPhase.sharedLoopAnchor
     var repeatsAnimation: Bool = true
     var isMirrored: Bool = false
+    var customAnimation: CodexPetAnimation? = nil
+    var providerEmblem: BuiltInCodexPet? = nil
+    var emblemTask: MochiTask = .idle
 
     @Environment(\.isAnimationPaused) private var isAnimationPaused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / fps, paused: isAnimationPaused)) { timeline in
-            SpriteFrameView(
-                spriteSheet: spriteSheet,
-                frameCount: frameCount,
-                columns: columns,
-                currentFrame: currentFrame(at: timeline.date),
-                isMirrored: isMirrored
-            )
+        if let customAnimation {
+            CodexPetAtlasView(animation: customAnimation, animationStartDate: animationStartDate,
+                              repeats: repeatsAnimation)
+        } else if let providerEmblem {
+            ProviderPetEmblemView(pet: providerEmblem, task: emblemTask)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / fps, paused: isAnimationPaused || reduceMotion)) { timeline in
+                SpriteFrameView(
+                    spriteSheet: spriteSheet,
+                    frameCount: frameCount,
+                    columns: columns,
+                    currentFrame: reduceMotion ? 0 : currentFrame(at: timeline.date),
+                    isMirrored: isMirrored
+                )
+            }
         }
     }
 
@@ -97,6 +108,32 @@ struct SpriteSheetView: View {
         }
 
         return min(frame, frameCount - 1)
+    }
+}
+
+private struct CodexPetAtlasView: View {
+    let animation: CodexPetAnimation
+    let animationStartDate: Date
+    let repeats: Bool
+    @Environment(\.isAnimationPaused) private var isAnimationPaused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: isAnimationPaused || reduceMotion || animation.durations.count == 1)) { timeline in
+            let frame = reduceMotion ? 0 : animation.frame(elapsed: max(0, timeline.date.timeIntervalSince(animationStartDate)), repeats: repeats)
+            GeometryReader { geometry in
+                let width = min(geometry.size.width, geometry.size.height * 192 / 208) * 0.82
+                let height = width * 208 / 192
+                Image(nsImage: animation.image)
+                    .resizable().interpolation(.high)
+                    .frame(width: width * 8, height: height * CGFloat(animation.rows))
+                    .offset(x: -width * CGFloat(frame), y: -height * CGFloat(animation.row))
+                    .frame(width: width, height: height, alignment: .topLeading)
+                    .clipped()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

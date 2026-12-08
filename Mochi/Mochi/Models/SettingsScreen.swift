@@ -5,6 +5,7 @@ enum SettingsScreen: Equatable {
     case appearance
     case emotionAnalysis
     case codexAppearance
+    case geminiAppearance
     case claudeAccount(id: String)
 }
 

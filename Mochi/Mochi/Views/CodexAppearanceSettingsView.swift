@@ -43,27 +43,7 @@ struct CodexAppearanceSettingsView: View {
                 }
             }
             Text("Mascot").panelFont(.footnote, weight: .medium)
-            HStack(spacing: 8) {
-                ForEach(CodexMascot.allCases, id: \.self) { option in
-                    Button {
-                        mascot = option
-                    } label: {
-                        VStack(spacing: 4) {
-                            let state = MochiState(task: .idle, emotion: .happy, spriteFamily: option.spriteFamily)
-                            SpriteSheetView(spriteSheet: state.spriteSheetName, frameCount: state.frameCount,
-                                            columns: state.columns, fps: state.animationFPS)
-                                .frame(width: 64, height: 64)
-                                .accessibilityHidden(true)
-                            Text(option.title).panelFont(.footnote, weight: .medium)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(8)
-                        .background(mascot == option ? MochiFill.primary : MochiFill.tertiary, in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(mascot == option ? .isSelected : [])
-                }
-            }
+            CodexPetPickerView()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

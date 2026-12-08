@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0-beta.1 — 2026-12-08
+
+### Added
+- Independent mascot selectors for Codex, Claude, and Antigravity/Gemini.
+- Custom Codex pet imports with previews, local copies, and recoverable removal.
+- Ember for Claude and Spark for Antigravity/Gemini, alongside the existing provider-specific mascots.
+
+### Fixed
+- Imported pets have extra headroom in the notch so ears and animation poses fit without clipping.
+- Pet animations respect Reduce Motion and pause when the display is asleep or the panel is occluded.
+
 ## 1.2.0-beta.2 — 2026-12-07
 
 ### Added

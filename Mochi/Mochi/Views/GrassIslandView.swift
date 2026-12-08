@@ -316,6 +316,10 @@ private struct GrassSpriteView: View {
     @Environment(\.isAnimationPaused) private var isAnimationPaused
     @Environment(\.panelScale) private var panelScale
     @AppStorage(CodexMascot.preferenceKey) private var codexMascot = CodexMascot.defaultChoice
+    @AppStorage(CodexPetLibrary.selectionKey) private var petSelection = ""
+    @AppStorage("claudePetSelection") private var claudePetSelection = ""
+    @AppStorage("geminiPetSelection") private var geminiPetSelection = ""
+    private let petLibrary = CodexPetLibrary.shared
     @State private var mirroring = SpriteMirroring()
 
     private let swayDuration: Double = 2.0
@@ -329,7 +333,15 @@ private struct GrassSpriteView: View {
     }
 
     var body: some View {
-        let state = state.selectingCodexMascot(codexMascot)
+        let selection: String = switch state.spriteFamily {
+        case .codex: petSelection
+        case .claude: claudePetSelection
+        case .gemini: geminiPetSelection
+        case .terminal: ""
+        }
+        let custom = petLibrary.animation(selection: selection, task: state.task)
+        let emblem = petLibrary.emblem(selection: selection, provider: state.spriteFamily.petProvider)
+        let state = petLibrary.state(state, selection: selection, legacy: codexMascot)
         let motion = GrassSpriteMotion(state: state, reduceMotion: reduceMotion)
         let spriteSize = SpriteLayout.size * SpriteLayout.spriteScale(panelScale: panelScale)
         return TimelineView(.animation(minimumInterval: motion.frameInterval, paused: isAnimationPaused || !motion.isAnimating)) { timeline in
@@ -340,7 +352,10 @@ private struct GrassSpriteView: View {
                 columns: state.columns,
                 fps: state.animationFPS,
                 animationStartDate: SpriteAnimationPhase.variedLoopAnchor(for: sessionId, spriteSheet: state.spriteSheetName),
-                isMirrored: presentation.renderMirrored
+                isMirrored: presentation.renderMirrored,
+                customAnimation: custom,
+                providerEmblem: emblem,
+                emblemTask: state.task
             )
             .frame(width: spriteSize, height: spriteSize)
             .background(alignment: .bottom) {

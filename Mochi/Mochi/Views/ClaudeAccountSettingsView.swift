@@ -49,6 +49,12 @@ struct ClaudeAccountSettingsView: View {
                     .panelFont(.footnote)
                     .foregroundColor(TerminalColors.secondaryText)
             }
+            VStack(alignment: .leading, spacing: 8) {
+                Divider()
+                Text("Mascot for Claude Sessions").panelFont(.footnote, weight: .medium)
+                Text("Applies to all Claude accounts.").panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
+                CodexPetPickerView(provider: .claude)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { nameInput = account?.name ?? "" }
