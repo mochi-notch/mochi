@@ -128,6 +128,39 @@ final class VolumeKeyTests: XCTestCase {
         XCTAssertNil(VolumeKeyInterceptor.decode(data1: (16 << 16) | (0xA << 8)), "play/pause is left alone")
     }
 
+    /// The tap must answer macOS from its own thread without touching the main thread,
+    /// so a busy main thread can never hold up the computer's keyboard and mouse.
+    func testKeyGateDecidesWithoutTheMainThread() async {
+        let gate = VolumeKeyGate()
+        let decisions = await Task.detached {
+            [
+                gate.shouldSwallow(.up, isDown: true),
+                gate.shouldSwallow(.up, isDown: true),   // key repeat
+                gate.shouldSwallow(.up, isDown: false),  // release pairs with the press
+                gate.shouldSwallow(.up, isDown: false),  // a stray release is left alone
+                gate.shouldSwallow(.mute, isDown: true),
+            ]
+        }.value
+        XCTAssertEqual(decisions, [true, true, true, false, true])
+    }
+
+    func testBrightnessKeysPassThroughWhenMochiCannotControlTheDisplay() {
+        let gate = VolumeKeyGate()
+        gate.setBrightnessAvailable(false)
+        XCTAssertFalse(gate.shouldSwallow(.brightnessUp, isDown: true))
+        XCTAssertFalse(gate.shouldSwallow(.brightnessUp, isDown: false))
+        gate.setBrightnessAvailable(true)
+        XCTAssertTrue(gate.shouldSwallow(.brightnessDown, isDown: true))
+        XCTAssertTrue(gate.shouldSwallow(.brightnessDown, isDown: false))
+    }
+
+    func testStoppingForgetsHeldKeys() {
+        let gate = VolumeKeyGate()
+        XCTAssertTrue(gate.shouldSwallow(.down, isDown: true))
+        gate.reset()
+        XCTAssertFalse(gate.shouldSwallow(.down, isDown: false))
+    }
+
     func testBrightnessStepsClampAndSupportFineAdjustment() {
         XCTAssertEqual(BrightnessMonitor.steppedLevel(0.5, up: true, fine: false), 0.5625)
         XCTAssertEqual(BrightnessMonitor.steppedLevel(0.5, up: false, fine: true), 0.484375)

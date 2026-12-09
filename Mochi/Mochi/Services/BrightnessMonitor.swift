@@ -57,6 +57,9 @@ final class BrightnessMonitor: ObservableObject {
         if let value = readLevel() { level = value }
     }
 
+    /// True when Mochi can read, and so change, the built-in display's brightness.
+    var canControl: Bool { readLevel() != nil }
+
     /// Return false if control is unavailable so the key can continue to macOS.
     @discardableResult
     func step(up: Bool, fine: Bool) -> Bool {

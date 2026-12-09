@@ -166,6 +166,70 @@ def mushroom_grotto():
     return scene
 
 
+def snowy_pine(scene, x, base, height, dark, light, snow):
+    """A layered pine whose tiers each carry a cap of snow on the upper edge."""
+    trunk = max(2, height // 9)
+    scene.rect(x - trunk // 2, base - trunk * 2, trunk, trunk * 2, (61, 50, 66))
+    tiers = 4 if height >= 24 else 3
+    tier_height = (height - trunk) // tiers + 3
+    for index in range(tiers):
+        bottom = base - trunk - index * (tier_height - 4)
+        half = round((height // 2.6) * (1 - index / (tiers + 1.2)))
+        top = bottom - tier_height
+        polygon(scene, [(x - half, bottom), (x, top), (x + half + 1, bottom)], dark)
+        polygon(scene, [(x - half + 2, bottom - 1), (x, top + 2), (x, bottom - 1)], light)
+        # Snow sits along the slope and in a drift across the tier's bottom.
+        polygon(scene, [(x - 2, top + 3), (x, top), (x + 3, top + 3), (x + 1, top + 5)], snow)
+        scene.rect(x - half + 1, bottom - 2, half * 2 - 1, 2, snow)
+        scene.rect(x - half + 3, bottom - 3, half - 1, 1, snow)
+
+
+def winter():
+    scene = gradient((22, 30, 62), (128, 146, 186), 70)
+    # Low moon with a soft halo.
+    disk(scene, 238, 26, 17, 17, mix((22, 30, 62), (128, 146, 186), 0.42))
+    disk(scene, 238, 26, 12, 12, (233, 238, 250))
+    disk(scene, 242, 23, 3, 3, (210, 217, 236))
+    disk(scene, 233, 30, 2, 2, (214, 221, 238))
+    rng = random.Random(71)
+    for _ in range(70):
+        x, y = rng.randrange(WIDTH), rng.randrange(2, 40)
+        scene.set(x, y, rng.choice(((150, 162, 205), (190, 200, 232), (235, 240, 252))))
+    # Far mountains with snowy peaks.
+    far = [(0, 58), (28, 40), (46, 49), (78, 27), (104, 47), (132, 38), (163, 55),
+           (196, 33), (222, 50), (258, 36), (300, 52), (300, 104), (0, 104)]
+    polygon(scene, far, (79, 92, 138))
+    for peak_x, peak_y, width in ((28, 40, 7), (78, 27, 11), (132, 38, 8), (196, 33, 10), (258, 36, 9)):
+        polygon(scene, [(peak_x - width, peak_y + width + 1), (peak_x, peak_y),
+                        (peak_x + width + 1, peak_y + width + 1), (peak_x + 3, peak_y + width - 2),
+                        (peak_x - 2, peak_y + width + 2)], (214, 224, 244))
+    # Rolling snowfields, back to front.
+    polygon(scene, [(0, 66), (42, 58), (96, 63), (150, 57), (212, 64), (262, 58), (300, 62),
+                    (300, 104), (0, 104)], (148, 164, 202))
+    for x, base, height in ((14, 69, 22), (36, 66, 16), (172, 64, 18), (190, 66, 24), (286, 66, 20)):
+        snowy_pine(scene, x, base, height, (36, 64, 78), (52, 86, 96), (220, 230, 246))
+    polygon(scene, [(0, 76), (54, 70), (118, 74), (176, 70), (236, 75), (300, 71),
+                    (300, 104), (0, 104)], (180, 194, 226))
+    # A frozen pond in the middle ground.
+    disk(scene, 126, 82, 30, 4, (128, 160, 200))
+    disk(scene, 126, 81, 28, 3, (152, 184, 218))
+    scene.rect(108, 80, 9, 1, (226, 238, 250))
+    scene.rect(132, 82, 6, 1, (226, 238, 250))
+    polygon(scene, [(0, 90), (66, 85), (150, 89), (220, 84), (300, 88), (300, 104), (0, 104)],
+            (204, 214, 238))
+    grain(scene, 64, 160, 88, ((186, 198, 230), (170, 184, 220), (226, 233, 249)))
+    for x, base, height in ((56, 88, 30), (246, 86, 34), (270, 92, 26)):
+        snowy_pine(scene, x, base, height, (28, 54, 68), (44, 78, 88), (238, 243, 252))
+    # Falling snow over the whole scene.
+    rng = random.Random(19)
+    for _ in range(120):
+        x, y = rng.randrange(WIDTH), rng.randrange(HEIGHT - 8)
+        scene.set(x, y, rng.choice(((236, 241, 252), (250, 252, 255), (205, 214, 238))))
+        if rng.random() < 0.18 and x + 1 < WIDTH:
+            scene.set(x + 1, y, (225, 232, 248))
+    return scene
+
+
 def save_scene(name, scene):
     directory = Path(ASSETS) / f"{name}.imageset"
     directory.mkdir(parents=True, exist_ok=True)
@@ -182,5 +246,6 @@ if __name__ == "__main__":
         ("VillageIsland", village),
         ("VoidIsland", void),
         ("MushroomGrottoIsland", mushroom_grotto),
+        ("WinterIsland", winter),
     ):
         save_scene(name, draw())

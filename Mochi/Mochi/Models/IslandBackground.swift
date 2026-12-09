@@ -10,8 +10,9 @@ enum IslandBackground: String, CaseIterable, Identifiable {
     case village
     case void
     case mushroomGrotto
+    case winter
 
-    static let terrains: [IslandBackground] = [.forest, .grassland, .water, .ground, .desert, .village, .void, .mushroomGrotto]
+    static let terrains: [IslandBackground] = [.forest, .grassland, .water, .ground, .desert, .village, .void, .mushroomGrotto, .winter]
 
     var id: String { rawValue }
 
@@ -26,6 +27,7 @@ enum IslandBackground: String, CaseIterable, Identifiable {
         case .village: String(localized: "Village")
         case .void: String(localized: "Void")
         case .mushroomGrotto: String(localized: "Mushroom Grotto")
+        case .winter: String(localized: "Winter")
         }
     }
 
@@ -39,12 +41,13 @@ enum IslandBackground: String, CaseIterable, Identifiable {
         case .village: "VillageIsland"
         case .void: "VoidIsland"
         case .mushroomGrotto: "MushroomGrottoIsland"
+        case .winter: "WinterIsland"
         }
     }
 
     var isPanorama: Bool {
         switch self {
-        case .forest, .desert, .village, .void, .mushroomGrotto: true
+        case .forest, .desert, .village, .void, .mushroomGrotto, .winter: true
         case .automatic, .grassland, .water, .ground: false
         }
     }
