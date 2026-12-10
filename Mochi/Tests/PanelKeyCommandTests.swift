@@ -9,12 +9,12 @@ final class PanelKeyCommandTests: XCTestCase {
         XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_1), modifiers: [.command]), .selectTab(.home))
         XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_2), modifiers: [.command]), .selectTab(.files))
         XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_3), modifiers: [.command]), .selectTab(.calendar))
-        XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_4), modifiers: [.command]), .selectTab(.system))
         XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_5), modifiers: [.command]), .selectTab(.tasks))
     }
 
     func testOtherDigitsDoNotSelectTabs() {
         XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_6), modifiers: [.command]))
+        XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_4), modifiers: [.command]))
         // A plain digit stays a question-option shortcut.
         XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_1), modifiers: []))
     }

@@ -2,9 +2,8 @@ import XCTest
 @testable import Mochi
 
 final class HomeLayoutTests: XCTestCase {
-    func testSwitcherTabsAreHomeFilesCalendarTasks() {
-        XCTAssertEqual(PanelTab.switcherTabs, [.home, .files, .calendar, .tasks])
-        XCTAssertFalse(PanelTab.switcherTabs.contains(.system), "System opens from its own button on the right")
+    func testSwitcherTabsAreHomeCalendarTasks() {
+        XCTAssertEqual(PanelTab.switcherTabs, [.home, .calendar, .tasks])
     }
 
     func testTabSwitchWaitsBrieflyForThePointerToRest() {

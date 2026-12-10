@@ -5,11 +5,8 @@ enum PanelTab: String, CaseIterable {
     case files
     case calendar
     case tasks
-    /// CPU and memory. Opened from the chip button on the right, so not in the left switcher.
-    case system
-
     /// The tabs in the left-hand switcher.
-    static let switcherTabs: [PanelTab] = [.home, .files, .calendar, .tasks]
+    static let switcherTabs: [PanelTab] = [.home, .calendar, .tasks]
 
     var symbol: String {
         switch self {
@@ -17,7 +14,6 @@ enum PanelTab: String, CaseIterable {
         case .files: "tray.and.arrow.down"
         case .calendar: "calendar"
         case .tasks: "checklist"
-        case .system: "cpu"
         }
     }
 
@@ -27,7 +23,6 @@ enum PanelTab: String, CaseIterable {
         case .files: String(localized: "Files")
         case .calendar: String(localized: "Calendar")
         case .tasks: String(localized: "Tasks")
-        case .system: String(localized: "System")
         }
     }
 }

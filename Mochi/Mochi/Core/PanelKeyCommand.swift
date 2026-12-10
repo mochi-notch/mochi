@@ -4,7 +4,7 @@ import Carbon.HIToolbox
 /// Keyboard commands the expanded panel understands. Posted by `NotchPanel` and
 /// received by whichever view owns the matching UI.
 enum PanelKeyCommand: Equatable {
-    /// Command-1 home, Command-2 files, Command-3 calendar, Command-4 system, Command-5 tasks.
+    /// Command-1 home, Command-2 files, Command-3 calendar, Command-5 tasks.
     case selectTab(PanelTab)
     /// Arrow keys, no modifiers.
     case move(MoveDirection)
@@ -27,7 +27,6 @@ enum PanelKeyCommand: Equatable {
             case kVK_ANSI_1: return .selectTab(.home)
             case kVK_ANSI_2: return .selectTab(.files)
             case kVK_ANSI_3: return .selectTab(.calendar)
-            case kVK_ANSI_4: return .selectTab(.system)
             case kVK_ANSI_5: return .selectTab(.tasks)
             default: return nil
             }

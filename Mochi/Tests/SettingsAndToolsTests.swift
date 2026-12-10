@@ -84,35 +84,6 @@ final class CalendarMathTests: XCTestCase {
     }
 }
 
-final class SystemMonitorTests: XCTestCase {
-    func testCPUUsageFromTickDeltas() {
-        let old = SystemMonitor.CPUTicks(user: 100, system: 50, idle: 850, nice: 0)
-        let new = SystemMonitor.CPUTicks(user: 160, system: 70, idle: 870, nice: 0)
-        XCTAssertEqual(SystemMonitor.cpuUsage(from: old, to: new), 0.8, accuracy: 0.0001)
-        XCTAssertEqual(SystemMonitor.cpuUsage(from: new, to: new), 0)
-    }
-
-    func testHistoryKeepsTheLastMinute() {
-        var history: [Double] = []
-        for value in 0..<75 { history = SystemMonitor.appending(Double(value), to: history) }
-        XCTAssertEqual(history.count, SystemMonitor.sampleCount)
-        XCTAssertEqual(history.last, 74)
-    }
-
-    func testRealCountersAreReadable() {
-        XCTAssertNotNil(SystemMonitor.readCPUTicks())
-        XCTAssertGreaterThan(SystemMonitor.readMemoryUsed() ?? 0, 0)
-    }
-
-    func testSparklineFillsFromTheRight() {
-        let points = SparklineView.points(values: [0, 1], capacity: 3, size: CGSize(width: 100, height: 50))
-        XCTAssertEqual(points.count, 2)
-        XCTAssertEqual(points[0].x, 50, accuracy: 0.001)
-        XCTAssertEqual(points[1].x, 100, accuracy: 0.001)
-        XCTAssertLessThan(points[1].y, points[0].y)
-    }
-}
-
 final class VolumeKeyTests: XCTestCase {
     func testDecodesVolumeKeys() {
         let upDown = (0 << 16) | (0xA << 8)

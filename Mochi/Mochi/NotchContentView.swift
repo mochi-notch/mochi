@@ -452,8 +452,6 @@ struct NotchContentView: View {
             return CalendarTabView.panelHeight
         case .tasks:
             return TasksTabView.panelHeight
-        case .system:
-            return SystemStatsView.panelHeight
         case .home:
             if isShowingApprovalPeek {
                 if let measured = measuredHomeOverviewHeight, measured > 0 {
@@ -930,11 +928,11 @@ struct NotchContentView: View {
     private var headerButtons: some View {
         HStack(spacing: 4 * panelScale) {
             PanelHeaderButton(
-                sfSymbol: panelTab == .system ? "cpu.fill" : "cpu",
-                label: String(localized: "CPU and memory"),
+                sfSymbol: panelTab == .files ? "tray.and.arrow.down.fill" : PanelTab.files.symbol,
+                label: PanelTab.files.label,
                 action: {
-                    withAnimation(PanelTabSwitcher.switchAnimation) {
-                        panelTab = panelTab == .system ? .home : .system
+                    withAnimation(accessibilityReduceMotion ? nil : PanelTabSwitcher.switchAnimation) {
+                        panelTab = panelTab == .files ? .home : .files
                     }
                 }
             )

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0-beta.4 — 2026-12-10
+
+### Changed
+- Open the File Shelf from the Files button on the right side of the notch. Command-2 and dragging files onto the notch still open the shelf.
+- Removed the CPU and memory panel.
+
 ## 1.5.0-beta.3 — 2026-12-10
 
 ### Added

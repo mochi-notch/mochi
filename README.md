@@ -20,10 +20,10 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 
 **Tabs** (switch by resting the pointer on them)
 - **Home**: the island, your sessions, usage and a Spotify strip. The full player shows synced lyrics beside the controls; expand them (or press **L**) to see only the lyrics, and **Esc** to go back.
-- **Files**: drop files on the notch to keep them on a shelf or AirDrop them.
 - **Calendar**: a month you can click through and the day's events, with **Join** for meeting links.
 - **Tasks**: tasks with editable deadlines, urgency colors and completion history. Click a completed task's checkmark to reopen it. Optional read-only Google Tasks imports use your chosen local time for scheduled dates.
-- **System**: live CPU and memory graphs.
+
+Click **Files** on the right to open the file shelf. You can also drag files onto the notch to keep them on the shelf or AirDrop them.
 
 **Settings**
 - Hover timing presets and sliders, haptics, and hiding in full-screen apps.
@@ -106,7 +106,7 @@ macOS asks for these only when you use the feature:
 Mochi/Mochi/        App source (SwiftUI + AppKit)
   Core/             Settings, paths, hit-testing
   Models/           Sessions, states, live activities
-  Services/         Hooks, usage, Spotify, calendar, system stats, volume
+  Services/         Hooks, usage, Spotify, calendar, volume
   Views/            Panel, tabs, settings
   Resources/        Hook scripts and pricing data
 Mochi/Tests/        Unit tests

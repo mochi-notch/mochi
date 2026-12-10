@@ -42,14 +42,14 @@ final class NotchWidthTests: XCTestCase {
         XCTAssertEqual(manager.collapsedTrackingRect, usual)
     }
 
-    func testFourTabsFitBesideTheCamera() {
+    func testThreeTabsFitBesideTheCamera() {
         let side = NotchContentView.headerSideWidth(
             contentWidth: NotchConstants.expandedPanelContentWidth,
             notchWidth: 200
         )
         let buttonWidth = PanelTabSwitcher.buttonWidth(availableWidth: side - 4, preferredWidth: 32)
-        let tabs = buttonWidth * 4 + 10
-        XCTAssertGreaterThanOrEqual(buttonWidth, 23)
+        let tabs = buttonWidth * 3 + 8
+        XCTAssertEqual(buttonWidth, 32)
         XCTAssertLessThanOrEqual(tabs + 4, side)
     }
 }

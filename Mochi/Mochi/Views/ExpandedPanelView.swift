@@ -326,7 +326,7 @@ struct ExpandedPanelView: View {
                     FileShelfView()
                         .padding(.horizontal, 12)
                         .padding(.bottom, 10)
-                        .transition(primaryContentTransition)
+                        .transition(reduceMotion ? .identity : primaryContentTransition)
                 }
 
                 if panelTab == .calendar {
@@ -341,13 +341,6 @@ struct ExpandedPanelView: View {
                         .padding(.horizontal, 14)
                         .padding(.bottom, 10)
                         .transition(reduceMotion ? .identity : primaryContentTransition)
-                }
-
-                if panelTab == .system {
-                    SystemStatsView()
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 10)
-                        .transition(primaryContentTransition)
                 }
             }
         }
