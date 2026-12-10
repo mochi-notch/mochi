@@ -19,7 +19,7 @@ nonisolated enum MochiColorTokens {
         return match == .accessibilityHighContrastDarkAqua || match == .accessibilityHighContrastAqua
     }
 
-    /// A dynamic white-with-alpha NSColor that strengthens under Increase Contrast.
+    /// A dynamic white-with-alpha (black in light mode) NSColor that strengthens under Increase Contrast.
     /// `highContrast` is injectable because AppKit won't construct a high-contrast appearance on
     /// request: `NSAppearance(named: .accessibilityHighContrastDarkAqua)` returns plain DarkAqua.
     /// Only the system produces one, when Increase Contrast is on.
@@ -30,8 +30,14 @@ nonisolated enum MochiColorTokens {
     ) -> NSColor {
         NSColor(name: nil, dynamicProvider: { appearance in
             let resolved = MochiColorTokens.alpha(base, increased: increased, highContrast: highContrast(appearance))
-            return NSColor(white: 1, alpha: resolved)
+            // White ink on the dark notch; black ink in a light window such as Settings.
+            return NSColor(white: isDark(appearance) ? 1 : 0, alpha: resolved)
         })
+    }
+
+    /// True for the dark appearances, including their Increase Contrast variants.
+    nonisolated static func isDark(_ appearance: NSAppearance) -> Bool {
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }
 
     /// The same dynamic color as a SwiftUI Color.

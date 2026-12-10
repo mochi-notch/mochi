@@ -27,8 +27,6 @@ struct ExpandedPanelView: View {
     let usageDetailProvider: AgentProvider?
     /// The Claude account whose ring opened the usage page, which can differ from the session in view.
     let usageDetailClaudeAccountId: String?
-    @Binding var showingSettings: Bool
-    @Binding var settingsPath: [SettingsScreen]
     @Binding var showingSessionActivity: Bool
     @Binding var showingUsageDetail: Bool
     @Binding var isActivityCollapsed: Bool
@@ -78,8 +76,6 @@ struct ExpandedPanelView: View {
         codexUsageService: CodexUsageService,
         usageDetailProvider: AgentProvider?,
         usageDetailClaudeAccountId: String? = nil,
-        showingSettings: Binding<Bool>,
-        settingsPath: Binding<[SettingsScreen]>,
         showingSessionActivity: Binding<Bool>,
         showingUsageDetail: Binding<Bool>,
         isActivityCollapsed: Binding<Bool>,
@@ -110,8 +106,6 @@ struct ExpandedPanelView: View {
         self.codexUsageService = codexUsageService
         self.usageDetailProvider = usageDetailProvider
         self.usageDetailClaudeAccountId = usageDetailClaudeAccountId
-        _showingSettings = showingSettings
-        _settingsPath = settingsPath
         _showingSessionActivity = showingSessionActivity
         _showingUsageDetail = showingUsageDetail
         _isActivityCollapsed = isActivityCollapsed
@@ -320,78 +314,48 @@ struct ExpandedPanelView: View {
         )
     }
 
-    private var settingsContentTransition: AnyTransition {
-        .asymmetric(
-            insertion: .modifier(
-                active: PanelSwapTransitionModifier(blur: 12, opacity: 0, xOffset: 22),
-                identity: .identity
-            )
-            .animation(.easeOut(duration: 0.22).delay(0.05)),
-            removal: .modifier(
-                active: PanelSwapTransitionModifier(blur: 8, opacity: 0, xOffset: 10),
-                identity: .identity
-            )
-            .animation(.easeIn(duration: 0.14))
-        )
-    }
-
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                if !showingSettings && panelTab == .home {
+                if panelTab == .home {
                     homeContent(geometry: geometry)
                         .transition(primaryContentTransition)
                 }
 
-                if !showingSettings && panelTab == .files {
+                if panelTab == .files {
                     FileShelfView()
                         .padding(.horizontal, 12)
                         .padding(.bottom, 10)
                         .transition(primaryContentTransition)
                 }
 
-                if !showingSettings && panelTab == .calendar {
+                if panelTab == .calendar {
                     CalendarTabView()
                         .padding(.horizontal, 14)
                         .padding(.bottom, 10)
                         .transition(primaryContentTransition)
                 }
 
-                if !showingSettings && panelTab == .tasks {
+                if panelTab == .tasks {
                     TasksTabView(draft: $taskDraft)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 10)
                         .transition(reduceMotion ? .identity : primaryContentTransition)
                 }
 
-                if !showingSettings && panelTab == .system {
+                if panelTab == .system {
                     SystemStatsView()
                         .padding(.horizontal, 14)
                         .padding(.bottom, 10)
                         .transition(primaryContentTransition)
                 }
-
-                if showingSettings {
-                    PanelSettingsView(path: $settingsPath)
-                        .frame(width: geometry.size.width)
-                        .transition(settingsContentTransition)
-                }
             }
         }
-        .animation(MochiMotion.standard, value: showingSettings)
         .animation(MochiMotion.standard, value: showingUsageDetail)
         .animation(MochiMotion.standard, value: shouldShowSessionPicker)
         .animation(reduceMotion ? nil : MochiMotion.standard, value: panelTab)
         .animation(MochiMotion.standard, value: showingSessionActivity)
         .animation(MochiMotion.panel, value: showingFullPlayer)
-        .onChange(of: showingSettings) { _, isShowing in
-            if !isShowing {
-                settingsPath = []
-            }
-            if isShowing {
-                showingUsageDetail = false
-            }
-        }
     }
 
     @ViewBuilder
@@ -981,7 +945,7 @@ struct ExpandedPanelView: View {
 
     /// Arrow keys walk the home session list; Return opens the highlighted session.
     private func handleHomeKeyCommand(_ command: PanelKeyCommand) {
-        guard panelTab == .home, !showingSettings, !showingSessionActivity, !showingUsageDetail,
+        guard panelTab == .home, !showingSessionActivity, !showingUsageDetail,
               approvalSession == nil, !isShowingLyrics else { return }
         let sessions = sessionStore.sortedSessions
         guard !sessions.isEmpty else { return }

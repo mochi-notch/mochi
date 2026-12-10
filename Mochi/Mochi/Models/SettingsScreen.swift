@@ -1,21 +1,6 @@
-enum SettingsScreen: Equatable {
-    case general
-    case providerHealth
-    case updates
-    case appearance
-    case emotionAnalysis
+/// Pages pushed inside the settings window's Providers pane.
+enum SettingsScreen: Hashable {
     case codexAppearance
     case geminiAppearance
     case claudeAccount(id: String)
-}
-
-enum SettingsBackAction: Equatable {
-    case popScreen
-    case exitSettings
-}
-
-extension SettingsScreen {
-    static func backAction(for path: [SettingsScreen]) -> SettingsBackAction {
-        path.isEmpty ? .exitSettings : .popScreen
-    }
 }

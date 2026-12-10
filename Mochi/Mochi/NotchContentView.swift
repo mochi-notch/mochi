@@ -75,7 +75,6 @@ struct NotchContentView: View {
     @Namespace private var liveActivityNamespace
     @AppStorage(AppSettings.notchLeftContentKey) private var leftContentRaw = NotchSlotContent.ring.rawValue
     @AppStorage(AppSettings.notchRightContentKey) private var rightContentRaw = NotchSlotContent.latest.rawValue
-    @State private var showingPanelSettings = false
     @State private var panelTab: PanelTab = .home
     @ObservedObject private var spotify = SpotifyService.shared
     @State private var showingFullPlayer = false
@@ -100,7 +99,6 @@ struct NotchContentView: View {
     /// Home's measured height (scaled), so the glass ends right below the music strip.
     @State private var measuredHomeOverviewHeight: CGFloat?
     @ObservedObject private var fileShelf = FileShelfStore.shared
-    @State private var settingsPath: [SettingsScreen] = []
     @State private var showingUsageDetail = false
     @State private var usageDetailProvider: AgentProvider?
     @State private var usageDetailClaudeAccountId: String?
@@ -211,7 +209,7 @@ struct NotchContentView: View {
     private var shouldRenderGrassIsland: Bool {
         Self.shouldRenderGrassIsland(
             isExpanded: isExpanded,
-            showingPanelSettings: showingPanelSettings || panelTab != .home || isShowingApprovalPeek || isShowingLyrics,
+            showingPanelSettings: panelTab != .home || isShowingApprovalPeek || isShowingLyrics,
             mode: panelMode,
             keepsGrassIslandRenderedForHandoff: spriteHandoff?.keepsGrassIslandRendered == true
         )
@@ -220,7 +218,7 @@ struct NotchContentView: View {
     private var shouldShowGrassIsland: Bool {
         Self.shouldShowGrassIsland(
             isExpanded: isExpanded,
-            showingPanelSettings: showingPanelSettings || panelTab != .home || isShowingApprovalPeek || isShowingLyrics,
+            showingPanelSettings: panelTab != .home || isShowingApprovalPeek || isShowingLyrics,
             mode: panelMode
         )
     }
@@ -417,7 +415,6 @@ struct NotchContentView: View {
     }
 
     private var shouldShowBackButton: Bool {
-        showingPanelSettings ||
         (showingUsageDetail && panelMode != .islandOnly) ||
         (panelTab == .home && showingSessionActivity && activeSession != nil)
     }
@@ -448,7 +445,6 @@ struct NotchContentView: View {
     }
 
     private var expandedPanelHeight: CGFloat {
-        guard !showingPanelSettings else { return fullPanelHeight }
         switch panelTab {
         case .files:
             return FileShelfView.height(itemCount: fileShelf.items.count)
@@ -524,12 +520,12 @@ struct NotchContentView: View {
     }
 
     private var isShowingApprovalPeek: Bool {
-        isExpanded && panelTab == .home && !showingPanelSettings && approvalPeekSession != nil
+        isExpanded && panelTab == .home && approvalPeekSession != nil
     }
 
     /// Home shows only the lyrics: no forest, sessions or usage, and Escape closes the lyrics first.
     private var isShowingLyrics: Bool {
-        isExpanded && panelTab == .home && !showingPanelSettings && !isShowingApprovalPeek
+        isExpanded && panelTab == .home && !isShowingApprovalPeek
             && !showingUsageDetail && !showingSessionActivity
             && LyricsPresentation.isShowing(
                 fullPlayer: showingFullPlayer,
@@ -541,7 +537,7 @@ struct NotchContentView: View {
 
     /// L on Home: open the player straight onto the lyrics, or go back to the player.
     private func toggleLyricsFromKeyboard() {
-        guard panelTab == .home, !showingPanelSettings, !isShowingApprovalPeek,
+        guard panelTab == .home, !isShowingApprovalPeek,
               !showingUsageDetail, !showingSessionActivity,
               spotify.track != nil, lyrics.state.hasLyrics else { return }
         let show = !isShowingLyrics
@@ -765,7 +761,7 @@ struct NotchContentView: View {
         .onChange(of: isExpanded) { wasExpanded, expanded in
             startSpriteHandoff(
                 for: expanded,
-                keepsGrassIslandRendered: wasExpanded && !showingPanelSettings
+                keepsGrassIslandRendered: wasExpanded
             )
             updateKeyboardFocus(for: expanded)
             if expanded {
@@ -779,8 +775,6 @@ struct NotchContentView: View {
                 openedForApproval = false
             }
             if !expanded {
-                showingPanelSettings = false
-                settingsPath = []
                 showingSessionActivity = false
                 showingUsageDetail = false
                 usageDetailProvider = nil
@@ -796,7 +790,6 @@ struct NotchContentView: View {
             panelManager.setExpandedVisibleHeight(height)
         }
         .onReceive(NotificationCenter.default.publisher(for: .mochiFileDragEntered)) { _ in
-            showingPanelSettings = false
             showingUsageDetail = false
             showingSessionActivity = false
             panelTab = .files
@@ -808,7 +801,6 @@ struct NotchContentView: View {
                 return
             }
             guard case .selectTab(let tab) = command else { return }
-            showingPanelSettings = false
             showingUsageDetail = false
             showingSessionActivity = false
             showingFullPlayer = false
@@ -854,8 +846,6 @@ struct NotchContentView: View {
                         codexUsageService: CodexUsageService.shared,
                         usageDetailProvider: usageDetailProvider,
                         usageDetailClaudeAccountId: usageDetailClaudeAccountId,
-                        showingSettings: $showingPanelSettings,
-                        settingsPath: $settingsPath,
                         showingSessionActivity: $showingSessionActivity,
                         showingUsageDetail: $showingUsageDetail,
                         isActivityCollapsed: $isActivityCollapsed,
@@ -939,37 +929,29 @@ struct NotchContentView: View {
 
     private var headerButtons: some View {
         HStack(spacing: 4 * panelScale) {
-            if !showingPanelSettings {
-                PanelHeaderButton(
-                    sfSymbol: panelTab == .system ? "cpu.fill" : "cpu",
-                    label: String(localized: "CPU and memory"),
-                    action: {
-                        withAnimation(PanelTabSwitcher.switchAnimation) {
-                            panelTab = panelTab == .system ? .home : .system
-                        }
+            PanelHeaderButton(
+                sfSymbol: panelTab == .system ? "cpu.fill" : "cpu",
+                label: String(localized: "CPU and memory"),
+                action: {
+                    withAnimation(PanelTabSwitcher.switchAnimation) {
+                        panelTab = panelTab == .system ? .home : .system
                     }
-                )
-                PanelHeaderButton(
-                    sfSymbol: panelManager.isPinned ? "pin.fill" : "pin",
-                    label: pinButtonLabel,
-                    action: { panelManager.togglePin() }
-                )
-                PanelHeaderButton(
-                    sfSymbol: "gearshape",
-                    label: String(localized: "Settings"),
-                    action: {
-                        haptics.playNavigationTap()
-                        settingsPath = []
-                        showingPanelSettings = true
-                    }
-                )
-            } else {
-                PanelHeaderButton(
-                    sfSymbol: panelManager.isPinned ? "pin.fill" : "pin",
-                    label: pinButtonLabel,
-                    action: { panelManager.togglePin() }
-                )
-            }
+                }
+            )
+            PanelHeaderButton(
+                sfSymbol: panelManager.isPinned ? "pin.fill" : "pin",
+                label: pinButtonLabel,
+                action: { panelManager.togglePin() }
+            )
+            PanelHeaderButton(
+                sfSymbol: "gearshape",
+                label: String(localized: "Settings"),
+                action: {
+                    haptics.playNavigationTap()
+                    SettingsWindowController.shared.show()
+                    if !panelManager.isPinned { panelManager.collapse() }
+                }
+            )
         }
         .padding(.trailing, 8)
     }
@@ -988,14 +970,7 @@ struct NotchContentView: View {
     }
 
     private func goBack() {
-        if showingPanelSettings {
-            switch SettingsScreen.backAction(for: settingsPath) {
-            case .popScreen:
-                settingsPath.removeLast()
-            case .exitSettings:
-                showingPanelSettings = false
-            }
-        } else if showingUsageDetail {
+        if showingUsageDetail {
             showingUsageDetail = false
             usageDetailProvider = nil
         } else if showingSessionActivity {
@@ -1008,7 +983,6 @@ struct NotchContentView: View {
     private func presentPendingAnswer() {
         guard let session = pendingAnswerSession else { return }
         panelTab = .home
-        showingPanelSettings = false
         showingUsageDetail = false
         showingFullPlayer = false
         if session.pendingQuestionResponseContext?.kind == .permissionRequest || session.pendingQuestionResponseContext == nil {
@@ -1040,7 +1014,6 @@ struct NotchContentView: View {
         let current = showingSessionActivity ? sessionStore.selectedSessionId : nil
         guard let nextId = AgentShortcutAction.cycledSessionId(from: current, by: offset, in: ids) else { return }
         panelTab = .home
-        showingPanelSettings = false
         showingUsageDetail = false
         usageDetailProvider = nil
         showingFullPlayer = false
@@ -1316,7 +1289,6 @@ struct NotchContentView: View {
            let artwork = spotify.artwork {
             Button {
                 panelTab = .home
-                showingPanelSettings = false
                 panelManager.expand()
             } label: {
                 Image(nsImage: artwork)

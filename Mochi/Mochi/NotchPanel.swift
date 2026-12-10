@@ -27,6 +27,8 @@ final class NotchPanel: NSPanel {
         backgroundColor = .clear
         acceptsMouseMovedEvents = true
         hasShadow = false
+        // The notch is always black, so its text, controls and menus always draw for dark mode.
+        appearance = NSAppearance(named: .darkAqua)
         isMovable = false
         isExcludedFromWindowsMenu = true
 

@@ -59,6 +59,29 @@ final class MochiColorsTests: XCTestCase {
         }
     }
 
+    /// The settings window follows the system, so in light mode the same tokens draw black ink.
+    func testTokensResolveToBlackWithBaseAlphaInAqua() throws {
+        let appearance = try XCTUnwrap(NSAppearance(named: .aqua))
+        for (token, level) in zip(tokens, levels) {
+            var color: NSColor?
+            appearance.performAsCurrentDrawingAppearance {
+                color = NSColor(token.color).usingColorSpace(.deviceRGB)
+            }
+            let resolved = try XCTUnwrap(color, token.name)
+            XCTAssertEqual(resolved.alphaComponent, level.base, accuracy: 0.01, token.name)
+            XCTAssertEqual(resolved.redComponent, 0, accuracy: 0.01, token.name)
+        }
+    }
+
+    func testTokensStayWhiteInDarkAqua() throws {
+        let appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        var color: NSColor?
+        appearance.performAsCurrentDrawingAppearance {
+            color = NSColor(MochiInk.primary).usingColorSpace(.deviceRGB)
+        }
+        XCTAssertEqual(try XCTUnwrap(color).redComponent, 1, accuracy: 0.01)
+    }
+
     /// AppKit won't build a high-contrast appearance on request (it hands back plain DarkAqua),
     /// so this checks that a dark appearance never reads as high contrast, and the next test
     /// drives the dynamic colour with high contrast forced on.
