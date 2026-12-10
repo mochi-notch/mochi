@@ -6,6 +6,8 @@ nonisolated enum LiveActivity: Int, CaseIterable, Comparable {
     case approval
     /// The volume just changed. Shows for a moment, then hands back.
     case volume
+    /// The charger was connected or removed, or the battery is low or full. Shows for a moment.
+    case battery
     /// A timer is counting down (or just finished).
     case timer
     /// An agent is working: the mascot and usage ring, as before.
@@ -19,6 +21,7 @@ nonisolated enum LiveActivity: Int, CaseIterable, Comparable {
     static func ranked(
         needsApproval: Bool,
         volumeShowing: Bool,
+        batteryShowing: Bool = false,
         timerVisible: Bool,
         agentWorking: Bool,
         musicPlaying: Bool
@@ -26,6 +29,7 @@ nonisolated enum LiveActivity: Int, CaseIterable, Comparable {
         var active: [LiveActivity] = []
         if needsApproval { active.append(.approval) }
         if volumeShowing { active.append(.volume) }
+        if batteryShowing { active.append(.battery) }
         if timerVisible { active.append(.timer) }
         if agentWorking { active.append(.agent) }
         if musicPlaying { active.append(.music) }

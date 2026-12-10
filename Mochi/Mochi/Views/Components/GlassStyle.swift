@@ -6,6 +6,8 @@ nonisolated enum MochiAccent {
     static let peach = Color(red: 1.0, green: 0.78, blue: 0.70)
     static let lavender = Color(red: 0.76, green: 0.71, blue: 1.0)
     static let warning = Color(red: 1.0, green: 0.54, blue: 0.45)
+    /// Charging and a full battery.
+    static let mint = Color(red: 0.60, green: 0.92, blue: 0.68)
 }
 
 /// Blurs whatever is behind the window (the desktop or apps under the notch).

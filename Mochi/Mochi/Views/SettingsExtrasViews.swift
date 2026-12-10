@@ -105,6 +105,7 @@ struct NotchContentSettingsView: View {
             PreferenceToggleRow(icon: "speaker.wave.2", title: "Volume & Brightness", key: MochiPreferences.showVolumeInNotchKey)
             PreferenceToggleRow(icon: "waveform", title: "Music Waveform", key: MochiPreferences.showMusicInNotchKey)
             PreferenceToggleRow(icon: "timer", title: "Timer", key: MochiPreferences.showTimerInNotchKey)
+            PreferenceToggleRow(icon: "battery.75percent", title: "Battery & Charging", key: MochiPreferences.showBatteryInNotchKey)
             PreferenceToggleRow(icon: "hand.raised", title: "Needs Approval", key: MochiPreferences.showApprovalInNotchKey)
         }
     }

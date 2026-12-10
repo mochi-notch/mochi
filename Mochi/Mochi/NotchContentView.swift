@@ -85,11 +85,13 @@ struct NotchContentView: View {
     @AppStorage(MochiPreferences.showVolumeInNotchKey) private var showVolumeInNotch = true
     @AppStorage(MochiPreferences.showMusicInNotchKey) private var showMusicInNotch = true
     @AppStorage(MochiPreferences.showTimerInNotchKey) private var showTimerInNotch = true
+    @AppStorage(MochiPreferences.showBatteryInNotchKey) private var showBatteryInNotch = true
     @AppStorage(MochiPreferences.showApprovalInNotchKey) private var showApprovalInNotch = true
     @AppStorage(MochiPreferences.glassStrengthKey) private var glassStrength = MochiPreferences.defaultGlassStrength
     @ObservedObject private var focusTimer = FocusTimer.shared
     @ObservedObject private var volume = VolumeMonitor.shared
     @ObservedObject private var brightness = BrightnessMonitor.shared
+    @ObservedObject private var battery = BatteryIndicator.shared
     /// The session whose permission request is showing as the approval drop-down.
     @State private var approvalPeekSessionId: String?
     /// True when the panel opened by itself for an approval, so it closes again once answered.
@@ -538,6 +540,7 @@ struct NotchContentView: View {
         LiveActivity.ranked(
             needsApproval: showApprovalInNotch && pendingAnswerSession != nil,
             volumeShowing: showVolumeInNotch && (volume.isShowing || brightness.isShowing),
+            batteryShowing: showBatteryInNotch && battery.isShowing,
             timerVisible: showTimerInNotch && focusTimer.isVisible,
             agentWorking: sessionStore.sortedSessions.contains { $0.isProcessing },
             musicPlaying: showMusicInNotch && spotify.track != nil
@@ -546,6 +549,7 @@ struct NotchContentView: View {
 
     private var primaryActivity: LiveActivity? {
         isExpanded ? nil : (rankedActivities.first == .approval || rankedActivities.first == .volume
+            || rankedActivities.first == .battery
             ? rankedActivities.first
             : (showMusicInNotch && spotify.isShowingTrackChange && isMusicPlaying ? .music : rankedActivities.first))
     }
@@ -594,6 +598,7 @@ struct NotchContentView: View {
         }
         .onChange(of: volume.isShowing) { _, _ in panelManager.refreshIdleMode() }
         .onChange(of: brightness.isShowing) { _, _ in panelManager.refreshIdleMode() }
+        .onChange(of: battery.isShowing) { _, _ in panelManager.refreshIdleMode() }
         .animation(accessibilityReduceMotion ? .none : MochiMotion.standard, value: currentWingWidth)
     }
 
@@ -1044,6 +1049,7 @@ struct NotchContentView: View {
         switch activity {
         case .timer: 40          // ring on the left, "24:13" on the right
         case .volume: 132        // label on the left, level bar and percentage on the right
+        case .battery: 112       // bolt and "Charging" on the left, battery and percentage on the right
         case .approval: 44       // mascot on the left, "Allow?" on the right
         case .agent, .music, nil: 0
         }
@@ -1114,6 +1120,8 @@ struct NotchContentView: View {
             .font(.system(size: PanelTextStyle.headline.rawValue, weight: .semibold))
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
+        case .battery:
+            BatteryWingLabel(event: battery.event, reduceMotion: accessibilityReduceMotion)
         case .timer:
             TimerWingRing(timer: focusTimer)
         case .music:
@@ -1162,6 +1170,8 @@ struct NotchContentView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(showingBrightness ? "Brightness" : "Volume")
             .accessibilityValue("\(Int(((indicatorMuted ? 0 : indicatorLevel) * 100).rounded())) percent")
+        case .battery:
+            BatteryWingLevel(event: battery.event, percent: battery.percent)
         case .timer:
             TimerWingText(timer: focusTimer)
         case .music:
