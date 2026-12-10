@@ -488,9 +488,25 @@ struct NotchContentView: View {
         pendingAnswerSession != nil
     }
 
-    /// The most recent session waiting for an answer, if any.
+    /// The session that has waited longest for an answer, if any.
     private var pendingAnswerSession: SessionData? {
-        sessionStore.sortedSessions.first { !$0.pendingQuestions.isEmpty }
+        sessionStore.approvalQueue.first
+    }
+
+    private var approvalQueueIds: [String] {
+        sessionStore.approvalQueue.map(\.id)
+    }
+
+    private var approvalQueuePosition: ApprovalQueuePosition? {
+        guard let approvalPeekSessionId else { return nil }
+        return ApprovalQueuePosition(currentId: approvalPeekSessionId, queueIds: approvalQueueIds)
+    }
+
+    /// Shows the previous (-1) or next (+1) waiting approval in the drop-down.
+    private func stepApprovalQueue(by offset: Int) {
+        guard let current = approvalPeekSessionId,
+              let next = ApprovalQueuePosition.step(from: current, by: offset, in: approvalQueueIds) else { return }
+        approvalPeekSessionId = next
     }
 
     private var pendingAnswerKey: String? {
@@ -575,7 +591,7 @@ struct NotchContentView: View {
                 return
             }
             UISoundService.shared.play(.approvalArrived)
-            if isExpanded {
+            if isExpanded && approvalPeekSession == nil {
                 presentPendingAnswer()
             } else if showApprovalInNotch && !QuietModeDetector.shouldStayQuiet() {
                 // Drop down on its own, like a phone's live activity.
@@ -585,6 +601,16 @@ struct NotchContentView: View {
         }
         // Once the user hovers into a panel that opened by itself, it can take keyboard focus
         // (number shortcuts, Esc). Clicks are already covered by NotchPanel.sendEvent.
+        .onChange(of: approvalQueueIds) { old, new in
+            // A request joined the line behind one already showing: chime, but keep the card.
+            if new.count > old.count && !old.isEmpty {
+                UISoundService.shared.play(.approvalArrived)
+            }
+            // The card on screen was answered (here or in the terminal) while others still wait.
+            if isExpanded, approvalPeekSessionId != nil, approvalPeekSession == nil, !new.isEmpty {
+                presentPendingAnswer()
+            }
+        }
         .onChange(of: panelManager.hasCursorEnteredExpandedPanel) { _, entered in
             if entered && isExpanded { makePanelKey() }
         }
@@ -828,6 +854,8 @@ struct NotchContentView: View {
                             }
                         },
                         approvalSession: isShowingApprovalPeek ? approvalPeekSession : nil,
+                        approvalQueuePosition: isShowingApprovalPeek ? approvalQueuePosition : nil,
+                        onApprovalStep: { offset in stepApprovalQueue(by: offset) },
                         onApprovalOpenFeed: {
                             if let session = approvalPeekSession {
                                 approvalPeekSessionId = nil
@@ -1105,6 +1133,11 @@ struct NotchContentView: View {
                 .scaleEffect(collapsedHeaderSpriteScale, anchor: .bottom)
                 .frame(width: Self.liveWingWidth(for: .approval), height: notchSize.height)
                 .offset(y: collapsedHeaderSpriteOffsetY)
+                .overlay(alignment: .topLeading) {
+                    if approvalQueueIds.count > 1 {
+                        ApprovalCountBadge(count: approvalQueueIds.count, provider: session.provider)
+                    }
+                }
             }
         case .volume:
             HStack(spacing: 8) {

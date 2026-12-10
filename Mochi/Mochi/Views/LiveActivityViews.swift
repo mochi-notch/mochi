@@ -434,3 +434,53 @@ struct HomeTimerRow: View {
         .frame(height: 34)
     }
 }
+
+/// "1 of 3" above the approval card, with arrows to look at the others waiting.
+struct ApprovalQueueStepper: View {
+    let position: ApprovalQueuePosition
+    let onStep: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("\(position.index + 1) of \(position.count) waiting")
+                .foregroundColor(MochiInk.secondary)
+                .panelFont(.footnote, weight: .medium)
+                .monospacedDigit()
+            Spacer()
+            stepButton("chevron.left", offset: -1, label: "Previous approval")
+            stepButton("chevron.right", offset: 1, label: "Next approval")
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func stepButton(_ symbol: String, offset: Int, label: LocalizedStringKey) -> some View {
+        Button { onStep(offset) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(MochiInk.primary)
+                .frame(width: 22, height: 18)
+                .background(Capsule().fill(MochiFill.primary))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(Text(label))
+    }
+}
+
+/// A small count on the closed notch's mascot when more than one approval is waiting.
+struct ApprovalCountBadge: View {
+    let count: Int
+    let provider: AgentProvider
+
+    var body: some View {
+        Text("\(count)")
+            .font(.system(size: 8, weight: .bold))
+            .monospacedDigit()
+            .foregroundColor(.black.opacity(0.85))
+            .padding(.horizontal, 3.5)
+            .frame(minWidth: 12, minHeight: 12)
+            .background(Capsule().fill(provider.accentColor))
+            .fixedSize()
+            .accessibilityLabel(Text("\(count) approvals waiting"))
+    }
+}

@@ -56,6 +56,10 @@ struct ExpandedPanelView: View {
     var approvalSession: SessionData?
     var onApprovalOpenFeed: () -> Void = {}
     var onApprovalAnswered: () -> Void = {}
+    /// "1 of 3" when more than one approval is waiting; nil otherwise.
+    var approvalQueuePosition: ApprovalQueuePosition?
+    /// Step to the previous (-1) or next (+1) waiting approval.
+    var onApprovalStep: (Int) -> Void = { _ in }
     @ObservedObject private var focusTimer = FocusTimer.shared
     @ObservedObject private var spotify = SpotifyService.shared
     @ObservedObject private var lyrics = LyricsService.shared
@@ -86,9 +90,13 @@ struct ExpandedPanelView: View {
         showingLyrics: Binding<Bool> = .constant(false),
         onHomeOverviewHeight: @escaping (CGFloat) -> Void = { _ in },
         approvalSession: SessionData? = nil,
+        approvalQueuePosition: ApprovalQueuePosition? = nil,
+        onApprovalStep: @escaping (Int) -> Void = { _ in },
         onApprovalOpenFeed: @escaping () -> Void = {},
         onApprovalAnswered: @escaping () -> Void = {}
     ) {
+        self.approvalQueuePosition = approvalQueuePosition
+        self.onApprovalStep = onApprovalStep
         self.onHomeOverviewHeight = onHomeOverviewHeight
         self.approvalSession = approvalSession
         self.onApprovalOpenFeed = onApprovalOpenFeed
@@ -996,18 +1004,25 @@ struct ExpandedPanelView: View {
     /// The approval drop-down: no forest, just the request and the answers.
     private func approvalOverview(_ session: SessionData) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ApprovalPeekView(
-                session: session,
-                canAnswerHere: session.pendingQuestionResponseContext?.kind == .permissionRequest,
-                onAnswer: { index in
-                    _ = sessionStore.answerPendingQuestions(
-                        in: session.sessionKey,
-                        selectedOptionIndexesByQuestion: [0: index]
-                    )
-                    onApprovalAnswered()
-                },
-                onOpenFeed: onApprovalOpenFeed
-            )
+            VStack(alignment: .leading, spacing: 6 * panelScale) {
+                if let approvalQueuePosition {
+                    ApprovalQueueStepper(position: approvalQueuePosition, onStep: onApprovalStep)
+                }
+                ApprovalPeekView(
+                    session: session,
+                    canAnswerHere: session.pendingQuestionResponseContext?.kind == .permissionRequest,
+                    onAnswer: { index in
+                        _ = sessionStore.answerPendingQuestions(
+                            in: session.sessionKey,
+                            selectedOptionIndexesByQuestion: [0: index]
+                        )
+                        onApprovalAnswered()
+                    },
+                    onOpenFeed: onApprovalOpenFeed
+                )
+                // A different request gets a fresh card, so stepping never carries hover or focus over.
+                .id(session.id)
+            }
             .padding(.top, HomeLayout.topPadding * panelScale)
             .padding(.horizontal, 14)
             .background(

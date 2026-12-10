@@ -54,6 +54,8 @@ final class SessionData: Identifiable {
     private(set) var gitPullRequest: GitPullRequest?
     private(set) var pendingQuestions: [PendingQuestion] = []
     private(set) var pendingQuestionResponseContext: PendingQuestionResponseContext?
+    /// When the current question first arrived. Orders the approval queue, oldest first.
+    private(set) var pendingQuestionsSince: Date?
     private(set) var currentSpinnerVerb: String
     private(set) var claudeProcessId: Int?
     /// Raw `CLAUDE_CONFIG_DIR` the session ran with; nil for the default Claude account.
@@ -482,16 +484,27 @@ final class SessionData: Identifiable {
 
     func setPendingQuestions(
         _ questions: [PendingQuestion],
-        responseContext: PendingQuestionResponseContext? = nil
+        responseContext: PendingQuestionResponseContext? = nil,
+        now: Date = Date()
     ) {
+        // A refresh of the same request keeps its place in line; anything else joins the back.
+        let isSameRequest = !pendingQuestions.isEmpty
+            && pendingQuestionResponseContext?.requestId == responseContext?.requestId
+            && pendingQuestions.first?.question == questions.first?.question
+        if questions.isEmpty {
+            pendingQuestionsSince = nil
+        } else if !isSameRequest || pendingQuestionsSince == nil {
+            pendingQuestionsSince = now
+        }
         pendingQuestions = questions
         pendingQuestionResponseContext = responseContext
-        lastActivity = Date()
+        lastActivity = now
     }
 
     func clearPendingQuestions() {
         pendingQuestions = []
         pendingQuestionResponseContext = nil
+        pendingQuestionsSince = nil
     }
 
     func recordPreToolUse(tool: String?, toolInput: [String: Any]?, toolUseId: String?) {

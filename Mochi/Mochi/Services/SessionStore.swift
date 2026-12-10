@@ -69,6 +69,22 @@ final class SessionStore {
         }
     }
 
+    /// Sessions waiting for an answer, the one that has waited longest first. New requests join
+    /// the back, so the card you're reading is never swapped for a newer one.
+    var approvalQueue: [SessionData] {
+        Self.approvalQueue(from: Array(sessions.values))
+    }
+
+    static func approvalQueue(from sessions: [SessionData]) -> [SessionData] {
+        sessions
+            .filter { !$0.pendingQuestions.isEmpty }
+            .sorted { lhs, rhs in
+                let left = lhs.pendingQuestionsSince ?? .distantPast
+                let right = rhs.pendingQuestionsSince ?? .distantPast
+                return left != right ? left < right : lhs.id < rhs.id
+            }
+    }
+
     static let islandSessionLimit = 7
 
     /// The sessions that get a sprite on the island: the selected one, those waiting on the user, the busy ones, then the most recent.
