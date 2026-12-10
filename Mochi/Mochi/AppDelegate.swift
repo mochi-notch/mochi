@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LyricsService.shared.start()
         VolumeMonitor.shared.start()
         BrightnessMonitor.shared.start()
+        BudgetAlertCenter.shared.start()
         VolumeKeyInterceptor.shared.applySetting()
         AppInstaller.acknowledgeLaunch()
         if setup.shouldPresent { SetupGuideController.shared.show() }

@@ -491,3 +491,44 @@ struct ApprovalCountBadge: View {
             .accessibilityLabel(Text("\(count) approvals waiting"))
     }
 }
+
+/// Left wing for a budget alert: a gauge in the provider's colour and "Claude 82%".
+struct BudgetWingLabel: View {
+    let alert: BudgetAlert?
+
+    private var tint: Color {
+        guard let alert else { return .white }
+        if case .spend = alert.kind { return MochiAccent.warning }
+        return alert.isUrgent ? MochiAccent.warning : (alert.provider?.accentColor ?? .white)
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: alert.map { if case .spend = $0.kind { "dollarsign.circle.fill" } else { "gauge.with.dots.needle.67percent" } } ?? "gauge")
+                .foregroundStyle(tint)
+            Text(alert?.title ?? "")
+                .lineLimit(1)
+                .fixedSize()
+                .monospacedDigit()
+        }
+        .font(.system(size: PanelTextStyle.headline.rawValue, weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Right wing for a budget alert: when the window resets, or today's spend against the budget.
+struct BudgetWingDetail: View {
+    let alert: BudgetAlert?
+
+    var body: some View {
+        Text(alert?.detail ?? "")
+            .font(.system(size: PanelTextStyle.body.rawValue, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(MochiInk.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}

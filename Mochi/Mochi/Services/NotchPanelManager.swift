@@ -315,6 +315,7 @@ final class NotchPanelManager {
             // So do the timer and the volume level, when they show in the notch.
             && !(FocusTimer.shared.isVisible && MochiPreferences.bool(MochiPreferences.showTimerInNotchKey, in: userDefaults))
             && !((VolumeMonitor.shared.isShowing || BrightnessMonitor.shared.isShowing) && MochiPreferences.bool(MochiPreferences.showVolumeInNotchKey, in: userDefaults))
+            && !BudgetAlertCenter.shared.isShowing
 
         if !cachedShouldUseCompactIdle {
             cancelPendingHoverExitTask()

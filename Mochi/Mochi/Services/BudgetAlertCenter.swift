@@ -1,0 +1,138 @@
+import Combine
+import Foundation
+
+/// Watches Claude and Codex usage windows and today's spend, and shows a short notch moment the
+/// first time a window passes 80% or 95%, or today's spend passes the daily budget. Each warning
+/// fires once per window (or day) and is remembered across launches.
+@MainActor
+final class BudgetAlertCenter: ObservableObject {
+    static let shared = BudgetAlertCenter()
+
+    @Published private(set) var alert: BudgetAlert?
+    @Published private(set) var isShowing = false
+    private(set) var lastChangedAt = Date.distantPast
+
+    private let defaults: UserDefaults
+    private let displayDuration: Duration
+    private var timer: Timer?
+    private var hideTask: Task<Void, Never>?
+    private var pending: [BudgetAlert] = []
+
+    static let firedKeysKey = "budgetAlertFiredKeys"
+    static let checkInterval: TimeInterval = 60
+
+    init(defaults: UserDefaults = .standard, displayDuration: Duration = .seconds(5)) {
+        self.defaults = defaults
+        self.displayDuration = displayDuration
+    }
+
+    func start() {
+        guard timer == nil else { return }
+        // Let the usage services and cost scans load before the first look.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            self?.check()
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.check() }
+        }
+    }
+
+    struct Snapshot {
+        var claudeFiveHour: QuotaPeriod?
+        var claudeWeekly: QuotaPeriod?
+        var codexFiveHour: QuotaPeriod?
+        var codexWeekly: QuotaPeriod?
+        var todaySpendUSD: Double
+        var day: String
+
+        @MainActor static func current(now: Date = Date()) -> Snapshot {
+            let claude = ClaudeUsageService.shared
+            let codex = CodexUsageService.shared
+            // Stale numbers are held over from an earlier window and could warn about the past.
+            return Snapshot(
+                claudeFiveHour: claude.isUsageStale ? nil : claude.currentUsage,
+                claudeWeekly: claude.isWeeklyUsageHeldOver ? nil : claude.currentWeeklyUsage,
+                codexFiveHour: codex.isUsageStale ? nil : codex.currentUsage,
+                codexWeekly: codex.isUsageStale ? nil : codex.currentWeeklyUsage,
+                todaySpendUSD: (CostHistoryStore.shared.report?.todayCostUSD ?? 0)
+                    + (CostHistoryStore.sharedCodex.report?.todayCostUSD ?? 0),
+                day: BudgetAlertCenter.dayString(now)
+            )
+        }
+    }
+
+    func check(_ snapshot: Snapshot? = nil) {
+        let snapshot = snapshot ?? .current()
+        var fired = Set(defaults.stringArray(forKey: Self.firedKeysKey) ?? [])
+        var found: [BudgetAlert] = []
+
+        let usageAlertsOn = MochiPreferences.bool(MochiPreferences.usageAlertsEnabledKey, in: defaults)
+        let windows: [(AgentProvider, BudgetAlert.Period, QuotaPeriod?)] = [
+            (.claude, .fiveHour, snapshot.claudeFiveHour),
+            (.claude, .weekly, snapshot.claudeWeekly),
+            (.codex, .fiveHour, snapshot.codexFiveHour),
+            (.codex, .weekly, snapshot.codexWeekly),
+        ]
+        // Keys worth keeping: every threshold of each open window, plus whatever we already
+        // remembered for windows we couldn't read this time (so a stale refresh never re-warns).
+        var keep = Set<String>()
+        for (provider, period, quota) in windows {
+            if let quota, !quota.isExpired {
+                for threshold in BudgetAlert.usageThresholds {
+                    keep.insert(BudgetAlert.usageKey(provider: provider, period: period, threshold: threshold, resetsAt: quota.resetsAt))
+                }
+                if usageAlertsOn,
+                   let result = BudgetAlert.usageAlert(provider: provider, period: period, quota: quota, alreadyFired: fired) {
+                    fired.insert(result.key)
+                    fired.formUnion(result.alsoFired)
+                    found.append(result.alert)
+                }
+            } else {
+                keep.formUnion(fired.filter { $0.hasPrefix("usage|\(provider.rawValue)|\(period.rawValue)|") })
+            }
+        }
+
+        let budget = MochiPreferences.dailyBudgetUSD(in: defaults)
+        if let result = BudgetAlert.spendAlert(todayUSD: snapshot.todaySpendUSD, budgetUSD: budget, day: snapshot.day, alreadyFired: fired) {
+            fired.insert(result.key)
+            found.append(result.alert)
+        }
+        fired = BudgetAlert.pruned(fired, today: snapshot.day, liveUsageKeys: keep)
+
+        defaults.set(Array(fired).sorted(), forKey: Self.firedKeysKey)
+        // Most urgent first; the rest follow one after another.
+        pending.append(contentsOf: found.sorted { $0.isUrgent && !$1.isUrgent })
+        showNextIfIdle()
+    }
+
+    private func showNextIfIdle() {
+        guard !isShowing, !pending.isEmpty else { return }
+        let next = pending.removeFirst()
+        alert = next
+        lastChangedAt = Date()
+        isShowing = true
+        react(to: next)
+        hideTask?.cancel()
+        hideTask = Task { [weak self, displayDuration] in
+            try? await Task.sleep(for: displayDuration)
+            guard !Task.isCancelled, let self else { return }
+            self.isShowing = false
+            try? await Task.sleep(for: .milliseconds(400))
+            self.showNextIfIdle()
+        }
+    }
+
+    /// The buddies look worried: sad near a limit, sobbing at 95% or over budget.
+    private func react(to alert: BudgetAlert) {
+        let emotion = alert.isUrgent ? MochiEmotion.sob : .sad
+        for session in SessionStore.shared.sortedSessions where alert.provider == nil || session.provider == alert.provider {
+            session.emotionState.recordEmotion(emotion.rawValue, intensity: 0.9, prompt: "")
+        }
+    }
+
+    nonisolated static func dayString(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+}

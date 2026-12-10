@@ -106,7 +106,37 @@ struct NotchContentSettingsView: View {
             PreferenceToggleRow(icon: "waveform", title: "Music Waveform", key: MochiPreferences.showMusicInNotchKey)
             PreferenceToggleRow(icon: "timer", title: "Timer", key: MochiPreferences.showTimerInNotchKey)
             PreferenceToggleRow(icon: "hand.raised", title: "Needs Approval", key: MochiPreferences.showApprovalInNotchKey)
+            PreferenceToggleRow(icon: "gauge.with.dots.needle.67percent", title: "Usage Limit Warnings", key: MochiPreferences.usageAlertsEnabledKey)
+            DailyBudgetRow()
         }
+    }
+}
+
+/// A daily spending budget for Claude and Codex combined, in $5 steps. Zero turns it off.
+struct DailyBudgetRow: View {
+    @AppStorage(MochiPreferences.dailyBudgetUSDKey) private var budget = 0.0
+
+    static let maximum = 200.0
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Daily Budget")
+                .foregroundColor(TerminalColors.secondaryText)
+                .panelFont(.caption)
+                .frame(width: 72, alignment: .leading)
+            Slider(
+                value: Binding(get: { min(budget, Self.maximum) }, set: { budget = ($0 / 5).rounded() * 5 }),
+                in: 0...Self.maximum
+            )
+            .controlSize(.mini)
+            .tint(MochiAccent.lavender)
+            Text(budget > 0 ? BudgetAlert.money(budget) : String(localized: "Off"))
+                .foregroundColor(TerminalColors.primaryText)
+                .monospacedDigit()
+                .panelFont(.caption, weight: .medium)
+                .frame(width: 48, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
