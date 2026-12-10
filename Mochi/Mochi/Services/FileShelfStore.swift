@@ -13,6 +13,8 @@ extension Notification.Name {
 /// saved to a small JSON file in Application Support so the shelf survives relaunches.
 @MainActor
 final class FileShelfStore: ObservableObject {
+    // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+    nonisolated deinit {}
     static let shared = FileShelfStore()
 
     enum DropZone: Equatable {

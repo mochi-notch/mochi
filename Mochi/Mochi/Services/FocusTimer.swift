@@ -4,6 +4,8 @@ import Combine
 /// A simple countdown that lives in the notch. Started from the timer button in the panel header.
 @MainActor
 final class FocusTimer: ObservableObject {
+    // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+    nonisolated deinit {}
     static let shared = FocusTimer()
 
     nonisolated static let presetMinutes = [5, 10, 15, 25, 45, 60]

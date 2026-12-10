@@ -2,6 +2,18 @@ import XCTest
 @testable import Mochi
 
 final class CodexPermissionModeReaderTests: XCTestCase {
+    func testRewrittenRolloutCannotKeepPreviousHumanApprovalRouting() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let reader = CodexPermissionModeReader()
+        for reviewer in ["auto_review", "user", "guardian_subagent", "unknown"] {
+            let data = try JSONSerialization.data(withJSONObject: ["type": "turn_context", "payload": [
+                "approvals_reviewer": reviewer, "approval_policy": "on-request"
+            ]], options: .sortedKeys) + Data([10])
+            try data.write(to: path)
+            XCTAssertEqual(reader.requiresManualApproval(forTranscriptAt: path.path), reviewer == "user")
+        }
+    }
     private var directory: URL!
     private var rollout: URL!
     private var reader: CodexPermissionModeReader!
@@ -132,7 +144,9 @@ final class CodexPermissionModeReaderTests: XCTestCase {
         try append(appended)
 
         XCTAssertEqual(reader.mode(forTranscriptAt: rollout.path), CodexPermissionMode.fullAccess)
-        XCTAssertEqual(reader.bytesReadForTesting() - bytesAfterFirstRead, appended.utf8.count)
+        // Two bounded checkpoints protect against a rewritten/replaced rollout
+        // being mistaken for append-only data.
+        XCTAssertLessThanOrEqual(reader.bytesReadForTesting() - bytesAfterFirstRead, appended.utf8.count + 512)
     }
 
     func testAppendedLinesWithoutTurnContextKeepPreviousMode() throws {

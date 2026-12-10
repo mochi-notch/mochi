@@ -489,6 +489,8 @@ nonisolated enum T3CodeSQLiteReader {
 
 @MainActor
 final class T3CodeSessionMonitor {
+    // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+    nonisolated deinit {}
     static let shared = T3CodeSessionMonitor()
     nonisolated static let bundleIdentifier = "com.t3tools.t3code"
 

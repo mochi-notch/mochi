@@ -6,6 +6,8 @@ import Foundation
 /// fires once per window (or day) and is remembered across launches.
 @MainActor
 final class BudgetAlertCenter: ObservableObject {
+    // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+    nonisolated deinit {}
     static let shared = BudgetAlertCenter()
 
     @Published private(set) var alert: BudgetAlert?

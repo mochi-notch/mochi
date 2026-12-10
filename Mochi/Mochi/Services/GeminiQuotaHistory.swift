@@ -10,6 +10,8 @@ nonisolated struct GeminiQuotaSample: Codable, Equatable, Identifiable, Sendable
 
 /// Quota observations, not token totals or billable spend. Never interpolates missing history.
 @MainActor final class GeminiQuotaHistory {
+    // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+    nonisolated deinit {}
     private let defaults: UserDefaults
     private let key = "geminiQuotaHistory.v1"
     private(set) var samples: [GeminiQuotaSample]

@@ -4,6 +4,8 @@ import CryptoKit
 
 @MainActor @Observable
 final class CodexPetLibrary {
+    // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+    nonisolated deinit {}
     static let shared = CodexPetLibrary()
     static let selectionKey = "codexPetSelection"
     static func selectionKey(for provider: AgentProvider) -> String {

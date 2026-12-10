@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 nonisolated enum CodexPermissionMode {
     static let readOnly = "codexReadOnly"
@@ -38,6 +39,9 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
         var scannedThrough: UInt64
         var mode: String?
         var requiresManualApproval = false
+        var fileID: UInt64?
+        var modification: String?
+        var checkpoint = Data()
     }
 
     private let lock = NSLock()
@@ -57,16 +61,25 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
         guard !path.isEmpty, let handle = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? handle.close() }
         guard let size = try? handle.seekToEnd() else { return nil }
+        var metadata = stat()
+        guard fstat(handle.fileDescriptor, &metadata) == 0 else { return nil }
+        let fileID = UInt64(metadata.st_ino)
+        let modification = "\(metadata.st_mtimespec.tv_sec):\(metadata.st_mtimespec.tv_nsec)"
 
         let cached = lock.withLock { cache[path] }
-        let entry: CacheEntry
-        if let cached, cached.scannedThrough == size {
+        var entry: CacheEntry
+        if let cached, cached.fileID == fileID, cached.modification == modification, cached.scannedThrough == size {
             return cached
-        } else if let cached, cached.scannedThrough < size {
+        } else if let cached, cached.fileID == fileID, cached.scannedThrough < size,
+                  read(handle, from: cached.scannedThrough - UInt64(cached.checkpoint.count), count: cached.checkpoint.count) == cached.checkpoint {
             entry = scanForward(handle, from: cached.scannedThrough, to: size, previous: cached)
         } else {
             entry = scanBackward(handle, size: size)
         }
+        entry.fileID = fileID
+        entry.modification = modification
+        let count = Int(min(entry.scannedThrough, 256))
+        entry.checkpoint = read(handle, from: entry.scannedThrough - UInt64(count), count: count)
         lock.withLock { cache[path] = entry }
         return entry
     }

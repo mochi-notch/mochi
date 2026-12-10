@@ -22,6 +22,8 @@ struct SpotifyTrack: Equatable {
 /// (lyrics are looked up separately by LyricsService).
 @MainActor
 final class SpotifyService: ObservableObject {
+    // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+    nonisolated deinit {}
     nonisolated static let integrationEnabledKey = "spotifyIntegrationEnabled"
     static var integrationEnabled: Bool {
         UserDefaults.standard.object(forKey: integrationEnabledKey) as? Bool ?? true

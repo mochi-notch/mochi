@@ -6,6 +6,8 @@ import Darwin
 /// show the indicator; automatic brightness changes never open or prolong it.
 @MainActor
 final class BrightnessMonitor: ObservableObject {
+    // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+    nonisolated deinit {}
     static let shared = BrightnessMonitor()
     @Published private(set) var level: Float = 0
     @Published private(set) var isShowing = false
