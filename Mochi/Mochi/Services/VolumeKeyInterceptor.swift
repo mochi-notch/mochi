@@ -8,6 +8,11 @@ private let logger = Logger(subsystem: "com.mktaher.mochi", category: "VolumeKey
 /// When popup replacement is on, Mochi handles volume, mute and display brightness
 /// before macOS sees the keys, changes the level itself, and only the notch shows it.
 /// Needs Accessibility permission. If Mochi quits, the keys go straight back to macOS.
+///
+/// WHY a separate thread: an active tap at the HID level sits in front of every input event
+/// on the Mac. While macOS waits for the tap's answer, the keyboard and mouse wait too. The tap
+/// therefore runs on its own thread and answers at once from `VolumeKeyGate`; the volume and
+/// brightness changes themselves happen later on the main thread.
 @MainActor
 final class VolumeKeyInterceptor: ObservableObject {
     static let shared = VolumeKeyInterceptor()
@@ -20,10 +25,10 @@ final class VolumeKeyInterceptor: ObservableObject {
 
     @Published private(set) var status: Status = .off
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var tapThread: VolumeKeyTapThread?
     private var permissionPoll: Timer?
-    private var consumedKeys: Set<VolumeKey> = []
+    private var screenObserver: NSObjectProtocol?
+    let gate = VolumeKeyGate()
 
     /// Matches the setting: starts or stops intercepting.
     func applySetting() {
@@ -52,7 +57,7 @@ final class VolumeKeyInterceptor: ObservableObject {
     }
 
     private func start(promptIfNeeded: Bool) {
-        guard tap == nil else { return }
+        guard tapThread == nil else { return }
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: promptIfNeeded] as CFDictionary
         guard AXIsProcessTrustedWithOptions(options) else {
             status = .needsPermission
@@ -62,40 +67,41 @@ final class VolumeKeyInterceptor: ObservableObject {
         permissionPoll?.invalidate()
         permissionPoll = nil
 
-        let mask = CGEventMask(1 << 14) // NX_SYSDEFINED: media and special keys
-        guard let tap = CGEvent.tapCreate(
-            tap: .cghidEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: volumeKeyTapCallback,
-            userInfo: nil
-        ) else {
+        refreshBrightnessAvailability()
+        guard let thread = VolumeKeyTapThread.start(gate: gate) else {
             logger.error("Could not create the volume and brightness key tap")
             status = .needsPermission
             return
         }
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        self.tap = tap
-        runLoopSource = source
+        tapThread = thread
+        if screenObserver == nil {
+            screenObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification,
+                object: nil,
+                queue: .main
+            ) { _ in
+                MainActor.assumeIsolated { VolumeKeyInterceptor.shared.refreshBrightnessAvailability() }
+            }
+        }
         status = .active
         logger.info("Handling the volume and brightness keys")
+    }
+
+    /// Brightness keys are only swallowed while Mochi can actually change the built-in display.
+    private func refreshBrightnessAvailability() {
+        gate.setBrightnessAvailable(BrightnessMonitor.shared.canControl)
     }
 
     private func stop() {
         permissionPoll?.invalidate()
         permissionPoll = nil
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
+        tapThread?.stop()
+        tapThread = nil
+        gate.reset()
+        if let screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+            self.screenObserver = nil
         }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
-        tap = nil
-        consumedKeys.removeAll()
-        runLoopSource = nil
         status = .off
     }
 
@@ -112,13 +118,9 @@ final class VolumeKeyInterceptor: ObservableObject {
         }
     }
 
-    fileprivate func reenableTap() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-    }
-
     // MARK: Key decoding
 
-    enum VolumeKey: Hashable {
+    nonisolated enum VolumeKey: Hashable, Sendable {
         case up, down, mute, brightnessUp, brightnessDown
     }
 
@@ -138,7 +140,8 @@ final class VolumeKeyInterceptor: ObservableObject {
         return (key, keyState == 0xA)
     }
 
-    /// Handles a press. Option+Shift gives fine steps, like macOS, as does the setting.
+    /// Handles a press on the main thread, after the tap has already answered macOS.
+    /// Option+Shift gives fine steps, like macOS, as does the setting.
     @discardableResult
     func handle(_ key: VolumeKey, modifiers: NSEvent.ModifierFlags) -> Bool {
         let volume = VolumeMonitor.shared
@@ -156,25 +159,106 @@ final class VolumeKeyInterceptor: ObservableObject {
         }
         return true
     }
+}
 
-    /// Pair releases with consumed presses, including repeated key-down events.
-    func intercept(_ key: VolumeKey, isDown: Bool, modifiers: NSEvent.ModifierFlags) -> Bool {
-        guard isDown else { return consumedKeys.remove(key) != nil }
-        let handled = handle(key, modifiers: modifiers)
-        if handled { consumedKeys.insert(key) }
-        return handled || consumedKeys.contains(key)
+/// Decides, without the main thread, whether the tap swallows a key. Thread-safe.
+nonisolated final class VolumeKeyGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var consumedKeys: Set<VolumeKeyInterceptor.VolumeKey> = []
+    private var brightnessAvailable = true
+
+    func setBrightnessAvailable(_ available: Bool) {
+        lock.withLock { brightnessAvailable = available }
+    }
+
+    func reset() {
+        lock.withLock { consumedKeys.removeAll() }
+    }
+
+    /// Presses Mochi can handle are swallowed (repeats included); a release is swallowed only
+    /// when its press was, so macOS never sees half of a key press.
+    func shouldSwallow(_ key: VolumeKeyInterceptor.VolumeKey, isDown: Bool) -> Bool {
+        lock.withLock {
+            guard isDown else { return consumedKeys.remove(key) != nil }
+            switch key {
+            case .brightnessUp, .brightnessDown:
+                guard brightnessAvailable else { return false }
+            case .up, .down, .mute:
+                break
+            }
+            consumedKeys.insert(key)
+            return true
+        }
     }
 }
 
-/// Consume handled level keys; unsupported brightness control falls back to macOS.
+/// Owns the event tap and the thread whose run loop serves it.
+nonisolated final class VolumeKeyTapThread: @unchecked Sendable {
+    let gate: VolumeKeyGate
+    private(set) var tap: CFMachPort?
+    private var runLoop: CFRunLoop?
+    private var thread: Thread?
+
+    private init(gate: VolumeKeyGate) {
+        self.gate = gate
+    }
+
+    /// Creates the tap and starts serving it on a dedicated thread. Nil if macOS refuses the tap.
+    static func start(gate: VolumeKeyGate) -> VolumeKeyTapThread? {
+        let owner = VolumeKeyTapThread(gate: gate)
+        let mask = CGEventMask(1 << 14) // NX_SYSDEFINED: media and special keys
+        guard let tap = CGEvent.tapCreate(
+            tap: .cghidEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: volumeKeyTapCallback,
+            userInfo: Unmanaged.passUnretained(owner).toOpaque()
+        ) else { return nil }
+        owner.tap = tap
+
+        let ready = DispatchSemaphore(value: 0)
+        let thread = Thread { [owner] in
+            guard let tap = owner.tap else { ready.signal(); return }
+            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+            owner.runLoop = CFRunLoopGetCurrent()
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            ready.signal()
+            CFRunLoopRun()
+            CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
+        }
+        thread.name = "com.mktaher.mochi.volume-key-tap"
+        thread.qualityOfService = .userInteractive
+        owner.thread = thread
+        thread.start()
+        ready.wait()
+        return owner
+    }
+
+    func stop() {
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
+        if let runLoop { CFRunLoopStop(runLoop) }
+        tap = nil
+        runLoop = nil
+        thread = nil
+    }
+}
+
+/// Runs on the tap thread. Answers macOS immediately; the level change is queued to the main thread.
 nonisolated private func volumeKeyTapCallback(
     proxy: CGEventTapProxy,
     type: CGEventType,
     event: CGEvent,
     userInfo: UnsafeMutableRawPointer?
 ) -> Unmanaged<CGEvent>? {
+    guard let userInfo else { return Unmanaged.passUnretained(event) }
+    let owner = Unmanaged<VolumeKeyTapThread>.fromOpaque(userInfo).takeUnretainedValue()
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        MainActor.assumeIsolated { VolumeKeyInterceptor.shared.reenableTap() }
+        if let tap = owner.tap { CGEvent.tapEnable(tap: tap, enable: true) }
         return Unmanaged.passUnretained(event)
     }
     guard type.rawValue == 14,
@@ -183,9 +267,17 @@ nonisolated private func volumeKeyTapCallback(
           let decoded = VolumeKeyInterceptor.decode(data1: nsEvent.data1) else {
         return Unmanaged.passUnretained(event)
     }
-    let modifiers = nsEvent.modifierFlags
-    let handled = MainActor.assumeIsolated {
-        VolumeKeyInterceptor.shared.intercept(decoded.key, isDown: decoded.isDown, modifiers: modifiers)
+    guard owner.gate.shouldSwallow(decoded.key, isDown: decoded.isDown) else {
+        return Unmanaged.passUnretained(event)
     }
-    return handled ? nil : Unmanaged.passUnretained(event)
+    if decoded.isDown {
+        let key = decoded.key
+        let modifiers = nsEvent.modifierFlags
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                _ = VolumeKeyInterceptor.shared.handle(key, modifiers: modifiers)
+            }
+        }
+    }
+    return nil
 }
