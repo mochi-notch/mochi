@@ -152,6 +152,10 @@ nonisolated struct GlobalShortcut: Equatable, Sendable {
         UInt32(kVK_Return): "↩",
         UInt32(kVK_Tab): "⇥",
         UInt32(kVK_Delete): "⌫",
-        UInt32(kVK_Escape): "⎋"
+        UInt32(kVK_Escape): "⎋",
+        UInt32(kVK_LeftArrow): "←",
+        UInt32(kVK_RightArrow): "→",
+        UInt32(kVK_UpArrow): "↑",
+        UInt32(kVK_DownArrow): "↓"
     ]
 }

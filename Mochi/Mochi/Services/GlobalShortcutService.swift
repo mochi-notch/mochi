@@ -17,6 +17,8 @@ final class GlobalShortcutService {
     private var settingsObserver: NSObjectProtocol?
     private var lastAttemptedShortcut: GlobalShortcut?
     private var isShortcutSuspended = false
+    private var agentHotKeyRefs: [AgentShortcutAction: EventHotKeyRef] = [:]
+    private var approvalCardShowing = false
 
     init(togglePanel: @escaping @MainActor () -> Void = { NotchPanelManager.shared.toggle() }) {
         self.togglePanel = togglePanel
@@ -58,10 +60,12 @@ final class GlobalShortcutService {
         }
 
         registerCurrentShortcut()
+        refreshAgentShortcuts()
     }
 
     func stop() {
         unregisterCurrentShortcut()
+        unregisterAgentShortcuts()
         lastAttemptedShortcut = nil
         isShortcutSuspended = false
 
@@ -79,6 +83,7 @@ final class GlobalShortcutService {
     func suspendShortcut() {
         isShortcutSuspended = true
         unregisterCurrentShortcut()
+        unregisterAgentShortcuts()
     }
 
     func reloadShortcut() {
@@ -86,10 +91,55 @@ final class GlobalShortcutService {
         isShortcutSuspended = false
         unregisterCurrentShortcut()
         registerCurrentShortcut()
+        refreshAgentShortcuts()
+    }
+
+    /// Allow and Deny are held only while an approval card is on screen.
+    func setApprovalCardShowing(_ showing: Bool) {
+        guard approvalCardShowing != showing else { return }
+        approvalCardShowing = showing
+        refreshAgentShortcuts()
+    }
+
+    /// Registers exactly the agent keys that should be live now, releasing the rest.
+    private func refreshAgentShortcuts() {
+        let wanted: Set<AgentShortcutAction> = eventHandlerRef == nil || isShortcutSuspended ? [] : Set(
+            AgentShortcutAction.registered(
+                enabled: MochiPreferences.bool(MochiPreferences.agentShortcutsEnabledKey),
+                approvalCardShowing: approvalCardShowing
+            )
+        )
+        for (action, ref) in agentHotKeyRefs where !wanted.contains(action) {
+            UnregisterEventHotKey(ref)
+            agentHotKeyRefs[action] = nil
+        }
+        for action in wanted where agentHotKeyRefs[action] == nil {
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(
+                action.shortcut.keyCode,
+                action.shortcut.modifiers,
+                action.hotKeyID,
+                GetApplicationEventTarget(),
+                0,
+                &ref
+            )
+            if status == noErr, let ref {
+                agentHotKeyRefs[action] = ref
+            } else {
+                // Another app may own the key already; the rest still work.
+                globalShortcutLogger.error("Failed to register agent shortcut \(action.rawValue): \(status)")
+            }
+        }
+    }
+
+    private func unregisterAgentShortcuts() {
+        for ref in agentHotKeyRefs.values { UnregisterEventHotKey(ref) }
+        agentHotKeyRefs.removeAll()
     }
 
     private func reloadShortcutIfNeeded() {
         guard eventHandlerRef != nil, !isShortcutSuspended else { return }
+        refreshAgentShortcuts()
         let shortcut = Self.togglePanelShortcut
         guard shortcut != lastAttemptedShortcut else { return }
         reloadShortcut()
@@ -123,6 +173,10 @@ final class GlobalShortcutService {
     }
 
     func handleHotKey(signature: OSType, id: UInt32) {
+        if let action = AgentShortcutAction(hotKeyID: EventHotKeyID(signature: signature, id: id)) {
+            NotificationCenter.default.post(name: .mochiAgentShortcut, object: action)
+            return
+        }
         guard Self.isTogglePanelHotKey(signature: signature, id: id) else { return }
         togglePanel()
     }

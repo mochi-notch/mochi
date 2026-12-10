@@ -156,6 +156,7 @@ struct ApprovalPeekView: View {
     @Environment(\.controlActiveState) private var controlActiveState
 
     private var panelHasKeyFocus: Bool { controlActiveState == .key }
+    @AppStorage(MochiPreferences.agentShortcutsEnabledKey) private var agentShortcutsEnabled = true
 
     /// The ↩ hint promises Return will answer, so it shows only when Return can reach the panel.
     nonisolated static func showsReturnHint(style: AnswerStyle, canAnswerHere: Bool, panelHasKeyFocus: Bool) -> Bool {
@@ -210,6 +211,12 @@ struct ApprovalPeekView: View {
                             onAnswer(option.index)
                         }
                     }
+                }
+                // Dropped down while you were typing elsewhere: the keys that answer without clicking.
+                if agentShortcutsEnabled && !panelHasKeyFocus {
+                    Text("⌃⌥↩ Allow · ⌃⌥⌫ Deny")
+                        .foregroundColor(MochiInk.tertiary)
+                        .panelFont(.caption)
                 }
             } else {
                 Text("Reply in \(providerName) to continue.")

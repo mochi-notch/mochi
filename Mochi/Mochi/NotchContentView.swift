@@ -601,6 +601,13 @@ struct NotchContentView: View {
         }
         // Once the user hovers into a panel that opened by itself, it can take keyboard focus
         // (number shortcuts, Esc). Clicks are already covered by NotchPanel.sendEvent.
+        .onReceive(NotificationCenter.default.publisher(for: .mochiAgentShortcut)) { notification in
+            guard let action = notification.object as? AgentShortcutAction else { return }
+            handleAgentShortcut(action)
+        }
+        .onChange(of: isShowingApprovalPeek, initial: true) { _, showing in
+            GlobalShortcutService.shared.setApprovalCardShowing(showing)
+        }
         .onChange(of: approvalQueueIds) { old, new in
             // A request joined the line behind one already showing: chime, but keep the card.
             if new.count > old.count && !old.isEmpty {
@@ -1001,6 +1008,37 @@ struct NotchContentView: View {
             sessionStore.selectSession(matchingStableId: session.id)
             showingSessionActivity = true
         }
+    }
+
+    /// ⌃⌥↩ / ⌃⌥⌫ answer the approval on screen; ⌃⌥← → step through approvals, or sessions when none shows.
+    private func handleAgentShortcut(_ action: AgentShortcutAction) {
+        if action.needsApprovalCard {
+            guard isShowingApprovalPeek,
+                  let session = approvalPeekSession,
+                  session.pendingQuestionResponseContext?.kind == .permissionRequest,
+                  let question = session.pendingQuestions.first,
+                  let index = action.answerIndex(for: question) else { return }
+            if action == .allow { haptics.playConfirm() }
+            _ = sessionStore.answerPendingQuestions(in: session.sessionKey, selectedOptionIndexesByQuestion: [0: index])
+            return
+        }
+        let offset = action == .next ? 1 : -1
+        if isShowingApprovalPeek {
+            stepApprovalQueue(by: offset)
+            return
+        }
+        let ids = sessionStore.sortedSessions.map(\.id)
+        let current = showingSessionActivity ? sessionStore.selectedSessionId : nil
+        guard let nextId = AgentShortcutAction.cycledSessionId(from: current, by: offset, in: ids) else { return }
+        panelTab = .home
+        showingPanelSettings = false
+        showingUsageDetail = false
+        usageDetailProvider = nil
+        showingFullPlayer = false
+        haptics.playSessionSelection()
+        sessionStore.selectSession(matchingStableId: nextId)
+        showingSessionActivity = true
+        if !isExpanded { panelManager.expand() }
     }
 
     private func selectGrassSession(_ sessionId: String) {

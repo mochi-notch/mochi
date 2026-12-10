@@ -33,6 +33,12 @@ struct SettingsGeneralView: View {
                 )
             }
 
+            PreferenceToggleRow(icon: "command", title: "Approval & Session Shortcuts", key: MochiPreferences.agentShortcutsEnabledKey)
+            Text("⌃⌥↩ Allow and ⌃⌥⌫ Deny while an approval shows. ⌃⌥← → step through approvals, or sessions.")
+                .foregroundColor(TerminalColors.dimmedText)
+                .panelFont(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+
             ScreenPickerRow(screenSelector: ScreenSelector.shared)
 
             Divider().background(MochiFill.separator)

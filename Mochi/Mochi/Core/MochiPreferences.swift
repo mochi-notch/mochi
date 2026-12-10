@@ -64,6 +64,8 @@ nonisolated enum MochiPreferences {
     // MARK: Behaviour
 
     static let hapticsEnabledKey = "hapticsEnabled"
+    /// ⌃⌥↩ Allow, ⌃⌥⌫ Deny (only while an approval shows) and ⌃⌥← → to step through approvals or sessions.
+    static let agentShortcutsEnabledKey = "agentShortcutsEnabled"
     static let hideInFullScreenKey = "hideInFullScreen"
     /// Stay quiet (default on): don't drop the panel down on its own while sharing the screen or in a Focus.
     static let quietModeKey = "quietDuringSharingAndFocus"
