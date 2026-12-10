@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0-beta.6 — 2026-12-10
+
+### Fixed
+- Claude usage keeps updating when Claude Code isn't running in a terminal, instead of freezing on old numbers.
+- Clicks on the open notch stay in Mochi on macOS 26, instead of reaching the app behind it.
+
 ## 1.5.0-beta.5 — 2026-12-10
 
 ### Changed
