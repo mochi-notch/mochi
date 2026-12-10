@@ -37,7 +37,7 @@ struct IslandBackgroundView: View {
                 }
             } else if background.isPanorama {
                 // Wide pixel-art scene: fill the strip, keep the terrain at the bottom.
-                Image(background.assetName)
+                IslandBackgroundImage.image(named: background.assetName)
                     .resizable()
                     .interpolation(.none)
                     .aspectRatio(contentMode: .fill)

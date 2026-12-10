@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0-beta.2 — 2026-12-10
+
+### Fixed
+- Winter renders on a fresh launch when its image is bundled outside the asset catalog, instead of appearing blank.
+
 ## 1.5.0-beta.1 — 2026-12-10
 
 ### Added
