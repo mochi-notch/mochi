@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0-beta.3 — 2026-12-10
+
+### Added
+- Settings open in their own window, with a sidebar of pages and standard Mac switches, sliders and menus. It follows light and dark mode.
+
+### Fixed
+- Codex approvals are recognized correctly after Codex rewrites its session file, instead of using a stale result.
+- Avoided a crash on macOS 15 when some background services shut down.
+
 ## 1.5.0-beta.2 — 2026-12-10
 
 ### Fixed
