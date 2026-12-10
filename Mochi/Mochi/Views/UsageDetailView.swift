@@ -228,7 +228,7 @@ struct UsageDetailView: View {
         switch resolvedProvider {
         case .gemini:
             return antigravityUsage.periods.keys.sorted().compactMap { id in
-                UsageMetrics.periodDisplay(title: AntigravityUsageService.label(id), usage: antigravityUsage.periods[id], isStale: antigravityUsage.isStale)
+                UsageMetrics.periodDisplay(title: id == "gemini-5h" ? "5-hour" : id == "gemini-weekly" ? "Weekly" : AntigravityUsageService.label(id), usage: antigravityUsage.periods[id], isStale: antigravityUsage.isStale)
             }
         case .claude:
             return Self.claudePeriods(selectedClaudeUsage)
@@ -292,7 +292,7 @@ struct UsageDetailView: View {
         let chartHeight = Self.chartHeight(showGrassIsland: showGrassIsland)
         switch resolvedTab {
         case .provider(.gemini):
-            EmptyView()
+            GeminiUsageDashboard(service: antigravityUsage, chartHeight: chartHeight)
         case .provider(let provider):
             CostDashboardView(
                 report: costReport(for: provider),
@@ -365,6 +365,10 @@ struct UsageDetailView: View {
             switch resolvedTab {
             case .provider(.claude) where isShowingAllClaudeAccounts:
                 claudeAccountBreakdown
+            case .provider(.gemini):
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)], spacing: 12) {
+                    usageRows
+                }
             case .provider:
                 usageGrid(rowCount: usageRowCount) { usageRows }
             case .all:

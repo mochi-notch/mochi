@@ -63,6 +63,9 @@ else
         tail -80 "$build/build.log"; exit 1;
     }
     ditto Mochi/Mochi/Resources "$app/Contents/Resources"
+    # The installed catalog can predate this new scene. SwiftUI also resolves
+    # named images from loose bundle resources, so preserve the source PNG.
+    ditto Mochi/Mochi/Assets.xcassets/WinterIsland.imageset/scene.png "$app/Contents/Resources/WinterIsland.png"
 fi
 # Always stage explicitly: CLT builds must not inherit another build's client
 # from the installed app. Only app registration fields enter the signed bundle.

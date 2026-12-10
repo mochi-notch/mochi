@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0-beta.1 — 2026-12-10
+
+### Added
+- Gemini quota dashboard with remaining limits, selectable 5-hour/weekly history, and last-updated status. Seven-day history is collected locally while Mochi runs.
+- Battery and charging indicators, usage-limit and daily-budget alerts, keyboard shortcuts for approvals and sessions, an oldest-first approval queue, and the Winter island scene.
+
+### Fixed
+- Gemini chart hover details stay inside the chart without shifting the panel layout.
+
 ## 1.4.0-beta.2 — 2026-12-08
 
 ### Fixed

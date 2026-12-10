@@ -133,12 +133,14 @@ nonisolated enum AntigravityUsageCLI {
 final class AntigravityUsageService {
     nonisolated deinit {}
 
-    static let shared = AntigravityUsageService()
+    static let shared = AntigravityUsageService(history: GeminiQuotaHistory())
     private static let pollInterval: TimeInterval = 60
     private static let minimumRefreshInterval: TimeInterval = 20
 
     private(set) var periods: [String: QuotaPeriod] = [:]
     private(set) var updatedAt: Date?
+    private(set) var historySamples: [GeminiQuotaSample] = []
+    private let history: GeminiQuotaHistory?
 
     private var pollTimer: (any UsagePollTimer)?
     private var isFetching = false
@@ -148,6 +150,7 @@ final class AntigravityUsageService {
     private let schedulePoll: (TimeInterval, @escaping @MainActor () -> Void) -> any UsagePollTimer
 
     init(
+        history: GeminiQuotaHistory? = nil,
         fetchStatus: @escaping @Sendable () async -> AntigravityStatus? = { await AntigravityUsageCLI.fetchStatus() },
         now: @escaping @Sendable () -> Date = { Date() },
         schedulePoll: @escaping (TimeInterval, @escaping @MainActor () -> Void) -> any UsagePollTimer = { interval, action in
@@ -156,6 +159,8 @@ final class AntigravityUsageService {
             })
         }
     ) {
+        self.history = history
+        self.historySamples = history?.samples ?? []
         self.fetchStatus = fetchStatus
         self.now = now
         self.schedulePoll = schedulePoll
@@ -223,5 +228,7 @@ final class AntigravityUsageService {
             result[id] = QuotaPeriod(utilization: (1 - remaining) * 100, resetsAt: bucket.resetTime)
         }
         updatedAt = Date(timeIntervalSince1970: status.observedAt)
+        history?.record(periods: periods, at: Date(timeIntervalSince1970: status.observedAt), now: now())
+        historySamples = history?.samples ?? []
     }
 }
