@@ -55,6 +55,7 @@ nonisolated enum MochiPreferences {
     static let showMusicInNotchKey = "showMusicInNotch"
     static let showTimerInNotchKey = "showTimerInNotch"
     static let showApprovalInNotchKey = "showApprovalInNotch"
+    static let showBatteryInNotchKey = "showBatteryInNotch"
 
     // MARK: Music
 

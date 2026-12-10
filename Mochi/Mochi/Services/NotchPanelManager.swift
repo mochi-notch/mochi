@@ -316,6 +316,7 @@ final class NotchPanelManager {
             && !(FocusTimer.shared.isVisible && MochiPreferences.bool(MochiPreferences.showTimerInNotchKey, in: userDefaults))
             && !((VolumeMonitor.shared.isShowing || BrightnessMonitor.shared.isShowing) && MochiPreferences.bool(MochiPreferences.showVolumeInNotchKey, in: userDefaults))
             && !BudgetAlertCenter.shared.isShowing
+            && !(BatteryIndicator.shared.isShowing && MochiPreferences.bool(MochiPreferences.showBatteryInNotchKey, in: userDefaults))
 
         if !cachedShouldUseCompactIdle {
             cancelPendingHoverExitTask()

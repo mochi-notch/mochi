@@ -532,3 +532,83 @@ struct BudgetWingDetail: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
+
+/// Left wing for the battery: a bolt or battery glyph and what just happened.
+struct BatteryWingLabel: View {
+    let event: BatteryEvent?
+    let reduceMotion: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .foregroundStyle(tint)
+                .symbolEffect(.bounce, options: .nonRepeating, isActive: !reduceMotion)
+            Text(event?.title ?? "")
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .font(.system(size: PanelTextStyle.headline.rawValue, weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch event {
+        case .pluggedIn, .charged: "bolt.fill"
+        case .unplugged: "powerplug"
+        case .low: "battery.25percent"
+        case nil: "battery.100percent"
+        }
+    }
+
+    private var tint: Color {
+        switch event {
+        case .pluggedIn, .charged: MochiAccent.mint
+        case .low: MochiAccent.warning
+        case .unplugged, nil: .white
+        }
+    }
+}
+
+/// Right wing for the battery: a small battery that fills to the charge, and the percentage.
+struct BatteryWingLevel: View {
+    let event: BatteryEvent?
+    let percent: Int
+
+    private var fill: CGFloat { CGFloat(max(0, min(100, percent))) / 100 }
+
+    private var tint: Color {
+        switch event {
+        case .pluggedIn, .charged: MochiAccent.mint
+        case .low: MochiAccent.warning
+        case .unplugged, nil: .white
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 1) {
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3).stroke(MochiInk.secondary, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(tint)
+                        .padding(2)
+                        .frame(width: max(5, 24 * fill))
+                        .animation(MochiMotion.quick, value: fill)
+                }
+                .frame(width: 24, height: 11)
+                RoundedRectangle(cornerRadius: 1).fill(MochiInk.secondary).frame(width: 2, height: 4)
+            }
+            Text("\(percent)%")
+                .font(.system(size: PanelTextStyle.body.rawValue, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(MochiInk.secondary)
+                .frame(width: 38, alignment: .trailing)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Battery")
+        .accessibilityValue("\(percent) percent")
+    }
+}
