@@ -62,9 +62,15 @@ struct ExpandedGlassBackground: View {
     }
 
     /// Liquid Glass tinted from within, so refraction and the rim highlight survive the darkening.
+    /// macOS passes clicks through a transparent window's fully clear pixels, and the glass effect's
+    /// backdrop doesn't count as painted. This faint fill keeps every pixel of the open panel solid
+    /// to the mouse, so clicks never land on the app underneath. Too faint to change the look.
+    nonisolated static let clickCatcherOpacity = 0.03
+
     @available(macOS 26.0, *)
     private func liquidGlass(glass: Double, tint: Double, solid: Double) -> some View {
         ZStack {
+            shape.fill(Color.black.opacity(Self.clickCatcherOpacity))
             if glass > 0.01 {
                 Color.clear
                     .glassEffect(.regular.tint(.black.opacity(tint)), in: shape)

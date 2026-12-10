@@ -29,9 +29,23 @@ nonisolated enum ClaudeStatusLineUsage {
 
     // MARK: Reading
 
+    /// Claude Code only rewrites the file while its status line is drawing. Past this age the numbers
+    /// are probably out of date, so Mochi asks the usage endpoint instead.
+    static let maxAge: TimeInterval = 10 * 60
+
     static func read(now: Date = Date()) -> Snapshot? {
         guard isEnabled, let data = try? Data(contentsOf: snapshotURL) else { return nil }
-        return parse(data, now: now)
+        return freshSnapshot(from: data, now: now)
+    }
+
+    /// The saved usage, or nil when it is missing, unreadable, or older than `maxAge`.
+    static func freshSnapshot(from data: Data, now: Date = Date()) -> Snapshot? {
+        guard let snapshot = parse(data, now: now), isFresh(snapshot, now: now) else { return nil }
+        return snapshot
+    }
+
+    static func isFresh(_ snapshot: Snapshot, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(snapshot.savedAt) <= maxAge
     }
 
     static func parse(_ data: Data, now: Date = Date()) -> Snapshot? {

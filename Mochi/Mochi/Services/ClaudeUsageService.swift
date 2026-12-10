@@ -416,8 +416,10 @@ final class ClaudeUsageService {
             return
         }
         guard let accessToken = cachedToken else {
-            logger.warning("No cached token available, stopping polling")
-            haltPolling()
+            // Usage came from Claude Code's saved file until now, so the login was never loaded.
+            // Load it rather than stopping, or usage would freeze once that file goes stale.
+            logger.info("No cached token; loading credentials before polling the usage endpoint")
+            startPolling()
             return
         }
 
