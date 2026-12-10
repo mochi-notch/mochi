@@ -654,7 +654,7 @@ struct NotchContentView: View {
         .padding(.bottom, isExpanded ? 12 : collapsedHoverBottomInset)
         .background {
             ZStack(alignment: .top) {
-                ExpandedGlassBackground(solidHeight: notchSize.height * panelScale, strength: glassStrength)
+                ExpandedGlassBackground(solidHeight: notchSize.height * panelScale, shape: notchClipShape, strength: glassStrength)
                     .opacity(isExpanded ? 1 : 0)
                 Color.black
                     .opacity(isExpanded ? 0 : 1)
@@ -712,7 +712,8 @@ struct NotchContentView: View {
                     ),
                     lineWidth: 0.5
                 )
-                .opacity(isExpanded ? 1 : 0)
+                // Liquid Glass draws its own rim on macOS 26.
+                .opacity(isExpanded && !Self.usesLiquidGlass ? 1 : 0)
                 .allowsHitTesting(false)
         }
         .overlay {
@@ -880,6 +881,7 @@ struct NotchContentView: View {
             }
 
             if isExpanded {
+                MochiGlassGroup(spacing: 4 * panelScale) {
                 HStack(spacing: 0) {
                     // Each side is capped at the room beside the camera, so nothing slides under it.
                     HStack(spacing: 4 * panelScale) {
@@ -895,6 +897,7 @@ struct NotchContentView: View {
                     Spacer(minLength: 0)
                     headerButtons
                         .frame(maxWidth: headerSideWidth, alignment: .trailing)
+                }
                 }
                 .padding(.top, Self.expandedHeaderTopPadding * panelScale)
                 .padding(.horizontal, 8 * panelScale)
@@ -923,6 +926,10 @@ struct NotchContentView: View {
 
     private var pinButtonLabel: String {
         panelManager.isPinned ? String(localized: "Unpin panel") : String(localized: "Pin panel")
+    }
+
+    static var usesLiquidGlass: Bool {
+        if #available(macOS 26.0, *) { true } else { false }
     }
 
     private var headerButtons: some View {

@@ -32,6 +32,8 @@ struct BehindWindowBlur: NSViewRepresentable {
 /// notch still reads as one shape, then frosted, see-through glass below it.
 struct ExpandedGlassBackground: View {
     let solidHeight: CGFloat
+    /// The panel's outline, so the glass's own rim and highlights follow the notch instead of being clipped off.
+    var shape: AnyShape = AnyShape(Rectangle())
     /// 0 is solid black, 1 is the full frosted glass.
     var strength: Double = 1
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -51,16 +53,42 @@ struct ExpandedGlassBackground: View {
             let glass = min(1, max(0, effectiveStrength))
             let baseTint = Self.tintOpacity(strength: glass)
             let tint = contrast == .increased ? min(1, baseTint + 0.3) : baseTint
+            if #available(macOS 26.0, *) {
+                liquidGlass(glass: glass, tint: tint, solid: solid)
+            } else {
+                legacyGlass(glass: glass, tint: tint, solid: solid)
+            }
+        }
+    }
+
+    /// Liquid Glass tinted from within, so refraction and the rim highlight survive the darkening.
+    @available(macOS 26.0, *)
+    private func liquidGlass(glass: Double, tint: Double, solid: Double) -> some View {
+        ZStack {
+            if glass > 0.01 {
+                Color.clear
+                    .glassEffect(.regular.tint(.black.opacity(tint)), in: shape)
+            } else {
+                shape.fill(Color.black)
+            }
+            // Solid black across the camera row, so the notch still reads as one shape.
+            LinearGradient(
+                stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: solid),
+                    .init(color: .black.opacity(0), location: min(1, solid + 0.22)),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func legacyGlass(glass: Double, tint: Double, solid: Double) -> some View {
             ZStack {
-                // A light, clear blur so the desktop really shows through at full strength.
-                if #available(macOS 26.0, *) {
-                    Color.clear
-                        .glassEffect(.regular, in: Rectangle())
-                        .opacity(glass)
-                } else {
-                    BehindWindowBlur(material: .fullScreenUI)
-                        .opacity(glass)
-                }
+                BehindWindowBlur(material: .fullScreenUI)
+                    .opacity(glass)
                 Color.black.opacity(1 - glass)
                 LinearGradient(
                     stops: [
@@ -86,7 +114,6 @@ struct ExpandedGlassBackground: View {
                     )
                 )
             }
-        }
     }
 }
 
@@ -120,5 +147,48 @@ struct GlassCardModifier: ViewModifier {
 extension View {
     func glassCard(cornerRadius: CGFloat = 20) -> some View {
         modifier(GlassCardModifier(cornerRadius: cornerRadius))
+    }
+}
+
+// MARK: - Liquid Glass controls
+
+/// Groups nearby glass controls so they sample the backdrop together and blend as they move.
+struct MochiGlassGroup<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content() }
+        } else {
+            content()
+        }
+    }
+}
+
+/// Liquid Glass behind a small control on macOS 26, or the flat fill it replaces on earlier systems
+/// and with Reduce Transparency.
+struct MochiGlassControlModifier<S: Shape>: ViewModifier {
+    let shape: S
+    var isHighlighted = false
+    var fallback: Color
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *), !reduceTransparency {
+            content
+                .glassEffect(.regular.tint(isHighlighted ? .white.opacity(0.12) : .clear), in: shape)
+                .contentShape(shape)
+        } else {
+            content
+                .background(shape.fill(fallback))
+                .contentShape(shape)
+        }
+    }
+}
+
+extension View {
+    func mochiGlassControl<S: Shape>(in shape: S, highlighted: Bool = false, fallback: Color) -> some View {
+        modifier(MochiGlassControlModifier(shape: shape, isHighlighted: highlighted, fallback: fallback))
     }
 }

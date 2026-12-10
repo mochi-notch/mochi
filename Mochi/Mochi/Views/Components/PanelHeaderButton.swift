@@ -17,8 +17,11 @@ struct PanelHeaderButton: View {
                 .font(.system(size: 16 * buttonScale, weight: .medium))
                 .foregroundColor(isHovered ? MochiInk.primary : MochiInk.secondary)
                 .frame(width: Self.baseSize * buttonScale, height: Self.baseSize * buttonScale)
-                .background(isHovered ? TerminalColors.hoverBackground : TerminalColors.subtleBackground)
-                .clipShape(Circle())
+                .mochiGlassControl(
+                    in: Circle(),
+                    highlighted: isHovered,
+                    fallback: isHovered ? TerminalColors.hoverBackground : TerminalColors.subtleBackground
+                )
                 .overlay(alignment: .topTrailing) {
                     if showsIndicator {
                         Circle()

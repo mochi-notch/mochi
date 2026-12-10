@@ -86,7 +86,7 @@ struct PanelTabSwitcher: View {
             }
         }
         .padding(2)
-        .background(Capsule().fill(MochiFill.secondary))
+        .mochiGlassControl(in: Capsule(), fallback: MochiFill.secondary)
         .onDisappear { hoverTask?.cancel() }
     }
 
