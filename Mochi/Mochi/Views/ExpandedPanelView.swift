@@ -331,9 +331,7 @@ struct ExpandedPanelView: View {
 
                 if panelTab == .calendar {
                     CalendarTabView()
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 10)
-                        .transition(primaryContentTransition)
+                        .transition(reduceMotion ? .identity : primaryContentTransition)
                 }
 
                 if panelTab == .tasks {

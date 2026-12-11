@@ -74,6 +74,30 @@ final class CalendarMathTests: XCTestCase {
         XCTAssertEqual(monday.last, sunday[0])
     }
 
+    func testMonthNavigationSelectsFirstDayOfDestinationAcrossYearBoundary() {
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11))!
+        let selected = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31))!
+
+        XCTAssertEqual(
+            MonthGrid.selectedDay(afterShiftingMonthBy: 1, from: selected, today: today, calendar: calendar),
+            calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))
+        )
+        XCTAssertEqual(
+            MonthGrid.selectedDay(afterShiftingMonthBy: -1, from: selected, today: today, calendar: calendar),
+            calendar.date(from: DateComponents(year: 2026, month: 11, day: 1))
+        )
+    }
+
+    func testMonthNavigationSelectsTodayWhenReturningToCurrentMonth() {
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 14))!
+        let selected = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+
+        XCTAssertEqual(
+            MonthGrid.selectedDay(afterShiftingMonthBy: -1, from: selected, today: today, calendar: calendar),
+            calendar.startOfDay(for: today)
+        )
+    }
+
     func testFindsMeetingLinks() {
         XCTAssertEqual(
             CalendarService.meetingURL(url: nil, location: "Room 2", notes: "Join: https://us02web.zoom.us/j/123 thanks")?.host,

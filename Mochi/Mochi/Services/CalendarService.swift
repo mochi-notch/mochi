@@ -157,6 +157,15 @@ final class CalendarService: ObservableObject {
 
 /// The month grid's days, Sunday- or Monday-first, padded with blanks before the 1st.
 nonisolated enum MonthGrid {
+    static func selectedDay(afterShiftingMonthBy delta: Int, from day: Date, today: Date, calendar: Calendar) -> Date? {
+        guard let start = calendar.dateInterval(of: .month, for: day)?.start,
+              let shiftedDate = calendar.date(byAdding: .month, value: delta, to: start),
+              let destination = calendar.dateInterval(of: .month, for: shiftedDate) else { return nil }
+        return calendar.isDate(today, equalTo: destination.start, toGranularity: .month)
+            ? calendar.startOfDay(for: today)
+            : destination.start
+    }
+
     static func cells(for month: Date, weekStartsOnMonday: Bool, calendar: Calendar = .current) -> [Int?] {
         guard let interval = calendar.dateInterval(of: .month, for: month),
               let dayCount = calendar.range(of: .day, in: .month, for: month)?.count else { return [] }

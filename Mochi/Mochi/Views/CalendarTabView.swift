@@ -4,21 +4,21 @@ import SwiftUI
 struct CalendarTabView: View {
     @ObservedObject var calendarService: CalendarService = .shared
     @ObservedObject var timer: FocusTimer = .shared
+    @Environment(\.panelScale) private var panelScale
     @AppStorage(MochiPreferences.weekStartsOnMondayKey) private var weekStartsOnMonday = false
     @AppStorage(MochiPreferences.showAllDayEventsKey) private var showAllDay = true
-    @State private var month = Date()
     @State private var selectedDay = Date()
 
-    static let panelHeight: CGFloat = 214
+    static let panelHeight: CGFloat = 232
     private let calendar = Calendar.current
 
     var body: some View {
         Group {
             switch calendarService.access {
             case .granted:
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: 16 * panelScale) {
                     monthGrid
-                        .frame(width: 186)
+                        .frame(width: 186 * panelScale)
                     dayEvents
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
@@ -38,99 +38,111 @@ struct CalendarTabView: View {
                 )
             }
         }
-        .padding(.top, 6)
+        .padding(.horizontal, 14 * panelScale)
+        .padding(.top, 6 * panelScale)
+        .padding(.bottom, 10 * panelScale)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
-            month = Date()
-            selectedDay = Date()
+            selectedDay = calendar.startOfDay(for: Date())
         }
     }
 
     // MARK: Month grid
 
     private var monthGrid: some View {
+        let month = calendar.dateInterval(of: .month, for: selectedDay)?.start ?? selectedDay
         let cells = MonthGrid.cells(for: month, weekStartsOnMonday: weekStartsOnMonday, calendar: calendar)
         let eventDays = calendarService.daysWithEvents(inMonthOf: month, calendar: calendar)
+        let isTodaySelected = calendar.isDateInToday(selectedDay)
         let _ = calendarService.revision
         let _ = showAllDay
         let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
+        return VStack(alignment: .leading, spacing: 6 * panelScale) {
+            HStack(spacing: 4 * panelScale) {
+                monthButton("chevron.backward", label: "Previous month") { shiftMonth(-1) }
                 Text(month.formatted(.dateTime.month(.wide).year()))
                     .foregroundColor(.white)
                     .panelFont(.headline, weight: .semibold)
-                Spacer()
-                monthButton("chevron.left", label: "Previous month") { shiftMonth(-1) }
-                Button {
-                    month = Date()
-                    selectedDay = Date()
-                } label: {
-                    Text("Today")
-                        .foregroundColor(MochiInk.secondary)
-                        .panelFont(.caption, weight: .semibold)
-                        .padding(.horizontal, 6)
-                        .frame(height: 20)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                monthButton("chevron.right", label: "Next month") { shiftMonth(1) }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+                monthButton("chevron.forward", label: "Next month") { shiftMonth(1) }
             }
 
-            LazyVGrid(columns: columns, spacing: 2) {
+            LazyVGrid(columns: columns, spacing: 2 * panelScale) {
                 ForEach(Array(MonthGrid.weekdaySymbols(weekStartsOnMonday: weekStartsOnMonday, calendar: calendar).enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
                         .foregroundColor(MochiInk.tertiary)
                         .panelFont(.caption, weight: .semibold)
-                        .frame(height: 14)
+                        .frame(height: 14 * panelScale)
                 }
                 ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
-                    if let day {
-                        dayCell(day, hasEvents: eventDays.contains(day))
+                    if let day, let date = calendar.date(byAdding: .day, value: day - 1, to: month) {
+                        dayCell(day, date: date, hasEvents: eventDays.contains(day))
                     } else {
-                        Color.clear.frame(height: 22)
+                        Color.clear.frame(height: 22 * panelScale)
                     }
                 }
             }
+
+            Spacer(minLength: 0)
+
+            Button {
+                selectDay(Date())
+            } label: {
+                Text("Today")
+                    .foregroundColor(isTodaySelected ? MochiInk.tertiary : MochiAccent.lavender)
+                    .panelFont(.caption, weight: .semibold)
+                    .padding(.horizontal, 6 * panelScale)
+                    .frame(height: 20 * panelScale)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isTodaySelected)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
-    private func dayCell(_ day: Int, hasEvents: Bool) -> some View {
-        let date = dateFor(day: day)
+    private func dayCell(_ day: Int, date: Date, hasEvents: Bool) -> some View {
         let isToday = calendar.isDateInToday(date)
         let isSelected = calendar.isDate(date, inSameDayAs: selectedDay)
-        return Button { selectedDay = date } label: {
+        return Button { selectDay(date) } label: {
             ZStack(alignment: .bottom) {
                 Circle()
                     .fill(isSelected ? MochiAccent.peach : (isToday ? MochiFill.primary : .clear))
-                    .frame(width: 21, height: 21)
+                    .frame(width: 21 * panelScale, height: 21 * panelScale)
                 Text("\(day)")
                     .foregroundColor(isSelected ? .black : MochiInk.primary)
                     .panelFont(.caption, weight: isToday || isSelected ? .bold : .medium)
-                    .frame(width: 21, height: 21)
+                    .frame(width: 21 * panelScale, height: 21 * panelScale)
                 if hasEvents && !isSelected {
                     Circle()
                         .fill(MochiAccent.lavender)
-                        .frame(width: 3, height: 3)
-                        .offset(y: 1)
+                        .frame(width: 3 * panelScale, height: 3 * panelScale)
+                        .offset(y: panelScale)
                 }
             }
-            .frame(height: 22)
+            .frame(height: 22 * panelScale)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func monthButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+    private func monthButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .foregroundColor(MochiInk.secondary)
                 .panelIcon(size: 10, weight: .semibold)
-                .frame(width: 20, height: 20)
+                .frame(width: 20 * panelScale, height: 20 * panelScale)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        .accessibilityLabel(Text(label))
+        .help(Text(label))
     }
 
     // MARK: Day events
@@ -171,6 +183,7 @@ struct CalendarTabView: View {
                         }
                     }
                 }
+                .id(selectedDay)
             }
         }
     }
@@ -242,15 +255,14 @@ struct CalendarTabView: View {
     }
 
     private func shiftMonth(_ delta: Int) {
-        if let next = calendar.date(byAdding: .month, value: delta, to: month) {
-            month = next
-        }
+        guard let day = MonthGrid.selectedDay(afterShiftingMonthBy: delta, from: selectedDay, today: Date(), calendar: calendar) else { return }
+        selectDay(day)
     }
 
-    private func dateFor(day: Int) -> Date {
-        var components = calendar.dateComponents([.year, .month], from: month)
-        components.day = day
-        return calendar.date(from: components) ?? month
+    private func selectDay(_ day: Date) {
+        guard !calendar.isDate(day, inSameDayAs: selectedDay) else { return }
+        selectedDay = calendar.startOfDay(for: day)
+        HapticService.shared.playNavigationTap()
     }
 }
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0-beta.7 — 2026-12-11
+
+### Added
+- Calendar gives a light haptic tap when changing months, choosing a date, or jumping to Today with Haptic Feedback enabled.
+
+### Fixed
+- Calendar arrows flank the month and year. The Today button below the grid jumps back to the current date.
+- Month navigation updates the selected day and its agenda. Choosing a date resets the agenda scroll position.
+- Six-week months fit at smaller panel sizes, and VoiceOver announces full dates and the selected day.
+
 ## 1.5.0-beta.6 — 2026-12-10
 
 ### Fixed
