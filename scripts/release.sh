@@ -2,17 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version="$(cat VERSION)"
-tag="${1:?Usage: ./scripts/release.sh vX.Y.Z[-beta.N]}"
-[[ "$tag" == "v$version" || "$tag" == "v$version-beta."* ]] || { echo 'Tag must match VERSION.' >&2; exit 1; }
-[[ "$tag" == "$(cat RELEASE_TAG)" ]] || { echo 'Tag must match RELEASE_TAG.' >&2; exit 1; }
-if [[ "$tag" == "v$version" ]]; then export MOCHI_REQUIRE_GOOGLE_TASKS_CLIENT=1; fi
+tag="${1:?Usage: ./scripts/release.sh vX.Y.Z}"
+[[ "$tag" == "v$version" ]] || { echo 'Tag must match v<VERSION>.' >&2; exit 1; }
+export MOCHI_REQUIRE_GOOGLE_TASKS_CLIENT=1
+# Never distribute a build signed by the local development certificate.
+export MOCHI_SIGN_IDENTITY="${MOCHI_RELEASE_SIGN_IDENTITY:--}"
 MOCHI_BUILD_CONFIGURATION=Release ./scripts/dev.sh build
 app="$PWD/build/dev/Mochi.app"
-if [[ -f "$app/Contents/Resources/google-tasks-client.json" ]]; then
-    python3 scripts/prepare-google-tasks-client.py "$app/Contents/Resources/google-tasks-client.json"
-else
-    echo 'Google Tasks is unconfigured in this beta; do not advertise public Google sign-in.' >&2
-fi
+python3 scripts/prepare-google-tasks-client.py "$app/Contents/Resources/google-tasks-client.json"
 arch="$(lipo -archs "$app/Contents/MacOS/Mochi")"
 if [[ "$arch" == *arm64* && "$arch" == *x86_64* ]]; then arch=universal; fi
 out="$PWD/build/releases"

@@ -22,19 +22,15 @@ nonisolated struct MochiRelease: Decodable, Sendable {
 
     static func version(_ tag: String) -> [Int]? {
         let raw = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        let parts = raw.components(separatedBy: "-beta.")
-        let components = parts[0].split(separator: ".", omittingEmptySubsequences: false)
-        let numbers = components.compactMap { Int($0) }
-        guard components.count == 3, numbers.count == 3, numbers.allSatisfy({ $0 >= 0 }), parts.count <= 2 else { return nil }
-        if parts.count == 2 {
-            guard let beta = Int(parts[1]), beta > 0 else { return nil }
-            return numbers + [0, beta]
-        }
-        return numbers + [1, 0]
+        let parts = raw.components(separatedBy: ".")
+        let numbers = parts.compactMap { Int($0) }
+        guard numbers.count == 3, numbers.allSatisfy({ $0 >= 0 }),
+              numbers.map(String.init) == parts else { return nil }
+        return numbers
     }
 
-    static func newest(_ releases: [Self], includeBeta: Bool) -> Self? {
-        releases.filter { !$0.draft && (includeBeta || !$0.prerelease) && version($0.tag_name) != nil }
+    static func newest(_ releases: [Self]) -> Self? {
+        releases.filter { !$0.draft && !$0.prerelease && $0.tag_name.hasPrefix("v") && version($0.tag_name) != nil }
             .max { version($0.tag_name)!.lexicographicallyPrecedes(version($1.tag_name)!) }
     }
 }
@@ -56,11 +52,7 @@ final class AppUpdateService {
     var isNewer: Bool {
         guard let release, let remote = MochiRelease.version(release.tag_name),
               let local = MochiRelease.version(currentVersion) else { return false }
-        if AppVersion.releaseTag(in: Bundle.main.infoDictionary ?? [:]) != nil {
-            return local.lexicographicallyPrecedes(remote)
-        }
-        // Older builds lack channel metadata; keep their existing comparison.
-        return local.prefix(3).lexicographicallyPrecedes(remote.prefix(3))
+        return local.lexicographicallyPrecedes(remote)
     }
 
     func backUpCurrentApp() async {
@@ -85,7 +77,7 @@ final class AppUpdateService {
         } catch { message = "Backup failed: " + error.localizedDescription }
     }
 
-    func check(includeBeta: Bool) async {
+    func check() async {
         guard !busy else { return }
         busy = true
         message = "Checking for updates…"
@@ -105,11 +97,11 @@ final class AppUpdateService {
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.message("GitHub is unavailable or rate limited. Try again later.") }
                 data = publicData
             }
-            release = MochiRelease.newest(try JSONDecoder().decode([MochiRelease].self, from: data), includeBeta: includeBeta)
+            release = MochiRelease.newest(try JSONDecoder().decode([MochiRelease].self, from: data))
             downloadedArchive = nil
             lastChecked = Date()
-            message = release == nil ? "No releases are available on this channel."
-                : isNewer ? "A newer version is available." : "No newer version found. Beta builds with the same version are listed below for comparison."
+            if !isNewer { release = nil }
+            message = release == nil ? "No newer version found." : "A newer version is available."
         } catch { message = error.localizedDescription }
     }
 
@@ -165,7 +157,7 @@ final class AppUpdateService {
                 guard hash == downloadedChecksum else { throw UpdateError.message("The downloaded ZIP changed. Download it again.") }
             }
             let current = Bundle.main.bundleURL
-            let version = rollback ? nil : release?.tag_name.replacingOccurrences(of: "v", with: "").components(separatedBy: "-beta.").first
+            let version = rollback ? nil : release.map { String($0.tag_name.dropFirst()) }
             let prepared = try await Task.detached {
                 try AppInstaller.prepare(archive: archive, rollback: previous, current: current, expectedVersion: version)
             }.value

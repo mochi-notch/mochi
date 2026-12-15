@@ -720,7 +720,7 @@ struct AboutSettingsPane: View {
                         .frame(width: 88, height: 88)
                     Text(verbatim: "Mochi")
                         .font(.title2.weight(.semibold))
-                    Text("v\(AppVersion.display(in: Bundle.main.infoDictionary ?? [:]))")
+                    Text(AppVersion.display(in: Bundle.main.infoDictionary ?? [:]))
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)

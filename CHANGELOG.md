@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 — 2026-12-15
+
+### Changed
+- Mochi now displays three-part versions and checks one release channel. The beta toggle has been removed.
+
 ## 1.5.0-beta.8 — 2026-12-15
 
 ### Fixed

@@ -1,18 +1,15 @@
 import SwiftUI
 
 struct AppUpdatesView: View {
-    @AppStorage("includeBetaUpdates") private var includeBeta = true
     private let updater = AppUpdateService.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
             Text("Updates").panelFont(.headline, weight: .semibold)
-            Text("Installed: \(updater.currentVersion) (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
+            Text("Installed: \(updater.currentVersion)")
                 .panelFont(.caption)
-            Toggle("Include Beta Releases", isOn: $includeBeta)
-                .onChange(of: includeBeta) { _, _ in Task { await updater.check(includeBeta: includeBeta) } }
             Button(updater.busy ? "Working…" : "Check for Updates") {
-                Task { await updater.check(includeBeta: includeBeta) }
+                Task { await updater.check() }
             }.buttonStyle(.bordered).disabled(updater.busy)
             Text(updater.message).panelFont(.caption).textSelection(.enabled)
             Link("Open GitHub Releases", destination: URL(string: "https://github.com/mktaher/mochi/releases")!)
@@ -30,7 +27,7 @@ struct AppUpdatesView: View {
             }
             if let release = updater.release {
                 Divider()
-                Text(release.tag_name + (release.prerelease ? " · Beta" : ""))
+                Text(String(release.tag_name.dropFirst()))
                     .panelFont(.body, weight: .semibold)
                 Text(release.body ?? "No release notes provided.")
                     .panelFont(.caption).textSelection(.enabled)
@@ -43,7 +40,7 @@ struct AppUpdatesView: View {
                         .buttonStyle(.bordered)
                 }
                 Link("View Release on GitHub", destination: release.html_url)
-                Text("Mochi checks the checksum, app signature, version, and architecture before installing. Certificate-signed apps require the same signing identity. Early betas may use ad-hoc signatures; check the release notes. Updates need startup confirmation support or they will roll back automatically.")
+                Text("Mochi checks the checksum, app signature, version, and architecture before installing. Certificate-signed apps require the same signing identity. Updates need startup confirmation support or they will roll back automatically.")
                     .panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
             }
         }.foregroundStyle(TerminalColors.primaryText)

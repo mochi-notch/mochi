@@ -10,7 +10,7 @@ root="$PWD"
 configuration="${MOCHI_BUILD_CONFIGURATION:-Debug}"
 version="$(cat VERSION)"
 release_tag="$(cat RELEASE_TAG)"
-[[ "$release_tag" == "v$version" || "$release_tag" == "v$version-beta."* ]] || { echo 'RELEASE_TAG must match VERSION.' >&2; exit 1; }
+python3 scripts/check-version.py
 build_number="$(cat BUILD_NUMBER)"
 build="$root/build/dev"
 app="$build/Mochi.app"

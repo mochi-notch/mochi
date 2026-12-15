@@ -71,8 +71,8 @@ For CI, write the client JSON from build configuration to a temporary file, set
 Do not use a user's OAuth connection or tokens as the input. Client values are
 never printed by the staging script. Do not include the downloaded JSON in Git.
 
-Stable release packaging requires a configured client. An unconfigured beta can
-still be built, but its notes must not advertise public Google sign-in. Supplying
+Release packaging requires a configured client. Local development builds can
+omit the client. Supplying
 a testing client satisfies packaging validation only; Cloud publishing and
 verification remain manual release checks.
 

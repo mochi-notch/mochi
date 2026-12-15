@@ -39,8 +39,8 @@ Mochi runs on your Mac. Features that connect to online services include Spotify
 
 ## Download
 
-[Download the latest beta](https://github.com/mktaher/mochi/releases).
-Beta downloads currently support Apple silicon and are not notarized. Release notes include
+[Download the latest release](https://github.com/mktaher/mochi/releases).
+Downloads currently support Apple silicon and are not notarized. Release notes include
 installation details and known limitations.
 
 See [release conventions](docs/RELEASING.md) for versioning, packaging, and the

@@ -22,6 +22,8 @@ Mochi is a macOS notch companion built with SwiftUI and AppKit. Keep changes foc
 
 ## Versions and releases
 
+Starting at 1.6.0, use only MAJOR.MINOR.PATCH. Bump patch for fixes, minor for compatible features, major for breaking changes. Reset lower components to zero on a major or minor bump. Use matching `vX.Y.Z` Git tags and regular GitHub releases. Never use suffixes, build metadata, or prereleases. Increment the internal build number separately for each release. Run `python3 scripts/check-version.py` before packaging.
+
 Follow `docs/RELEASING.md`. `VERSION`, `BUILD_NUMBER`, and `RELEASE_TAG` are authoritative; keep the Xcode project's defaults in sync. Release notes describe user-visible changes, not implementation history. Never claim an unrun check passed or label an ad hoc build as notarized.
 
 Only commit, push, tag, or publish when requested. Do not rewrite shared history. GitHub destination: `mktaher/mochi`.
