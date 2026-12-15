@@ -139,7 +139,7 @@ final class AntigravityUsageService {
 
     private(set) var periods: [String: QuotaPeriod] = [:]
     private(set) var updatedAt: Date?
-    private(set) var historySamples: [GeminiQuotaSample] = []
+    private(set) var quotaSeries: [String: GeminiQuotaSeries] = [:]
     private let history: GeminiQuotaHistory?
 
     private var pollTimer: (any UsagePollTimer)?
@@ -160,7 +160,7 @@ final class AntigravityUsageService {
         }
     ) {
         self.history = history
-        self.historySamples = history?.samples ?? []
+        self.quotaSeries = Dictionary(grouping: history?.samples ?? [], by: \.bucket).mapValues(GeminiQuotaSeries.init)
         self.fetchStatus = fetchStatus
         self.now = now
         self.schedulePoll = schedulePoll
@@ -228,7 +228,11 @@ final class AntigravityUsageService {
             result[id] = QuotaPeriod(utilization: (1 - remaining) * 100, resetsAt: bucket.resetTime)
         }
         updatedAt = Date(timeIntervalSince1970: status.observedAt)
-        history?.record(periods: periods, at: Date(timeIntervalSince1970: status.observedAt), now: now())
-        historySamples = history?.samples ?? []
+        guard let history else { return }
+        let previous = history.samples
+        history.record(periods: periods, at: Date(timeIntervalSince1970: status.observedAt), now: now())
+        if previous != history.samples {
+            quotaSeries = Dictionary(grouping: history.samples, by: \.bucket).mapValues(GeminiQuotaSeries.init)
+        }
     }
 }

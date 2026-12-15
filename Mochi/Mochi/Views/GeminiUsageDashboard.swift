@@ -11,23 +11,6 @@ struct GeminiUsageDashboard: View {
     private var bucket: String {
         service.periods[selectedBucket] != nil ? selectedBucket : service.primaryId ?? selectedBucket
     }
-    private var samples: [GeminiQuotaSample] { service.historySamples.filter { $0.bucket == bucket } }
-    private var segmentsByID: [String: Int] {
-        var segments: [String: Int] = [:]
-        var previous: GeminiQuotaSample?
-        var segment = 0
-        for sample in samples {
-            if let previous, sample.reset != previous.reset || sample.date.timeIntervalSince(previous.date) > 600 { segment += 1 }
-            segments[sample.id] = segment
-            previous = sample
-        }
-        return segments
-    }
-    private var selected: GeminiQuotaSample? {
-        guard let selectedDate else { return nil }
-        return samples.min { abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate)) }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 18) {
@@ -50,27 +33,34 @@ struct GeminiUsageDashboard: View {
                     Text("Weekly").tag("gemini-weekly")
                 }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 140 * panelScale)
             }
-            let segments = segmentsByID
+            let series = service.quotaSeries[bucket]
+            let end = Date.now
             Chart {
-                ForEach(samples) { point in
-                    // A reset or a long offline gap begins a new segment.
-                    LineMark(x: .value("Time", point.date), y: .value("Quota used", point.used), series: .value("Window", segments[point.id] ?? 0))
+                ForEach(series?.points ?? []) { point in
+                    let sample = point.sample
+                    LineMark(x: .value("Time", sample.date), y: .value("Quota used", sample.used),
+                             series: .value("Window", point.segment))
                         .foregroundStyle(TerminalColors.green)
-                    PointMark(x: .value("Time", point.date), y: .value("Quota used", point.used))
-                        .foregroundStyle(TerminalColors.green).symbolSize(samples.count < 3 ? 24 : 6)
-                        .accessibilityLabel(point.date.formatted(date: .abbreviated, time: .shortened))
-                        .accessibilityValue("\(Int(point.used)) percent used")
+                        .accessibilityValue("\(Int(sample.used)) percent used")
+                    if point.needsDot {
+                        PointMark(x: .value("Time", sample.date), y: .value("Quota used", sample.used))
+                            .foregroundStyle(TerminalColors.green).symbolSize(20)
+                    }
+                }
+                if let selectedDate, let sample = series?.nearest(to: selectedDate) {
+                    PointMark(x: .value("Time", sample.date), y: .value("Quota used", sample.used))
+                        .foregroundStyle(TerminalColors.green).symbolSize(42)
                 }
             }
             .chartYScale(domain: 0...100)
-            .chartXScale(domain: Date.now.addingTimeInterval(-7 * 86400)...Date.now)
+            .chartXScale(domain: end.addingTimeInterval(-7 * 86400)...end)
             .chartYAxis { AxisMarks(values: [0, 50, 100]) { value in
                 AxisGridLine(); AxisValueLabel { if let percent = value.as(Int.self) { Text("\(percent)%") } }
             } }
             .chartXSelection(value: $selectedDate)
             .frame(height: min(chartHeight, 90) * panelScale)
             .overlay(alignment: .topLeading) {
-                if let selected {
+                if let selectedDate, let selected = series?.nearest(to: selectedDate) {
                     Text("\(selected.date.formatted(date: .abbreviated, time: .shortened)) · \(selected.used.formatted(.number.precision(.fractionLength(0))))% used")
                         .panelFont(.caption)
                         .lineLimit(2)
@@ -82,7 +72,7 @@ struct GeminiUsageDashboard: View {
             }
             .onHover { hovering in if !hovering { selectedDate = nil } }
             .overlay {
-                if samples.isEmpty {
+                if series?.points.isEmpty != false {
                     Text("Quota history starts with the next successful refresh.")
                         .panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
                 }

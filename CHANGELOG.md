@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0-beta.8 — 2026-12-15
+
+### Fixed
+- Opening Gemini usage and hovering over the seven-day chart stays responsive as history fills up. Hover still shows the original readings.
+- Shifting reset estimates at 0% usage no longer split the chart into separate lines or fill history with duplicate readings.
+
 ## 1.5.0-beta.7 — 2026-12-11
 
 ### Added
