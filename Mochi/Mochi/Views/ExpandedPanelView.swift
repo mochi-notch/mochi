@@ -50,6 +50,8 @@ struct ExpandedPanelView: View {
     @Binding var showingLyrics: Bool
     /// Reports how tall Home's overview really is, so the panel hugs it.
     var onHomeOverviewHeight: (CGFloat) -> Void = { _ in }
+    /// The approval card reports its own height, so its exit (re-rendered without the question) never resizes Home.
+    var onApprovalHeight: (CGFloat) -> Void = { _ in }
     /// A session asking for permission, shown as the compact approval drop-down.
     var approvalSession: SessionData?
     var onApprovalOpenFeed: () -> Void = {}
@@ -85,6 +87,7 @@ struct ExpandedPanelView: View {
         showingFullPlayer: Binding<Bool> = .constant(false),
         showingLyrics: Binding<Bool> = .constant(false),
         onHomeOverviewHeight: @escaping (CGFloat) -> Void = { _ in },
+        onApprovalHeight: @escaping (CGFloat) -> Void = { _ in },
         approvalSession: SessionData? = nil,
         approvalQueuePosition: ApprovalQueuePosition? = nil,
         onApprovalStep: @escaping (Int) -> Void = { _ in },
@@ -94,6 +97,7 @@ struct ExpandedPanelView: View {
         self.approvalQueuePosition = approvalQueuePosition
         self.onApprovalStep = onApprovalStep
         self.onHomeOverviewHeight = onHomeOverviewHeight
+        self.onApprovalHeight = onApprovalHeight
         self.approvalSession = approvalSession
         self.onApprovalOpenFeed = onApprovalOpenFeed
         self.onApprovalAnswered = onApprovalAnswered
@@ -990,7 +994,7 @@ struct ExpandedPanelView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onPreferenceChange(HomeOverviewHeightKey.self) { height in
-            onHomeOverviewHeight(height)
+            onApprovalHeight(height)
         }
         .transition(.opacity.combined(with: .move(edge: .top)))
     }

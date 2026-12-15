@@ -348,6 +348,21 @@ final class NotchContentViewTests: XCTestCase {
         )
     }
 
+    func testApprovalPeekHeightUsesItsOwnMeasurement() {
+        XCTAssertEqual(
+            NotchContentView.approvalPeekHeight(measured: 300, panelScale: 1.5),
+            200 + HomeLayout.bottomPadding
+        )
+        XCTAssertEqual(
+            NotchContentView.approvalPeekHeight(measured: nil, panelScale: 1),
+            NotchContentView.approvalPeekFallbackHeight
+        )
+        XCTAssertEqual(
+            NotchContentView.approvalPeekHeight(measured: 0, panelScale: 1),
+            NotchContentView.approvalPeekFallbackHeight
+        )
+    }
+
     func testTextIsUnscaledWhenPanelIsNotEnlarged() {
         XCTAssertEqual(PanelTypography.fontScale(panelScale: 1), 1)
     }

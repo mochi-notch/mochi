@@ -98,6 +98,7 @@ struct NotchContentView: View {
     @State private var openedForApproval = false
     /// Home's measured height (scaled), so the glass ends right below the music strip.
     @State private var measuredHomeOverviewHeight: CGFloat?
+    @State private var measuredApprovalHeight: CGFloat?
     @ObservedObject private var fileShelf = FileShelfStore.shared
     @State private var showingUsageDetail = false
     @State private var usageDetailProvider: AgentProvider?
@@ -454,10 +455,7 @@ struct NotchContentView: View {
             return TasksTabView.panelHeight
         case .home:
             if isShowingApprovalPeek {
-                if let measured = measuredHomeOverviewHeight, measured > 0 {
-                    return measured / panelScale + HomeLayout.bottomPadding
-                }
-                return 150
+                return Self.approvalPeekHeight(measured: measuredApprovalHeight, panelScale: panelScale)
             }
             // A clicked session's feed and the usage page use the full height.
             if showingUsageDetail || (showingSessionActivity && activeSession != nil) {
@@ -474,6 +472,16 @@ struct NotchContentView: View {
                 showingLyrics: isShowingLyrics
             )
         }
+    }
+
+    static let approvalPeekFallbackHeight: CGFloat = 150
+
+    /// Height of the approval drop-down, from the card's own measurement.
+    /// Kept apart from Home's measurement: an answered card re-renders without its question while it
+    /// animates out, and that short height must not become Home's (the panel stuck halfway up).
+    static func approvalPeekHeight(measured: CGFloat?, panelScale: CGFloat) -> CGFloat {
+        guard let measured, measured > 0 else { return approvalPeekFallbackHeight }
+        return measured / panelScale + HomeLayout.bottomPadding
     }
 
     /// Everything the expanded panel draws, from the top of the screen down.
@@ -856,6 +864,13 @@ struct NotchContentView: View {
                         onHomeOverviewHeight: { height in
                             if abs((measuredHomeOverviewHeight ?? 0) - height) > 0.5 {
                                 measuredHomeOverviewHeight = height
+                            }
+                        },
+                        onApprovalHeight: { height in
+                            // Only a card that is still asking sizes the drop-down.
+                            guard isShowingApprovalPeek else { return }
+                            if abs((measuredApprovalHeight ?? 0) - height) > 0.5 {
+                                measuredApprovalHeight = height
                             }
                         },
                         approvalSession: isShowingApprovalPeek ? approvalPeekSession : nil,
