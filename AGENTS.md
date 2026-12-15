@@ -26,4 +26,4 @@ Starting at 1.6.0, use only MAJOR.MINOR.PATCH. Bump patch for fixes, minor for c
 
 Follow `docs/RELEASING.md`. `VERSION`, `BUILD_NUMBER`, and `RELEASE_TAG` are authoritative; keep the Xcode project's defaults in sync. Release notes describe user-visible changes, not implementation history. Never claim an unrun check passed or label an ad hoc build as notarized.
 
-Only commit, push, tag, or publish when requested. Do not rewrite shared history. GitHub destination: `mktaher/mochi`.
+Only commit, push, tag, or publish when requested. Do not rewrite shared history. GitHub destination: `mochi-notch/mochi`.

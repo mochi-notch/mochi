@@ -39,7 +39,7 @@ Mochi runs on your Mac. Features that connect to online services include Spotify
 
 ## Download
 
-[Download the latest release](https://github.com/mktaher/mochi/releases).
+[Download the latest release](https://github.com/mochi-notch/mochi/releases).
 Downloads currently support Apple silicon and are not notarized. Release notes include
 installation details and known limitations.
 
@@ -49,7 +49,7 @@ requirements for a stable release.
 ## Build and run
 
 ```bash
-git clone https://github.com/mktaher/mochi.git
+git clone https://github.com/mochi-notch/mochi.git
 cd mochi
 open Mochi/Mochi.xcodeproj
 ```

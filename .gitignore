@@ -49,3 +49,6 @@ tmp/
 __pycache__/
 # Google Tasks OAuth client is supplied locally or by the release environment.
 google-tasks-client.json
+
+# Separate website checkout
+/mochi-site/

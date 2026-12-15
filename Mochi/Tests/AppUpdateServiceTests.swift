@@ -22,7 +22,7 @@ final class AppUpdateServiceTests: XCTestCase {
         func release(_ tag: String, beta: Bool = false, draft: Bool = false) throws -> MochiRelease {
             let json = try JSONSerialization.data(withJSONObject: [
                 "tag_name": tag, "prerelease": beta, "draft": draft,
-                "html_url": "https://github.com/mktaher/mochi/releases", "assets": []
+                "html_url": "https://github.com/mochi-notch/mochi/releases", "assets": []
             ])
             return try JSONDecoder().decode(MochiRelease.self, from: json)
         }
@@ -36,7 +36,7 @@ final class AppUpdateServiceTests: XCTestCase {
     }
 
     func testAssetSelectionNeverUsesWrongArchitecture() throws {
-        let data = Data(#"{"tag_name":"v1.1.0","prerelease":false,"draft":false,"html_url":"https://github.com/mktaher/mochi/releases","assets":[{"name":"Mochi-v1.1.0-arm64.zip","browser_download_url":"https://github.com/mktaher/mochi/releases/download/v1.1.0/Mochi-v1.1.0-arm64.zip"}]}"#.utf8)
+        let data = Data(#"{"tag_name":"v1.1.0","prerelease":false,"draft":false,"html_url":"https://github.com/mochi-notch/mochi/releases","assets":[{"name":"Mochi-v1.1.0-arm64.zip","browser_download_url":"https://github.com/mochi-notch/mochi/releases/download/v1.1.0/Mochi-v1.1.0-arm64.zip"}]}"#.utf8)
         let release = try JSONDecoder().decode(MochiRelease.self, from: data)
         XCTAssertNotNil(release.archive(architecture: "arm64"))
         XCTAssertNil(release.archive(architecture: "x86_64"))

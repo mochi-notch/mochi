@@ -9,8 +9,8 @@ Set `VERSION` to the numeric version and `RELEASE_TAG` to `v` followed by that v
 1. Update versions and `CHANGELOG.md`. Run `python3 scripts/check-version.py`. Remove secrets and unrelated files from the diff.
 2. Run `./scripts/test.sh all` with full Xcode, plus the relevant manual checks. Use focused checks locally when only Command Line Tools are available. Require passing Xcode CI before publishing and disclose local build limitations.
 3. Run `./scripts/release.sh vX.Y.Z`. It builds Release, verifies the signature, writes a ZIP and SHA-256 checksum under `build/releases/`, and prints the architecture. Command Line Tools builds reuse the installed asset catalog and localizations; use Xcode for asset or translation changes.
-4. Inspect the ZIP, embedded version/build, architecture, and notes. The release must match the committed source. Commit and push to `mktaher/mochi` before tagging.
-5. Publish with `gh release create TAG ZIP CHECKSUM --repo mktaher/mochi --target COMMIT --title 'Mochi X.Y.Z' --notes-file NOTES`. Use the numeric version in the title.
+4. Inspect the ZIP, embedded version/build, architecture, and notes. The release must match the committed source. Commit and push to `mochi-notch/mochi` before tagging.
+5. Publish with `gh release create TAG ZIP CHECKSUM --repo mochi-notch/mochi --target COMMIT --title 'Mochi X.Y.Z' --notes-file NOTES`. Use the numeric version in the title.
 6. Verify the release URL and downloadable assets. Retain the local rollback copy when updating Applications.
 
 ## Release-note format

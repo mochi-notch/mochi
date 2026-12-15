@@ -83,13 +83,13 @@ final class AppUpdateService {
         message = "Checking for updates…"
         defer { busy = false }
         do {
-            var request = URLRequest(url: URL(string: "https://api.github.com/repos/mktaher/mochi/releases?per_page=100")!)
+            var request = URLRequest(url: URL(string: "https://api.github.com/repos/mochi-notch/mochi/releases?per_page=100")!)
             request.timeoutInterval = 30
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             let (publicData, response) = try await URLSession.shared.data(for: request)
             let data: Data
             if (response as? HTTPURLResponse)?.statusCode == 404 {
-                guard let privateData = await Self.githubCLI(endpoint: "repos/mktaher/mochi/releases?per_page=100") else {
+                guard let privateData = await Self.githubCLI(endpoint: "repos/mochi-notch/mochi/releases?per_page=100") else {
                     throw UpdateError.message("Releases are private. Sign in to GitHub CLI with gh auth login, or view releases on GitHub.")
                 }
                 data = privateData
@@ -204,12 +204,12 @@ final class AppUpdateService {
     private func fetch(_ asset: MochiRelease.Asset) async throws -> Data {
         let url = asset.browser_download_url
         guard url.scheme == "https", url.host == "github.com",
-              url.path.hasPrefix("/mktaher/mochi/releases/download/") else {
+              url.path.hasPrefix("/mochi-notch/mochi/releases/download/") else {
             throw UpdateError.message("Unexpected release download URL.")
         }
         let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 120))
         if (response as? HTTPURLResponse)?.statusCode == 404, let id = asset.id,
-           let privateData = await Self.githubCLI(endpoint: "repos/mktaher/mochi/releases/assets/\(id)", binary: true) {
+           let privateData = await Self.githubCLI(endpoint: "repos/mochi-notch/mochi/releases/assets/\(id)", binary: true) {
             return privateData
         }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.message("The download failed. Try again later.") }

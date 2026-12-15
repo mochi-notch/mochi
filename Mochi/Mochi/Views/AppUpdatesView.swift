@@ -12,7 +12,7 @@ struct AppUpdatesView: View {
                 Task { await updater.check() }
             }.buttonStyle(.bordered).disabled(updater.busy)
             Text(updater.message).panelFont(.caption).textSelection(.enabled)
-            Link("Open GitHub Releases", destination: URL(string: "https://github.com/mktaher/mochi/releases")!)
+            Link("Open GitHub Releases", destination: URL(string: "https://github.com/mochi-notch/mochi/releases")!)
             Button("Back Up Current App") { Task { await updater.backUpCurrentApp() } }
                 .buttonStyle(.bordered).disabled(updater.busy)
             if let backup = updater.rollbackApp {

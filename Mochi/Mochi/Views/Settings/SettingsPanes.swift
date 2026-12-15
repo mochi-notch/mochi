@@ -734,7 +734,7 @@ struct AboutSettingsPane: View {
                     SettingsRowLabel(title: "Setup Guide", symbol: "sparkles", tint: Color(nsColor: .systemPurple))
                 }
                 .buttonStyle(.plain)
-                Link(destination: URL(string: "https://github.com/mktaher/mochi")!) {
+                Link(destination: URL(string: "https://github.com/mochi-notch/mochi")!) {
                     SettingsRowLabel(title: "Source Code", symbol: "chevron.left.forwardslash.chevron.right", tint: Color(nsColor: .systemGray))
                 }
                 .buttonStyle(.plain)
