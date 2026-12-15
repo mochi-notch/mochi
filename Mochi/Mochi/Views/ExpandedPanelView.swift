@@ -59,7 +59,7 @@ struct ExpandedPanelView: View {
     /// Step to the previous (-1) or next (+1) waiting approval.
     var onApprovalStep: (Int) -> Void = { _ in }
     @ObservedObject private var focusTimer = FocusTimer.shared
-    @ObservedObject private var spotify = SpotifyService.shared
+    @ObservedObject private var music = MusicService.shared
     @ObservedObject private var lyrics = LyricsService.shared
 
     static let compactHeaderClearance: CGFloat = 0
@@ -829,7 +829,7 @@ struct ExpandedPanelView: View {
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
-                if spotify.track != nil {
+                if music.track != nil {
                     if !isShowingLyrics {
                         Rectangle()
                             .fill(MochiFill.separator)
@@ -885,7 +885,7 @@ struct ExpandedPanelView: View {
         LyricsPresentation.isShowing(
             fullPlayer: showingFullPlayer,
             lyricsRequested: showingLyrics,
-            hasTrack: spotify.track != nil,
+            hasTrack: music.track != nil,
             state: lyrics.state
         )
     }

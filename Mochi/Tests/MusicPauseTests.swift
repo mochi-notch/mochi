@@ -5,8 +5,8 @@ import XCTest
 final class MusicPauseTests: XCTestCase {
     func testStoppingIntegrationRejectsAnInFlightPlaybackRead() async throws {
         let fixture = DelayedSpotifyFixture()
-        let service = SpotifyService(isRunning: { true }, executeScript: { await fixture.run($0) })
-        service.updateTrack(SpotifyTrack(id: "id", title: "Test", artist: "Artist", album: "Album", durationSeconds: 180), playing: true)
+        let service = MusicService(isRunning: { _ in true }, executeScript: { await fixture.run($0) })
+        service.updateTrack(MusicTrack(id: "id", title: "Test", artist: "Artist", album: "Album", durationSeconds: 180), playing: true)
         let read = Task { await service.refresh() }
         for _ in 0..<100 {
             if await fixture.readStarted { break }
@@ -24,8 +24,8 @@ final class MusicPauseTests: XCTestCase {
 
     func testNotchPauseRejectsAReadStartedBeforeTheClick() async throws {
         let fixture = DelayedSpotifyFixture()
-        let service = SpotifyService(isRunning: { true }, executeScript: { await fixture.run($0) })
-        service.updateTrack(SpotifyTrack(id: "id", title: "Test", artist: "Artist", album: "Album", durationSeconds: 180), playing: true)
+        let service = MusicService(isRunning: { _ in true }, executeScript: { await fixture.run($0) })
+        service.updateTrack(MusicTrack(id: "id", title: "Test", artist: "Artist", album: "Album", durationSeconds: 180), playing: true)
         let oldRead = Task { await service.refresh() }
         for _ in 0..<100 {
             if await fixture.readStarted { break }

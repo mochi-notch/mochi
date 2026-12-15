@@ -142,11 +142,11 @@ struct HomeSessionRow: View {
 
 /// Slim now-playing row at the bottom of Home. Tap it for the full player.
 struct MusicStripView: View {
-    @ObservedObject var spotify: SpotifyService = .shared
+    @ObservedObject var music: MusicService = .shared
     let onExpand: () -> Void
 
     var body: some View {
-        if let track = spotify.track {
+        if let track = music.track {
             HStack(spacing: 12) {
                 Button(action: onExpand) {
                     HStack(spacing: 12) {
@@ -158,7 +158,7 @@ struct MusicStripView: View {
                                     .lineLimit(1)
                                     .panelFont(.headline, weight: .bold)
                                 Text(track.artist)
-                                    .foregroundColor(spotify.palette.start.opacity(0.9))
+                                    .foregroundColor(music.palette.start.opacity(0.9))
                                     .lineLimit(1)
                                     .panelFont(.body, weight: .medium)
                             }
@@ -171,20 +171,20 @@ struct MusicStripView: View {
                 .buttonStyle(.plain)
                 .help("Show the full player")
 
-                WaveformView(isPlaying: spotify.isPlaying, barCount: 4, palette: spotify.palette)
+                WaveformView(isPlaying: music.isPlaying, barCount: 4, palette: music.palette)
                     .frame(width: 18, height: 14)
 
-                Button(action: spotify.togglePlayPause) {
-                    Image(systemName: spotify.isPlaying ? "pause.fill" : "play.fill")
+                Button(action: music.togglePlayPause) {
+                    Image(systemName: music.isPlaying ? "pause.fill" : "play.fill")
                         .foregroundColor(.white)
                         .panelIcon(size: 15, weight: .bold)
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(spotify.isPlaying ? "Pause" : "Play")
+                .accessibilityLabel(music.isPlaying ? "Pause" : "Play")
 
-                Button(action: spotify.nextTrack) {
+                Button(action: music.nextTrack) {
                     Image(systemName: "forward.fill")
                         .foregroundColor(.white)
                         .panelIcon(size: 13, weight: .semibold)
@@ -196,8 +196,8 @@ struct MusicStripView: View {
             }
             .background(ScrollSwipeCatcher(axis: .horizontal) { swipe in
                 switch swipe {
-                case .left: spotify.nextTrack()
-                case .right: spotify.previousTrack()
+                case .left: music.nextTrack()
+                case .right: music.previousTrack()
                 case .up, .down: break
                 }
             })
@@ -208,13 +208,13 @@ struct MusicStripView: View {
         ZStack {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(MochiFill.secondary)
-            if let image = spotify.artwork {
+            if let image = music.artwork {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {
                 Image(systemName: "music.note")
-                    .foregroundColor(spotify.palette.start)
+                    .foregroundColor(music.palette.start)
                     .panelIcon(size: 14, weight: .semibold)
             }
         }
@@ -224,10 +224,10 @@ struct MusicStripView: View {
         .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
     }
 
-    private func progress(for track: SpotifyTrack) -> some View {
+    private func progress(for track: MusicTrack) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let fraction = track.durationSeconds > 0
-                ? spotify.currentPosition(at: context.date) / track.durationSeconds
+                ? music.currentPosition(at: context.date) / track.durationSeconds
                 : 0
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {

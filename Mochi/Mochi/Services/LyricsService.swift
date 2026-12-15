@@ -75,7 +75,7 @@ nonisolated struct LyricsQuery: Equatable, Sendable {
 
 @MainActor
 extension LyricsQuery {
-    init(track: SpotifyTrack) {
+    init(track: MusicTrack) {
         self.init(title: track.title, artist: track.artist, album: track.album, durationSeconds: track.durationSeconds)
     }
 }
@@ -109,7 +109,7 @@ final class LyricsService: ObservableObject {
     /// flashing the wide layout between two songs that both have words.
     private(set) var previousTrackHadLyrics = false
 
-    private let spotify: SpotifyService
+    private let music: MusicService
     private let session: URLSession
     private let cacheDirectory: URL
     private var memoryCache: [String: CachedLyrics] = [:]
@@ -119,11 +119,11 @@ final class LyricsService: ObservableObject {
     private var started = false
 
     init(
-        spotify: SpotifyService = .shared,
+        music: MusicService = .shared,
         session: URLSession = .shared,
         cacheDirectory: URL = AppPaths.supportDirectory().appendingPathComponent("LyricsCache", isDirectory: true)
     ) {
-        self.spotify = spotify
+        self.music = music
         self.session = session
         self.cacheDirectory = cacheDirectory
     }
@@ -135,7 +135,7 @@ final class LyricsService: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
-        spotify.$track
+        music.$track
             .removeDuplicates { $0?.id == $1?.id }
             .sink { [weak self] track in
                 self?.load(for: track)
@@ -146,10 +146,10 @@ final class LyricsService: ObservableObject {
     /// Called when the setting flips.
     func settingChanged() {
         trackID = nil
-        load(for: spotify.track)
+        load(for: music.track)
     }
 
-    private func load(for track: SpotifyTrack?) {
+    private func load(for track: MusicTrack?) {
         guard let track, Self.isEnabled, Self.canHaveLyrics(track) else {
             fetchTask?.cancel()
             trackID = nil
@@ -188,7 +188,7 @@ final class LyricsService: ObservableObject {
     nonisolated static let baseURL = URL(string: "https://lrclib.net/api/")!
 
     /// Ads and podcast episodes have no lyrics; local files might.
-    static func canHaveLyrics(_ track: SpotifyTrack) -> Bool {
+    static func canHaveLyrics(_ track: MusicTrack) -> Bool {
         !track.title.isEmpty && !track.artist.isEmpty
             && !track.id.hasPrefix("spotify:ad:") && !track.id.hasPrefix("spotify:episode:")
     }

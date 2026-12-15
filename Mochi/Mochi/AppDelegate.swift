@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defaults: .standard, bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.mktaher.mochi")
         if setup == .firstInstall {
             for provider in AgentProvider.allCases { AppSettings.setHooksEnabled(false, for: provider) }
-            UserDefaults.standard.set(false, forKey: SpotifyService.integrationEnabledKey)
+            for source in MusicSource.allCases { UserDefaults.standard.set(false, forKey: source.integrationEnabledKey) }
             UserDefaults.standard.set(false, forKey: MochiPreferences.showLyricsKey)
         }
         AppSettings.registerDefaults()
@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observePanelExpansionChanges()
         observeWakeNotifications()
         startProviderServices()
-        SpotifyService.shared.start()
+        MusicService.shared.start()
         LyricsService.shared.start()
         VolumeMonitor.shared.start()
         BrightnessMonitor.shared.start()

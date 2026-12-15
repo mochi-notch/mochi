@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0 — 2026-12-15
+
+### Added
+- Apple Music works like Spotify in the notch: artwork, playback controls, shuffle and repeat, seeking and synced lyrics. Mochi follows whichever player is playing.
+- Settings → Music has separate Spotify and Apple Music toggles, so you can turn either one off without affecting the other.
+
 ## 1.6.0 — 2026-12-15
 
 ### Changed

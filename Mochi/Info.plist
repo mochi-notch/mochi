@@ -7,7 +7,7 @@
 	<key>CFBundleName</key>
 	<string>Mochi</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Mochi shows what Spotify is playing and lets you play, pause and skip from the notch.</string>
+	<string>Mochi shows what Spotify or Apple Music is playing and lets you play, pause and skip from the notch.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Mochi shows your calendar events in the notch. They stay on this Mac.</string>
 	<key>NSCalendarsUsageDescription</key>

@@ -505,18 +505,21 @@ struct ShortcutsSettingsPane: View {
 // MARK: - Music
 
 struct MusicSettingsPane: View {
-    @AppStorage(SpotifyService.integrationEnabledKey) private var musicEnabled = true
+    @AppStorage(MusicSource.spotify.integrationEnabledKey) private var spotifyEnabled = true
+    @AppStorage(MusicSource.appleMusic.integrationEnabledKey) private var appleMusicEnabled = true
     @AppStorage(MochiPreferences.showLyricsKey) private var showLyrics = true
 
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: $musicEnabled) {
-                    SettingsRowLabel(title: "Spotify Integration", symbol: "music.note", tint: Color(nsColor: .systemGreen))
+                Toggle(isOn: $spotifyEnabled) {
+                    SettingsRowLabel(title: "Spotify", symbol: "music.note", tint: Color(nsColor: .systemGreen))
                 }
-                .onChange(of: musicEnabled) { _, enabled in
-                    if enabled { SpotifyService.shared.start() } else { SpotifyService.shared.stop() }
+                .onChange(of: spotifyEnabled) { _, enabled in MusicService.shared.setEnabled(enabled, for: .spotify) }
+                Toggle(isOn: $appleMusicEnabled) {
+                    SettingsRowLabel(title: "Apple Music", symbol: "music.note", tint: Color(nsColor: .systemPink))
                 }
+                .onChange(of: appleMusicEnabled) { _, enabled in MusicService.shared.setEnabled(enabled, for: .appleMusic) }
                 // Off means no lyrics column and no requests to lrclib.net.
                 Toggle(isOn: $showLyrics) {
                     SettingsRowLabel(title: "Lyrics from LRCLIB", symbol: "quote.bubble.fill", tint: Color(nsColor: .systemPurple))

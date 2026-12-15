@@ -1,6 +1,7 @@
 import XCTest
 @testable import Mochi
 
+@MainActor
 final class LyricsServiceTests: XCTestCase {
     func testSyncedCacheBecomesLines() {
         let cached = CachedLyrics(kind: .synced, text: "[00:01.00] Hi\n[00:02.00] There", fetchedAt: Date())
@@ -56,5 +57,19 @@ final class LyricsServiceTests: XCTestCase {
         XCTAssertEqual(LyricLinesView.opacity(distance: 0), 1)
         XCTAssertGreaterThan(LyricLinesView.opacity(distance: 1), LyricLinesView.opacity(distance: 2))
         XCTAssertGreaterThan(LyricLinesView.opacity(distance: 2), LyricLinesView.opacity(distance: 5))
+    }
+
+    func testAppleMusicTracksCanHaveLyrics() {
+        let song = MusicTrack(id: "applemusic:0123456789ABCDEF", title: "Song", artist: "Artist", album: "Album", durationSeconds: 200, source: .appleMusic)
+        XCTAssertTrue(LyricsService.canHaveLyrics(song))
+        var untitled = song
+        untitled.title = ""
+        XCTAssertFalse(LyricsService.canHaveLyrics(untitled))
+        let ad = MusicTrack(id: "spotify:ad:1", title: "Ad", artist: "Spotify", album: "", durationSeconds: 30)
+        XCTAssertFalse(LyricsService.canHaveLyrics(ad))
+    }
+
+    func testAppleMusicCacheKeyIsASafeFileName() {
+        XCTAssertEqual(LyricsService.cacheKey(for: "applemusic:0123456789ABCDEF"), "applemusic_0123456789ABCDEF")
     }
 }

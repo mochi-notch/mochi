@@ -76,7 +76,7 @@ struct NotchContentView: View {
     @AppStorage(AppSettings.notchLeftContentKey) private var leftContentRaw = NotchSlotContent.ring.rawValue
     @AppStorage(AppSettings.notchRightContentKey) private var rightContentRaw = NotchSlotContent.latest.rawValue
     @State private var panelTab: PanelTab = .home
-    @ObservedObject private var spotify = SpotifyService.shared
+    @ObservedObject private var music = MusicService.shared
     @State private var showingFullPlayer = false
     /// The full player asked to show only lyrics. Only takes effect while the track has them.
     @State private var showingLyrics = false
@@ -469,7 +469,7 @@ struct NotchContentView: View {
             return HomeLayout.overviewHeight(
                 forestClearance: forestClearance,
                 sessionCount: sessionStore.activeSessionCount,
-                hasMusic: spotify.track != nil,
+                hasMusic: music.track != nil,
                 showingFullPlayer: showingFullPlayer,
                 showingLyrics: isShowingLyrics
             )
@@ -528,7 +528,7 @@ struct NotchContentView: View {
             && LyricsPresentation.isShowing(
                 fullPlayer: showingFullPlayer,
                 lyricsRequested: showingLyrics,
-                hasTrack: spotify.track != nil,
+                hasTrack: music.track != nil,
                 state: lyrics.state
             )
     }
@@ -537,7 +537,7 @@ struct NotchContentView: View {
     private func toggleLyricsFromKeyboard() {
         guard panelTab == .home, !isShowingApprovalPeek,
               !showingUsageDetail, !showingSessionActivity,
-              spotify.track != nil, lyrics.state.hasLyrics else { return }
+              music.track != nil, lyrics.state.hasLyrics else { return }
         let show = !isShowingLyrics
         withAnimation(LyricsPresentation.animation(opening: show, reduceMotion: accessibilityReduceMotion)) {
             if show { showingFullPlayer = true }
@@ -555,7 +555,7 @@ struct NotchContentView: View {
             batteryShowing: showBatteryInNotch && battery.isShowing,
             timerVisible: showTimerInNotch && focusTimer.isVisible,
             agentWorking: sessionStore.sortedSessions.contains { $0.isProcessing },
-            musicPlaying: showMusicInNotch && spotify.track != nil
+            musicPlaying: showMusicInNotch && music.track != nil
         )
     }
 
@@ -564,7 +564,7 @@ struct NotchContentView: View {
             || rankedActivities.first == .budget
             || rankedActivities.first == .battery
             ? rankedActivities.first
-            : (showMusicInNotch && spotify.isShowingTrackChange && isMusicPlaying ? .music : rankedActivities.first))
+            : (showMusicInNotch && music.isShowingTrackChange && isMusicPlaying ? .music : rankedActivities.first))
     }
 
     private static let islandBadgeLeadingInset: CGFloat = 30
@@ -817,7 +817,7 @@ struct NotchContentView: View {
         .onChange(of: isMusicPlaying) { _, _ in
             panelManager.refreshIdleMode()
         }
-        .onChange(of: spotify.track?.id) { _, _ in
+        .onChange(of: music.track?.id) { _, _ in
             panelManager.refreshIdleMode()
         }
         // Lyrics mode belongs to the full player: closing the player (or the panel) forgets it.
@@ -1072,7 +1072,7 @@ struct NotchContentView: View {
             HStack(spacing: 0) {
                 if Self.shouldShowMusicSlot(
                     activity: primaryActivity,
-                    musicAvailable: showMusicInNotch && spotify.track != nil
+                    musicAvailable: showMusicInNotch && music.track != nil
                 ) {
                     musicSlot
                 } else {
@@ -1105,7 +1105,7 @@ struct NotchContentView: View {
     }
 
     private var isTrackPeek: Bool {
-        primaryActivity == .music && spotify.isShowingTrackChange
+        primaryActivity == .music && music.isShowingTrackChange
     }
 
     private var currentWingWidth: CGFloat {
@@ -1183,7 +1183,7 @@ struct NotchContentView: View {
         case .music:
             HStack(spacing: 8) {
                 Group {
-                    if let artwork = spotify.artwork {
+                    if let artwork = music.artwork {
                         Image(nsImage: artwork).resizable().scaledToFill()
                     } else {
                         Image(systemName: "music.note").foregroundStyle(.white)
@@ -1192,12 +1192,12 @@ struct NotchContentView: View {
                 .frame(width: min(22, notchSize.height - 6), height: min(22, notchSize.height - 6))
                 .clipShape(RoundedRectangle(cornerRadius: 4))
                 .liveActivityMorph(.albumArt)
-                Text(spotify.track?.title ?? "")
+                Text(music.track?.title ?? "")
                     .font(.system(size: PanelTextStyle.headline.rawValue, weight: .medium))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(spotify.palette.start)
+            .foregroundStyle(music.palette.start)
         case .agent, nil:
             EmptyView()
         }
@@ -1234,21 +1234,21 @@ struct NotchContentView: View {
             TimerWingText(timer: focusTimer)
         case .music:
             HStack(spacing: 10) {
-                Text(spotify.track?.artist ?? "")
+                Text(music.track?.artist ?? "")
                     .font(.system(size: PanelTextStyle.headline.rawValue, weight: .medium))
                     .lineLimit(1)
-                WaveformView(isPlaying: isMusicPlaying, barCount: 5, palette: spotify.palette)
+                WaveformView(isPlaying: isMusicPlaying, barCount: 5, palette: music.palette)
                     .frame(width: 20, height: 16)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .foregroundStyle(spotify.palette.start)
+            .foregroundStyle(music.palette.start)
         case .agent, nil:
             EmptyView()
         }
     }
 
     private var isMusicPlaying: Bool {
-        spotify.isPlaying && spotify.track != nil
+        music.isPlaying && music.track != nil
     }
 
     static func shouldShowMusicSlot(activity: LiveActivity?, musicAvailable: Bool) -> Bool {
@@ -1257,7 +1257,7 @@ struct NotchContentView: View {
 
     /// Keep the left waveform visible while paused so it can settle to a flat baseline.
     private var musicSlot: some View {
-        WaveformView(isPlaying: isMusicPlaying, barCount: 5, palette: spotify.palette)
+        WaveformView(isPlaying: isMusicPlaying, barCount: 5, palette: music.palette)
             .frame(width: sideWidth * 0.5, height: notchSize.height * 0.42)
             .frame(width: sideWidth, height: notchSize.height)
             // Nudged out of the camera, but not so far that the notch's outer curve clips it.
@@ -1290,8 +1290,8 @@ struct NotchContentView: View {
     /// Album art fills only an otherwise-empty right slot in the closed notch.
     @ViewBuilder
     private func emptySlot(side: NotchSide) -> some View {
-        if side == .right, !isExpanded, showMusicInNotch, spotify.track != nil,
-           let artwork = spotify.artwork {
+        if side == .right, !isExpanded, showMusicInNotch, music.track != nil,
+           let artwork = music.artwork {
             Button {
                 panelTab = .home
                 panelManager.expand()

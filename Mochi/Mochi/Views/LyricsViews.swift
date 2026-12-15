@@ -18,7 +18,7 @@ nonisolated enum LyricsPresentation {
 /// The lyrics beside the player, or on their own when expanded. One view for both sizes, so
 /// expanding is the same lines getting wider rather than one view swapping for another.
 struct LyricsColumnView: View {
-    @ObservedObject var spotify: SpotifyService = .shared
+    @ObservedObject var music: MusicService = .shared
     @ObservedObject var lyrics: LyricsService = .shared
 
     var body: some View {
@@ -26,7 +26,7 @@ struct LyricsColumnView: View {
             switch lyrics.state {
             case .synced(let lines):
                 SyncedLyricsView(lines: lines)
-                    .task(id: spotify.isPlaying) { await keepPositionInSync() }
+                    .task(id: music.isPlaying) { await keepPositionInSync() }
             case .plain(let lines):
                 PlainLyricsView(lines: lines)
             case .loading:
@@ -40,15 +40,15 @@ struct LyricsColumnView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The position Spotify's notification gave drifts over a song; reading it again every few
+    /// The position the player's notification gave drifts over a song; reading it again every few
     /// seconds keeps the highlight on the word being sung.
     private func keepPositionInSync() async {
-        guard spotify.isPlaying else { return }
-        await spotify.refresh()
+        guard music.isPlaying else { return }
+        await music.refresh()
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled, spotify.isPlaying else { return }
-            await spotify.refresh()
+            guard !Task.isCancelled, music.isPlaying else { return }
+            await music.refresh()
         }
     }
 }
@@ -57,20 +57,20 @@ struct LyricsColumnView: View {
 
 struct SyncedLyricsView: View {
     let lines: [LyricLine]
-    @ObservedObject var spotify: SpotifyService = .shared
+    @ObservedObject var music: MusicService = .shared
     @Environment(\.isAnimationPaused) private var isAnimationPaused
 
     /// Highlight a line slightly before its timestamp so it lands as the line starts, not after.
     static let lead: Double = 0.25
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.1, paused: !spotify.isPlaying || isAnimationPaused)) { context in
-            let position = spotify.currentPosition(at: context.date)
+        TimelineView(.animation(minimumInterval: 0.1, paused: !music.isPlaying || isAnimationPaused)) { context in
+            let position = music.currentPosition(at: context.date)
             LyricLinesView(
                 lines: lines,
                 currentIndex: LRCParser.index(at: position + Self.lead, in: lines),
-                isPlaying: spotify.isPlaying,
-                onSeek: { spotify.seek(to: $0) }
+                isPlaying: music.isPlaying,
+                onSeek: { music.seek(to: $0) }
             )
         }
     }

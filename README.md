@@ -19,7 +19,7 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 - Volume level when you change it (optionally replacing the macOS volume pop-up), a countdown timer, and a music playback animation tinted from the album art that goes flat when paused. The bars are decorative; they do not measure audio.
 
 **Tabs** (switch by resting the pointer on them)
-- **Home**: the island, your sessions, usage and a Spotify strip. The full player shows synced lyrics beside the controls; expand them (or press **L**) to see only the lyrics, and **Esc** to go back.
+- **Home**: the island, your sessions, usage and a music strip for Spotify and Apple Music. The full player shows synced lyrics beside the controls; expand them (or press **L**) to see only the lyrics, and **Esc** to go back.
 - **Calendar**: a month you can click through and the day's events, with **Join** for meeting links.
 - **Tasks**: tasks with editable deadlines, urgency colors and completion history. Click a completed task's checkmark to reopen it. Optional read-only Google Tasks imports use your chosen local time for scheduled dates.
 
@@ -29,7 +29,7 @@ Click **Files** on the right to open the file shelf. You can also drag files ont
 - Hover timing presets and sliders, haptics, and hiding in full-screen apps.
 - Choose what the closed notch shows, glass strength, which calendars to show, and which agents to connect.
 
-Mochi runs on your Mac. Features that connect to online services include Spotify album art, lyrics from [LRCLIB](https://lrclib.net), provider usage, update checks, optional Google Tasks imports and optional emotion analysis with your own key. Google Tasks is opt-in; imports are cached locally and do not change the originals. See [Tasks setup](docs/TASKS.md) for details.
+Mochi runs on your Mac. Features that connect to online services include Spotify album art (Apple Music artwork is read locally from the app, with no network request), lyrics from [LRCLIB](https://lrclib.net), provider usage, update checks, optional Google Tasks imports and optional emotion analysis with your own key. Google Tasks is opt-in; imports are cached locally and do not change the originals. See [Tasks setup](docs/TASKS.md) for details.
 
 ## Requirements
 
@@ -95,7 +95,7 @@ macOS asks for these only when you use the feature:
 
 | Permission | Used for |
 | --- | --- |
-| Automation (Spotify) | Showing what's playing and play/pause/skip |
+| Automation (Spotify, Apple Music) | Showing what's playing and play/pause/skip |
 | Calendars | The Calendar tab |
 | Accessibility | Only if you turn on *Replace macOS Volume & Brightness Pop-ups* |
 | Keychain | Reading your Claude Code login for usage, and storing API keys |
@@ -106,7 +106,7 @@ macOS asks for these only when you use the feature:
 Mochi/Mochi/        App source (SwiftUI + AppKit)
   Core/             Settings, paths, hit-testing
   Models/           Sessions, states, live activities
-  Services/         Hooks, usage, Spotify, calendar, volume
+  Services/         Hooks, usage, Spotify and Apple Music, calendar, volume
   Views/            Panel, tabs, settings
   Resources/        Hook scripts and pricing data
 Mochi/Tests/        Unit tests
@@ -119,7 +119,7 @@ scripts/            Test runner and art generators
 - [Claude Island](https://github.com/farouqaldori/claude-island): Notchi's original design inspiration
 - Third-party icons are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
-Claude is a trademark of Anthropic. ChatGPT and Codex are trademarks of OpenAI. Gemini is a trademark of Google. Spotify is a trademark of Spotify AB. Mochi is not affiliated with any of them.
+Claude is a trademark of Anthropic. ChatGPT and Codex are trademarks of OpenAI. Gemini is a trademark of Google. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Mochi is not affiliated with any of them.
 
 ## License
 

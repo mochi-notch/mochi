@@ -3,11 +3,28 @@ import SwiftUI
 struct SetupGuideView: View {
     let finish: () -> Void
     @State private var step = 0
-    @AppStorage(SpotifyService.integrationEnabledKey) private var musicEnabled = true
+    @AppStorage(MusicSource.spotify.integrationEnabledKey) private var spotifyEnabled = true
+    @AppStorage(MusicSource.appleMusic.integrationEnabledKey) private var appleMusicEnabled = true
     @AppStorage(MochiPreferences.showLyricsKey) private var lyricsEnabled = true
-    @ObservedObject private var spotify = SpotifyService.shared
+    @ObservedObject private var music = MusicService.shared
     @ObservedObject private var interceptor = VolumeKeyInterceptor.shared
     @AppStorage(MochiPreferences.replaceVolumeHUDKey) private var replaceHUD = false
+    /// One switch for both players. It reads as on while either player is on.
+    private var musicEnabled: Bool { spotifyEnabled || appleMusicEnabled }
+    private var musicBinding: Binding<Bool> {
+        Binding(
+            get: { musicEnabled },
+            set: { enabled in
+                for source in MusicSource.allCases { music.setEnabled(enabled, for: source) }
+                if enabled { music.start() } else { music.stop() }
+            })
+    }
+    private var musicStatus: String {
+        guard let track = music.track else {
+            return String(localized: "Waiting for a song. If prompted, allow Mochi under System Settings → Privacy & Security → Automation.")
+        }
+        return String(localized: "Connected · \(track.source.displayName) · \(track.title)")
+    }
     private let titles = ["Meet Mochi", "Connect Your Agents", "Music", "Volume & Brightness", "You're Ready"]
 
     var body: some View {
@@ -55,16 +72,13 @@ struct SetupGuideView: View {
             Text("Usage appears when your provider supplies it. Emotion Analysis is optional and can send prompt text to the provider you select; configure it separately in Settings.")
                 .font(.callout).foregroundStyle(.secondary)
         case 2:
-            Text("Mochi works with the Spotify desktop app on this Mac. Start a song in Spotify to see its artwork and playback controls in the notch.")
-            Text("When Mochi controls Spotify, macOS may ask for Automation permission. Allow it to use the playback controls. No Spotify API key is needed.")
+            Text("Mochi works with the Spotify and Apple Music desktop apps on this Mac. Start a song in either one to see its artwork and playback controls in the notch.")
+            Text("When Mochi controls Spotify or Apple Music, macOS may ask for Automation permission. Allow it to use the playback controls. No account or API key is needed.")
                 .foregroundStyle(.secondary)
-            Toggle("Enable Spotify Integration", isOn: $musicEnabled)
-                .onChange(of: musicEnabled) { _, enabled in
-                    if enabled { spotify.start() } else { spotify.stop() }
-                }
+            Toggle("Enable Music Integration", isOn: musicBinding)
             if musicEnabled {
-                Button("Check Spotify Connection") { Task { await spotify.refresh() } }
-                Text(spotify.track.map { "Connected · \($0.title)" } ?? "Waiting for a song. If prompted, allow Mochi under System Settings → Privacy & Security → Automation.")
+                Button("Check Music Connection") { Task { await music.refresh() } }
+                Text(musicStatus)
                     .font(.callout).foregroundStyle(.secondary)
                 Toggle("Look Up Lyrics on LRCLIB", isOn: $lyricsEnabled)
                     .onChange(of: lyricsEnabled) { _, _ in LyricsService.shared.settingChanged() }
@@ -90,7 +104,7 @@ struct SetupGuideView: View {
             Label("Mochi is ready", systemImage: "checkmark.circle.fill").font(.title2)
             Text("Your notch is ready to use. Optional integrations can be finished whenever you need them.")
             Label("Agents: start a new local session after enabling hooks", systemImage: "terminal")
-            Label(musicEnabled ? "Spotify: waiting for playback if no song is shown" : "Spotify: skipped", systemImage: "music.note")
+            Label(musicEnabled ? "Music: waiting for playback if no song is shown" : "Music: skipped", systemImage: "music.note")
             Label(replaceHUD ? (interceptor.status == .active ? "Key replacement: active" : "Key replacement: needs Accessibility") : "Key replacement: skipped", systemImage: "speaker.wave.2")
             Text("Find Provider Health in Settings if a session is missing. Reopen Setup Guide there to revisit these choices.")
                 .foregroundStyle(.secondary)

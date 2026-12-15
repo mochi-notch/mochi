@@ -2084,6 +2084,40 @@
         }
       }
     },
+    "Apple Music": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music"
+          }
+        }
+      }
+    },
     "Approval & Session Shortcuts": {
       "localizations": {
         "ja": {
@@ -2881,6 +2915,40 @@
         }
       }
     },
+    "Check Music Connection": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音楽の接続を確認"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악 연결 확인"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiểm tra kết nối nhạc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查音乐连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查音樂連線"
+          }
+        }
+      }
+    },
     "Checking Codex approval…": {
       "localizations": {
         "ja": {
@@ -3533,6 +3601,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "已連線"
+          }
+        }
+      }
+    },
+    "Connected · %@ · %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続済み · %1$@ · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결됨 · %1$@ · %2$@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã kết nối · %1$@ · %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接 · %1$@ · %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已連線 · %1$@ · %2$@"
           }
         }
       }
@@ -4700,6 +4802,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "情緒分析"
+          }
+        }
+      }
+    },
+    "Enable Music Integration": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音楽連携を有効にする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악 연동 사용"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bật tích hợp nhạc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用音乐集成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用音樂整合"
           }
         }
       }
@@ -6772,6 +6908,40 @@
         }
       }
     },
+    "Mochi works with the Spotify and Apple Music desktop apps on this Mac. Start a song in either one to see its artwork and playback controls in the notch.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi は、この Mac の Spotify と Apple Music のデスクトップアプリに対応しています。どちらかで曲を再生すると、ノッチにアートワークと再生コントロールが表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi는 이 Mac의 Spotify 및 Apple Music 데스크탑 앱과 함께 작동합니다. 둘 중 하나에서 노래를 재생하면 노치에 아트워크와 재생 컨트롤이 표시됩니다."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi hoạt động với ứng dụng Spotify và Apple Music trên máy Mac này. Phát một bài hát ở một trong hai ứng dụng để xem ảnh bìa và các nút điều khiển phát nhạc trong notch."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi 支持此 Mac 上的 Spotify 和 Apple Music 桌面应用。在其中任意一个中播放歌曲，即可在刘海区域看到专辑封面和播放控制。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi 支援此 Mac 上的 Spotify 和 Apple Music 桌面 App。在其中任一個播放歌曲，即可在瀏海區域看到專輯封面和播放控制。"
+          }
+        }
+      }
+    },
     "Model": {
       "comment": "Usage limit for one model, or the emotion analysis model setting.",
       "localizations": {
@@ -6906,6 +7076,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "音樂波形"
+          }
+        }
+      }
+    },
+    "Music: skipped": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音楽: スキップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악: 건너뜀"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhạc: đã bỏ qua"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐：已跳过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音樂：已略過"
+          }
+        }
+      }
+    },
+    "Music: waiting for playback if no song is shown": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音楽: 曲が表示されていない場合は再生を待機中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악: 표시된 노래가 없으면 재생 대기 중"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhạc: đang chờ phát nếu chưa hiển thị bài hát"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐：如果未显示歌曲，则等待播放"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音樂：若未顯示歌曲，則等待播放"
           }
         }
       }
@@ -8182,6 +8420,40 @@
         }
       }
     },
+    "Open Apple Music": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music を開く"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music 열기"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở Apple Music"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Apple Music"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開 Apple Music"
+          }
+        }
+      }
+    },
     "Open Claude Code": {
       "localizations": {
         "ja": {
@@ -9039,36 +9311,36 @@
         }
       }
     },
-    "Play something in Spotify and it shows up here.": {
+    "Play something in Spotify or Apple Music and it shows up here.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spotify で何か再生すると、ここに表示されます。"
+            "value": "Spotify または Apple Music で曲を再生すると、ここに表示されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spotify에서 재생하면 여기에 표시됩니다."
+            "value": "Spotify 또는 Apple Music에서 재생하면 여기에 표시됩니다."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phát gì đó trên Spotify và nó sẽ hiện ở đây."
+            "value": "Phát nội dung trong Spotify hoặc Apple Music và nội dung sẽ hiện ở đây."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Spotify 中播放内容，它就会显示在这里。"
+            "value": "在 Spotify 或 Apple Music 中播放内容后，会显示在这里。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Spotify 播放內容，就會顯示在這裡。"
+            "value": "在 Spotify 或 Apple Music 中播放內容後，會顯示在這裡。"
           }
         }
       }
@@ -11420,6 +11692,40 @@
         }
       }
     },
+    "Spotify": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify"
+          }
+        }
+      }
+    },
     "Stale data": {
       "localizations": {
         "ja": {
@@ -13479,6 +13785,40 @@
         }
       }
     },
+    "Waiting for a song. If prompted, allow Mochi under System Settings → Privacy & Security → Automation.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲を待っています。確認が表示されたら、システム設定 → プライバシーとセキュリティ → オートメーションで Mochi を許可してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노래를 기다리는 중입니다. 메시지가 나타나면 시스템 설정 → 개인정보 보호 및 보안 → 자동화에서 Mochi를 허용하세요."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ bài hát. Nếu được hỏi, hãy cho phép Mochi trong Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Tự động hóa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待歌曲。如果出现提示，请在“系统设置”→“隐私与安全性”→“自动化”中允许 Mochi。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待歌曲。如果出現提示，請在「系統設定」→「隱私權與安全性」→「自動化」中允許 Mochi。"
+          }
+        }
+      }
+    },
     "Waiting for activity": {
       "localizations": {
         "ja": {
@@ -13617,6 +13957,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "每週"
+          }
+        }
+      }
+    },
+    "When Mochi controls Spotify or Apple Music, macOS may ask for Automation permission. Allow it to use the playback controls. No account or API key is needed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi が Spotify や Apple Music を操作するとき、macOS からオートメーションの許可を求められることがあります。再生コントロールを使うには許可してください。アカウントや API キーは不要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi가 Spotify 또는 Apple Music을 제어할 때 macOS가 자동화 권한을 요청할 수 있습니다. 재생 컨트롤을 사용하려면 허용하세요. 계정이나 API 키는 필요하지 않습니다."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi Mochi điều khiển Spotify hoặc Apple Music, macOS có thể yêu cầu quyền Tự động hóa. Hãy cho phép để dùng các nút điều khiển phát nhạc. Không cần tài khoản hay khóa API."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当 Mochi 控制 Spotify 或 Apple Music 时，macOS 可能会请求自动化权限。请允许，以便使用播放控制。无需账户或 API 密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 Mochi 控制 Spotify 或 Apple Music 時，macOS 可能會要求自動化權限。請允許，以便使用播放控制。不需要帳號或 API 金鑰。"
           }
         }
       }

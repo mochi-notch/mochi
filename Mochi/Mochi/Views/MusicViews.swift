@@ -171,7 +171,7 @@ nonisolated struct WaveformPalette: Equatable, Sendable {
 /// Now-playing card: cover on the left; title, artist, progress and controls on the right.
 /// When the track has lyrics they get the right half, and `isLyricsExpanded` gives them the whole card.
 struct MusicPanelView: View {
-    @ObservedObject var spotify: SpotifyService = .shared
+    @ObservedObject var music: MusicService = .shared
     @ObservedObject var lyrics: LyricsService = .shared
     var isLyricsExpanded = false
     var onToggleLyrics: () -> Void = {}
@@ -182,10 +182,27 @@ struct MusicPanelView: View {
     /// Smaller cover when the lyrics take half the card.
     static let compactArtworkSize: CGFloat = 52
     static let spotifyGreen = Color(red: 0.12, green: 0.84, blue: 0.38)
+    static let appleMusicRed = Color(red: 0.98, green: 0.18, blue: 0.28)
+
+    /// The brand colour of a player, used for its badge and the shuffle/repeat accent.
+    static func accent(for source: MusicSource?) -> Color {
+        source == .appleMusic ? appleMusicRed : spotifyGreen
+    }
+
+    private var playerAccent: Color { Self.accent(for: music.track?.source ?? music.activeSource) }
+
+    /// The player a tap on the artwork or the empty-state button opens.
+    private var playerToOpen: MusicSource {
+        music.activeSource ?? music.installedSources.first ?? .spotify
+    }
+
+    private var openPlayerLabel: LocalizedStringKey {
+        playerToOpen == .appleMusic ? "Open Apple Music" : "Open Spotify"
+    }
 
     var body: some View {
         Group {
-            if let track = spotify.track {
+            if let track = music.track {
                 // While the next song's lyrics load, keep whichever layout the last song had,
                 // so neither songs with lyrics nor songs without them flash the other layout.
                 if lyrics.state.hasLyrics
@@ -203,7 +220,7 @@ struct MusicPanelView: View {
         .padding(.top, 6)
     }
 
-    private func player(for track: SpotifyTrack) -> some View {
+    private func player(for track: MusicTrack) -> some View {
         HStack(alignment: .center, spacing: 16) {
             artwork(size: Self.artworkSize)
 
@@ -213,7 +230,7 @@ struct MusicPanelView: View {
                     .lineLimit(1)
                     .panelFont(.title, weight: .bold)
                 Text(track.artist)
-                    .foregroundColor(spotify.palette.start.opacity(0.85))
+                    .foregroundColor(music.palette.start.opacity(0.85))
                     .lineLimit(1)
                     .panelFont(.headline, weight: .medium)
                     .padding(.top, 2)
@@ -230,7 +247,7 @@ struct MusicPanelView: View {
 
     /// Player on the left, lyrics on the right. Expanded, the player slides out and the
     /// same lyrics column widens to fill the card.
-    private func playerWithLyrics(for track: SpotifyTrack) -> some View {
+    private func playerWithLyrics(for track: MusicTrack) -> some View {
         HStack(alignment: .center, spacing: 14) {
             if !isLyricsExpanded {
                 compactPlayer(for: track)
@@ -254,7 +271,7 @@ struct MusicPanelView: View {
         }
     }
 
-    private func compactPlayer(for track: SpotifyTrack) -> some View {
+    private func compactPlayer(for track: MusicTrack) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
                 artwork(size: Self.compactArtworkSize)
@@ -264,7 +281,7 @@ struct MusicPanelView: View {
                         .lineLimit(1)
                         .panelFont(.title, weight: .bold)
                     Text(track.artist)
-                        .foregroundColor(spotify.palette.start.opacity(0.85))
+                        .foregroundColor(music.palette.start.opacity(0.85))
                         .lineLimit(1)
                         .panelFont(.headline, weight: .medium)
                 }
@@ -300,37 +317,37 @@ struct MusicPanelView: View {
         return ZStack {
             RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous)
                 .fill(MochiFill.secondary)
-            if let image = spotify.artwork {
+            if let image = music.artwork {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {
                 Image(systemName: "music.note")
-                    .foregroundColor(spotify.palette.start)
+                    .foregroundColor(music.palette.start)
                     .panelIcon(size: size >= Self.artworkSize ? 28 : 18, weight: .semibold)
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous))
         .overlay(alignment: .bottomTrailing) {
-            // Small Spotify badge, like the system media widget.
+            // Small badge for the active player, like the system media widget.
             let badge: CGFloat = size >= Self.artworkSize ? 22 : 16
             Image(systemName: "waveform")
                 .font(.system(size: badge * 0.45, weight: .bold))
                 .foregroundColor(.black)
                 .frame(width: badge, height: badge)
-                .background(RoundedRectangle(cornerRadius: badge * 0.27, style: .continuous).fill(Self.spotifyGreen))
+                .background(RoundedRectangle(cornerRadius: badge * 0.27, style: .continuous).fill(playerAccent))
                 .offset(x: badge * 0.23, y: badge * 0.23)
         }
         .contentShape(Rectangle())
-        .onTapGesture { spotify.openSpotify() }
-        .help("Open Spotify")
+        .onTapGesture { music.openActivePlayer() }
+        .help(openPlayerLabel)
         .liveActivityMorph(.albumArt)
     }
 
-    private func progress(for track: SpotifyTrack) -> some View {
+    private func progress(for track: MusicTrack) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let position = spotify.currentPosition(at: context.date)
+            let position = music.currentPosition(at: context.date)
             let fraction = track.durationSeconds > 0 ? position / track.durationSeconds : 0
             VStack(spacing: 6) {
                 GeometryReader { geometry in
@@ -356,15 +373,15 @@ struct MusicPanelView: View {
 
     private var controls: some View {
         HStack(spacing: 0) {
-            toggleButton("shuffle", isOn: spotify.isShuffling, action: spotify.toggleShuffle)
+            toggleButton("shuffle", isOn: music.isShuffling, action: music.toggleShuffle)
             Spacer()
-            controlButton("backward.fill", size: 17) { spotify.previousTrack() }
+            controlButton("backward.fill", size: 17) { music.previousTrack() }
             Spacer()
-            controlButton(spotify.isPlaying ? "pause.fill" : "play.fill", size: 24) { spotify.togglePlayPause() }
+            controlButton(music.isPlaying ? "pause.fill" : "play.fill", size: 24) { music.togglePlayPause() }
             Spacer()
-            controlButton("forward.fill", size: 17) { spotify.nextTrack() }
+            controlButton("forward.fill", size: 17) { music.nextTrack() }
             Spacer()
-            toggleButton("repeat", isOn: spotify.isRepeating, action: spotify.toggleRepeat)
+            toggleButton("repeat", isOn: music.isRepeating, action: music.toggleRepeat)
         }
     }
 
@@ -381,16 +398,16 @@ struct MusicPanelView: View {
                 Text("Nothing playing")
                     .foregroundColor(TerminalColors.primaryText)
                     .panelFont(.title, weight: .bold)
-                Text("Play something in Spotify and it shows up here.")
+                Text("Play something in Spotify or Apple Music and it shows up here.")
                     .foregroundColor(TerminalColors.secondaryText)
                     .panelFont(.body)
-                Button(action: spotify.openSpotify) {
-                    Text("Open Spotify")
+                Button(action: music.openActivePlayer) {
+                    Text(openPlayerLabel)
                         .foregroundColor(.black)
                         .panelFont(.body, weight: .semibold)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(Self.spotifyGreen))
+                        .background(Capsule().fill(Self.accent(for: playerToOpen)))
                 }
                 .buttonStyle(.plain)
             }
@@ -412,7 +429,7 @@ struct MusicPanelView: View {
     private func toggleButton(_ symbol: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .foregroundColor(isOn ? Self.spotifyGreen : MochiInk.tertiary)
+                .foregroundColor(isOn ? playerAccent : MochiInk.tertiary)
                 .panelIcon(size: 14, weight: .semibold)
                 .frame(width: 28, height: 30)
                 .contentShape(Rectangle())
