@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1 — 2026-12-15
+
+### Fixed
+- After you answer an approval in the notch, the panel opens to its full height instead of stopping halfway.
+
 ## 1.7.0 — 2026-12-15
 
 ### Added
