@@ -43,8 +43,9 @@ jobs:
           python3 scripts/tests/test-google-tasks-client.py
 
       - name: Upload test result bundle
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: TestResults
+          retention-days: 7
           path: build/test/TestResults.xcresult
