@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1 — 2026-12-17
+
+### Fixed
+- The app icon now fills its full shape on macOS 26 instead of appearing shrunk inside a grey frame.
+
 ## 1.8.0 — 2026-12-17
 
 ### Added
