@@ -14,11 +14,18 @@ final class GrassSpriteMotionTests: XCTestCase {
         }
     }
 
-    func testMotionClockRunsAtFullCadenceForAllTasks() {
-        for task in [MochiTask.idle, .working, .waiting, .sleeping] {
+    func testMotionClockRunsAtFullCadenceOnlyForFastMotion() {
+        let working = GrassSpriteMotion(state: MochiState(task: .working), reduceMotion: false)
+        var sobState = MochiState(task: .idle)
+        sobState.emotion = .sob
+        let sob = GrassSpriteMotion(state: sobState, reduceMotion: false)
+        XCTAssertEqual(working.frameInterval, 1.0 / 30.0, accuracy: 0.0001)
+        XCTAssertEqual(sob.frameInterval, 1.0 / 30.0, accuracy: 0.0001)
+
+        for task in [MochiTask.idle, .waiting, .sleeping] {
             let motion = GrassSpriteMotion(state: MochiState(task: task), reduceMotion: false)
 
-            XCTAssertEqual(motion.frameInterval, 1.0 / 30.0, accuracy: 0.0001, task.rawValue)
+            XCTAssertEqual(motion.frameInterval, 1.0 / 10.0, accuracy: 0.0001, task.rawValue)
         }
     }
 

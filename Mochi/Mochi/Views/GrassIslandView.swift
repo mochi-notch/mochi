@@ -318,7 +318,7 @@ struct GrassSpriteMotion {
         bobAmplitude > 0 || swayAmplitude > 0 || trembleAmplitude > 0
     }
 
-    var frameInterval: Double { 1.0 / 30 }
+    var frameInterval: Double { state.motionFrameInterval }
 
     /// The moment this motion settles, if it is still moving and will settle later.
     var settlesAt: Date? {
