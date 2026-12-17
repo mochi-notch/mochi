@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.2 — 2026-12-16
+
+### Changed
+- Mochi uses much less CPU and energy while it sits in the notch. Idle mascots bob for a minute and then rest, and their gentle motion uses fewer frames. Working mascots move as before.
+- The music waveform and spinners stop animating while your display sleeps or the notch is hidden.
+- Mochi no longer wakes up for every click and scroll on your Mac. It listens for clicks outside the notch only while the panel is open.
+- Background checks pause while your Mac or display sleeps, run less often when nothing is happening, and usage refreshes as soon as you wake your Mac.
+
+### Fixed
+- Sessions end as soon as their agent process quits, instead of after a delay.
+
 ## 1.7.1 — 2026-12-15
 
 ### Fixed
