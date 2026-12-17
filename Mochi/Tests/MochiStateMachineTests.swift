@@ -378,6 +378,76 @@ final class MochiStateMachineTests: XCTestCase {
     }
 
 
+    func testSessionEndsWhenMonitoredProcessExits() {
+        let stateMachine = MochiStateMachine.shared
+        let watcher = FakeProcessExitWatcher()
+        stateMachine.processExitWatcher = watcher
+        let sessionId = "claude-exit-source-\(UUID().uuidString)"
+        let sessionKey = ProviderSessionKey(provider: .claude, rawSessionId: sessionId)
+
+        stateMachine.handleEvent(makeClaudeEvent(sessionId: sessionId, processId: 23456))
+
+        XCTAssertEqual(watcher.watchedPids, [23456])
+        XCTAssertNotNil(SessionStore.shared.session(for: sessionKey))
+
+        watcher.fireExit(pid: 23456)
+
+        XCTAssertNil(SessionStore.shared.session(for: sessionKey))
+        XCTAssertTrue(watcher.watchedPids.isEmpty)
+    }
+
+    func testProcessExitWatchIsIdempotentAndFollowsPidChanges() {
+        let stateMachine = MochiStateMachine.shared
+        let watcher = FakeProcessExitWatcher()
+        stateMachine.processExitWatcher = watcher
+        let sessionId = "claude-pid-change-\(UUID().uuidString)"
+        let sessionKey = ProviderSessionKey(provider: .claude, rawSessionId: sessionId)
+
+        stateMachine.handleEvent(makeClaudeEvent(sessionId: sessionId, processId: 23456))
+        stateMachine.handleEvent(makeClaudeEvent(sessionId: sessionId, processId: 23456))
+        XCTAssertEqual(watcher.watchCalls, [23456])
+
+        stateMachine.handleEvent(makeClaudeEvent(sessionId: sessionId, processId: 34567))
+        XCTAssertEqual(watcher.watchedPids, [34567])
+        XCTAssertEqual(watcher.stopCalls, [23456])
+
+        // The old process exiting no longer ends the session.
+        watcher.fireStaleExit(pid: 23456)
+        XCTAssertNotNil(SessionStore.shared.session(for: sessionKey))
+    }
+
+    func testDismissingSessionStopsWatchingItsProcess() {
+        let stateMachine = MochiStateMachine.shared
+        let watcher = FakeProcessExitWatcher()
+        stateMachine.processExitWatcher = watcher
+        let sessionId = "claude-dismiss-watch-\(UUID().uuidString)"
+        let sessionKey = ProviderSessionKey(provider: .claude, rawSessionId: sessionId)
+
+        stateMachine.handleEvent(makeClaudeEvent(sessionId: sessionId, processId: 23456))
+        stateMachine.dismissSession(matchingStableId: sessionKey.stableId)
+
+        XCTAssertTrue(watcher.watchedPids.isEmpty)
+        XCTAssertEqual(watcher.stopCalls, [23456])
+    }
+
+    func testExitWhileAsleepEndsSessionOnWake() {
+        // A process source can miss an exit (for example across sleep); the fallback sweep still ends it.
+        let stateMachine = MochiStateMachine.shared
+        let watcher = FakeProcessExitWatcher()
+        stateMachine.processExitWatcher = watcher
+        stateMachine.isProcessAlive = { _ in false }
+        let sessionId = "claude-sweep-\(UUID().uuidString)"
+        let sessionKey = ProviderSessionKey(provider: .claude, rawSessionId: sessionId)
+
+        stateMachine.handleEvent(makeClaudeEvent(sessionId: sessionId, processId: 23456))
+        stateMachine.reconcileProcessLivenessForTesting()
+        XCTAssertNotNil(SessionStore.shared.session(for: sessionKey))
+
+        stateMachine.reconcileProcessLivenessForTesting()
+        XCTAssertNil(SessionStore.shared.session(for: sessionKey))
+        XCTAssertTrue(watcher.watchedPids.isEmpty)
+    }
+
     func testClaudeSessionWithoutProcessIdIsNotRemovedByProcessMonitor() {
         let stateMachine = MochiStateMachine.shared
         stateMachine.isProcessAlive = { _ in false }
@@ -990,6 +1060,19 @@ final class MochiStateMachineTests: XCTestCase {
         AssistantMessage(id: UUID().uuidString, text: "Still working", timestamp: Date())
     }
 
+    private func makeClaudeEvent(sessionId: String, processId: Int) -> HookEvent {
+        HookEvent(
+            rawSessionId: sessionId,
+            transcriptPath: nil,
+            cwd: "/tmp",
+            event: .userPromptSubmitted,
+            status: "processing",
+            userPrompt: "hello",
+            interactive: true,
+            claudeProcessId: processId
+        )
+    }
+
     private func makeEvent(
         sessionId: String,
         provider: AgentProvider = .claude,
@@ -1019,5 +1102,39 @@ final class MochiStateMachineTests: XCTestCase {
             codexOrigin: codexOrigin,
             lastAssistantMessage: lastAssistantMessage
         )
+    }
+}
+
+@MainActor
+private final class FakeProcessExitWatcher: ProcessExitWatching {
+    private var handlers: [Int32: @MainActor () -> Void] = [:]
+    private(set) var watchCalls: [Int32] = []
+    private(set) var stopCalls: [Int32] = []
+    private var staleHandlers: [Int32: @MainActor () -> Void] = [:]
+
+    var watchedPids: Set<Int32> { Set(handlers.keys) }
+
+    func watch(pid: Int32, onExit: @escaping @MainActor () -> Void) {
+        guard handlers[pid] == nil else { return }
+        watchCalls.append(pid)
+        handlers[pid] = onExit
+    }
+
+    func stop(pid: Int32) {
+        stopCalls.append(pid)
+        staleHandlers[pid] = handlers.removeValue(forKey: pid)
+    }
+
+    func stopAll() {
+        handlers.removeAll()
+    }
+
+    func fireExit(pid: Int32) {
+        handlers.removeValue(forKey: pid)?()
+    }
+
+    /// Delivers an exit the real watcher could still have queued just before `stop`.
+    func fireStaleExit(pid: Int32) {
+        staleHandlers[pid]?()
     }
 }

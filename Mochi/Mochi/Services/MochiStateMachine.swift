@@ -29,11 +29,19 @@ final class MochiStateMachine {
     private var codexThreadMetadataImmediateRefreshKeys: Set<ProviderSessionKey> = []
     private var codexThreadMetadataAutoRefreshEnabled = true
     private var processMissCounts: [ProviderSessionKey: Int] = [:]
+    private var watchedProcessIds: Set<Int32> = []
     private var fileWatchers: [ProviderSessionKey: (source: DispatchSourceFileSystemObject, fd: Int32)] = [:]
     var handleClaudeUsageResumeTrigger: (ClaudeUsageResumeTrigger) -> Void = { trigger in
         ClaudeUsageServices.shared.handleClaudeResumeTrigger(trigger)
     }
     var isProcessAlive: (Int) -> Bool
+    var processExitWatcher: any ProcessExitWatching = ProcessExitWatcher() {
+        // The next refresh watches every monitored process with the new watcher.
+        willSet {
+            processExitWatcher.stopAll()
+            watchedProcessIds.removeAll()
+        }
+    }
     var sleepRetirementAge: () -> TimeInterval? = MochiStateMachine.defaultSleepRetirementAge
     var analyzeEmotion: @MainActor (String) async -> (emotion: String, intensity: Double)? = { prompt in
         await EmotionAnalyzer.shared.analyze(prompt)
@@ -45,7 +53,8 @@ final class MochiStateMachine {
 
     private static let syncDebounce: Duration = .milliseconds(100)
     private static let waitingClearGuard: TimeInterval = 2.0
-    private static let processMonitorInterval: Duration = .seconds(2)
+    // Exit sources report most exits; this sweep catches any they miss, such as across sleep.
+    private static let processMonitorInterval: Duration = .seconds(60)
     private static let codexThreadMetadataActiveMonitorInterval: Duration = .seconds(5)
     // Each poll spawns sqlite3; archive, delete and title changes on idle threads can wait longer.
     private static let codexThreadMetadataIdleMonitorInterval: Duration = .seconds(45)
@@ -398,7 +407,16 @@ final class MochiStateMachine {
             }
         }
 
-        for session in endedSessions {
+        endSessionsWhoseProcessExited(endedSessions)
+    }
+
+    private func handleMonitoredProcessExit(_ processId: Int32) {
+        let endedSessions = sessionStore.sessions.values.filter { $0.monitoredProcessId == Int(processId) }
+        endSessionsWhoseProcessExited(endedSessions)
+    }
+
+    private func endSessionsWhoseProcessExited(_ sessions: [SessionData]) {
+        for session in sessions {
             processMissCounts.removeValue(forKey: session.sessionKey)
             handleEvent(
                 HookEvent(
@@ -548,6 +566,7 @@ final class MochiStateMachine {
     }
 
     private func refreshProcessMonitoring() {
+        refreshProcessExitWatches()
         let shouldMonitor = sessionStore.sessions.values.contains { $0.monitoredProcessId != nil }
 
         if shouldMonitor {
@@ -564,6 +583,24 @@ final class MochiStateMachine {
             processMonitorTask = nil
             processMissCounts.removeAll()
         }
+    }
+
+    private func refreshProcessExitWatches() {
+        let processIds = Set(sessionStore.sessions.values.compactMap { session -> Int32? in
+            guard let processId = session.monitoredProcessId else { return nil }
+            return Int32(exactly: processId)
+        })
+
+        for processId in watchedProcessIds.subtracting(processIds) {
+            processExitWatcher.stop(pid: processId)
+        }
+        for processId in processIds.subtracting(watchedProcessIds) {
+            processExitWatcher.watch(pid: processId) { [weak self] in
+                self?.watchedProcessIds.remove(processId)
+                self?.handleMonitoredProcessExit(processId)
+            }
+        }
+        watchedProcessIds = processIds
     }
 
     private func refreshCodexThreadMetadataMonitoring() {
@@ -725,6 +762,7 @@ final class MochiStateMachine {
             ClaudeUsageServices.shared.handleClaudeResumeTrigger(trigger)
         }
         isProcessAlive = Self.defaultProcessAlive
+        processExitWatcher = ProcessExitWatcher()
         analyzeEmotion = { prompt in
             await EmotionAnalyzer.shared.analyze(prompt)
         }
