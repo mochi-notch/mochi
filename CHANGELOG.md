@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0 — 2026-12-17
+
+### Added
+- Mochi builds are now signed with Developer ID and notarized by Apple for macOS Gatekeeper verification.
+- Website (`trymochi.org`), Privacy Policy, License (`GPL-3.0-only`), and Third-Party Notices links in **Settings → About**.
+- DMG drag-to-Applications installer (`Mochi-v1.8.0-arm64.dmg`) alongside the in-app updater archive (`Mochi-v1.8.0-arm64.zip`).
+
+### Changed
+- Temporarily disabled Google Tasks sign-in and sync ahead of public OAuth verification. Local tasks and deadlines continue working on your Mac.
+- In-app update checks query `trymochi.org/api/releases` first and fall back to GitHub Releases and an existing GitHub CLI (`gh`) login when rate-limited.
+
 ## 1.7.3 — 2026-12-16
 
 ### Fixed

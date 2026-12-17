@@ -725,6 +725,9 @@ struct AboutSettingsPane: View {
                         .font(.title2.weight(.semibold))
                     Text(AppVersion.display(in: Bundle.main.infoDictionary ?? [:]))
                         .foregroundStyle(.secondary)
+                    Text("Free, open-source macOS notch companion · GPL-3.0-only")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -737,10 +740,35 @@ struct AboutSettingsPane: View {
                     SettingsRowLabel(title: "Setup Guide", symbol: "sparkles", tint: Color(nsColor: .systemPurple))
                 }
                 .buttonStyle(.plain)
+                Link(destination: URL(string: "https://trymochi.org")!) {
+                    SettingsRowLabel(title: "Website (trymochi.org)", symbol: "globe", tint: Color(nsColor: .systemIndigo))
+                }
+                .buttonStyle(.plain)
+                Link(destination: URL(string: "https://trymochi.org/privacy")!) {
+                    SettingsRowLabel(title: "Privacy Policy", symbol: "hand.raised", tint: Color(nsColor: .systemGreen))
+                }
+                .buttonStyle(.plain)
                 Link(destination: URL(string: "https://github.com/mochi-notch/mochi")!) {
                     SettingsRowLabel(title: "Source Code", symbol: "chevron.left.forwardslash.chevron.right", tint: Color(nsColor: .systemGray))
                 }
                 .buttonStyle(.plain)
+                Link(destination: URL(string: "https://github.com/mochi-notch/mochi/blob/main/LICENSE")!) {
+                    SettingsRowLabel(title: "License (GPL-3.0-only)", symbol: "doc.text", tint: Color(nsColor: .systemBlue))
+                }
+                .buttonStyle(.plain)
+                Link(destination: URL(string: "https://trymochi.org/licenses")!) {
+                    SettingsRowLabel(title: "Third-Party Notices", symbol: "scroll", tint: Color(nsColor: .systemTeal))
+                }
+                .buttonStyle(.plain)
+            }
+
+            Section("Privacy & Credits") {
+                Text("Mochi runs locally with no telemetry or analytics. Optional features connect to Spotify, Apple Music, LRCLIB lyrics, provider usage endpoints, GitHub releases, and your own Emotion Analysis API provider. Google Tasks sync is currently disabled.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("Built on Notchi by sk-ruban with notch inspiration from Claude Island. Uses Pierre file icons (Apache 2.0) and Lucide icons (ISC).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section {

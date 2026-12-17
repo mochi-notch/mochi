@@ -37,6 +37,11 @@ nonisolated struct MochiRelease: Decodable, Sendable {
 
 @MainActor @Observable
 final class AppUpdateService {
+    struct Transport {
+        var data: (URLRequest) async throws -> (Data, URLResponse)
+        var githubCLI: (String, Bool) async -> Data?
+    }
+
     static let shared = AppUpdateService()
     private(set) var release: MochiRelease?
     private(set) var busy = false
@@ -47,7 +52,13 @@ final class AppUpdateService {
     private var downloadedChecksum: String?
     private var installerProcess: Process?
     private(set) var lastChecked: Date?
-    let currentVersion = AppVersion.display(in: Bundle.main.infoDictionary ?? [:])
+    let currentVersion: String
+    private let transport: Transport?
+
+    init(currentVersion: String? = nil, transport: Transport? = nil) {
+        self.currentVersion = currentVersion ?? AppVersion.display(in: Bundle.main.infoDictionary ?? [:])
+        self.transport = transport
+    }
 
     var isNewer: Bool {
         guard let release, let remote = MochiRelease.version(release.tag_name),
@@ -77,32 +88,55 @@ final class AppUpdateService {
         } catch { message = "Backup failed: " + error.localizedDescription }
     }
 
+    private static let websiteReleasesURL = URL(string: "https://trymochi.org/api/releases")!
+    private static let githubReleasesURL = URL(string: "https://api.github.com/repos/mochi-notch/mochi/releases?per_page=100")!
+
     func check() async {
         guard !busy else { return }
         busy = true
         message = "Checking for updates…"
         defer { busy = false }
         do {
-            var request = URLRequest(url: URL(string: "https://api.github.com/repos/mochi-notch/mochi/releases?per_page=100")!)
-            request.timeoutInterval = 30
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (publicData, response) = try await URLSession.shared.data(for: request)
-            let data: Data
-            if (response as? HTTPURLResponse)?.statusCode == 404 {
-                guard let privateData = await Self.githubCLI(endpoint: "repos/mochi-notch/mochi/releases?per_page=100") else {
-                    throw UpdateError.message("Releases are private. Sign in to GitHub CLI with gh auth login, or view releases on GitHub.")
-                }
-                data = privateData
-            } else {
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.message("GitHub is unavailable or rate limited. Try again later.") }
-                data = publicData
-            }
-            release = MochiRelease.newest(try JSONDecoder().decode([MochiRelease].self, from: data))
+            release = MochiRelease.newest(try await loadReleases())
             downloadedArchive = nil
             lastChecked = Date()
             if !isNewer { release = nil }
             message = release == nil ? "No newer version found." : "A newer version is available."
         } catch { message = error.localizedDescription }
+    }
+
+    private func loadReleases() async throws -> [MochiRelease] {
+        var websiteRequest = URLRequest(url: Self.websiteReleasesURL)
+        websiteRequest.timeoutInterval = 15
+        websiteRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let (websiteData, websiteResponse) = try? await requestData(websiteRequest),
+           (websiteResponse as? HTTPURLResponse)?.statusCode == 200,
+           let releases = try? JSONDecoder().decode([MochiRelease].self, from: websiteData),
+           !releases.isEmpty {
+            return releases
+        }
+
+        var request = URLRequest(url: Self.githubReleasesURL)
+        request.timeoutInterval = 30
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let (publicData, response) = try await requestData(request)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode
+        let data: Data
+        if statusCode == 404 {
+            guard let privateData = await runGitHubCLI(endpoint: "repos/mochi-notch/mochi/releases?per_page=100") else {
+                throw UpdateError.message("Releases are private. Sign in to GitHub CLI with gh auth login, or view releases on GitHub.")
+            }
+            data = privateData
+        } else if statusCode == 403 || statusCode == 429 {
+            guard let fallbackData = await runGitHubCLI(endpoint: "repos/mochi-notch/mochi/releases?per_page=100") else {
+                throw UpdateError.message("GitHub is unavailable or rate limited. Sign in with gh auth login or try again later.")
+            }
+            data = fallbackData
+        } else {
+            guard statusCode == 200 else { throw UpdateError.message("GitHub is unavailable or rate limited. Try again later.") }
+            data = publicData
+        }
+        return try JSONDecoder().decode([MochiRelease].self, from: data)
     }
 
     func download() async {
@@ -203,22 +237,39 @@ final class AppUpdateService {
 
     private func fetch(_ asset: MochiRelease.Asset) async throws -> Data {
         let url = asset.browser_download_url
-        guard url.scheme == "https", url.host == "github.com",
-              url.path.hasPrefix("/mochi-notch/mochi/releases/download/") else {
+        let isAllowedGitHub = url.host == "github.com" && url.path.hasPrefix("/mochi-notch/mochi/releases/download/")
+        let isAllowedWebsite = (url.host == "trymochi.org" || url.host == "www.trymochi.org") && url.path.hasPrefix("/downloads/")
+        guard url.scheme == "https", isAllowedGitHub || isAllowedWebsite else {
             throw UpdateError.message("Unexpected release download URL.")
         }
-        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 120))
-        if (response as? HTTPURLResponse)?.statusCode == 404, let id = asset.id,
-           let privateData = await Self.githubCLI(endpoint: "repos/mochi-notch/mochi/releases/assets/\(id)", binary: true) {
-            return privateData
+        let (data, response) = try await requestData(URLRequest(url: url, timeoutInterval: 120))
+        let statusCode = (response as? HTTPURLResponse)?.statusCode
+        if let statusCode, [403, 404, 429].contains(statusCode), let id = asset.id,
+           let fallbackData = await runGitHubCLI(endpoint: "repos/mochi-notch/mochi/releases/assets/\(id)", binary: true) {
+            return fallbackData
         }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.message("The download failed. Try again later.") }
+        guard statusCode == 200 else {
+            if statusCode == 403 || statusCode == 429 {
+                throw UpdateError.message("GitHub rate limited the download. Sign in with gh auth login or try again later.")
+            }
+            throw UpdateError.message("The download failed. Try again later.")
+        }
         return data
+    }
+
+    private func requestData(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        if let transport { return try await transport.data(request) }
+        return try await URLSession.shared.data(for: request)
+    }
+
+    private func runGitHubCLI(endpoint: String, binary: Bool = false) async -> Data? {
+        if let transport { return await transport.githubCLI(endpoint, binary) }
+        return await Self.githubCLI(endpoint: endpoint, binary: binary)
     }
 
     nonisolated private static func githubCLI(endpoint: String, binary: Bool = false) async -> Data? {
         await Task.detached {
-            let candidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
+            let candidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
             guard let executable = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return nil as Data? }
             return runProcessWithTimeout(executablePath: executable,
                 arguments: ["api", "--hostname", "github.com", endpoint, "-H", binary ? "Accept: application/octet-stream" : "Accept: application/vnd.github+json"],

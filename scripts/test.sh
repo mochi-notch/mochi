@@ -54,7 +54,7 @@ if [[ "$preset" == "focused" ]]; then
 fi
 
 CI_ARGS=()
-if [[ -n "${CI:-}" ]]; then
+if [[ -n "${CI:-}" ]] || ! security find-identity -v -p codesigning 2>/dev/null | grep -qE '"(Apple|Mac) Development:'; then
     CI_ARGS=(
         "CODE_SIGNING_ALLOWED=NO"
         "CODE_SIGNING_REQUIRED=NO"

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class GoogleTasksService: ObservableObject {
+    static let isIntegrationEnabled = false
     static let shared = GoogleTasksService()
     @Published private(set) var isBusy = false
     @Published private(set) var isConnecting = false
@@ -37,7 +38,7 @@ final class GoogleTasksService: ObservableObject {
     }
 
     func connect() {
-        guard !isBusy else { return }
+        guard Self.isIntegrationEnabled, !isBusy else { return }
         // A release can ship its own registered desktop client. Development builds
         // accept the owner's downloaded client JSON; never reuse another app's login.
         do {
@@ -107,12 +108,13 @@ final class GoogleTasksService: ObservableObject {
     }
 
     func refreshIfNeeded() {
+        guard Self.isIntegrationEnabled else { return }
         guard lastRefresh.map({ Date().timeIntervalSince($0) >= 300 }) ?? true else { return }
         refresh()
     }
 
     func refresh() {
-        guard isConnected, !isBusy else { return }
+        guard Self.isIntegrationEnabled, isConnected, !isBusy else { return }
         isBusy = true
         message = nil
         let generation = generation

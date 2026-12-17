@@ -15,12 +15,15 @@ build_number="$(cat BUILD_NUMBER)"
 build="$root/build/dev"
 app="$build/Mochi.app"
 target="${MOCHI_APP_PATH:-/Applications/Mochi.app}"
+include_google_tasks_client="${MOCHI_INCLUDE_GOOGLE_TASKS_CLIENT:-0}"
 google_tasks_client="${MOCHI_GOOGLE_TASKS_CLIENT_FILE:-$root/Mochi/Mochi/Resources/google-tasks-client.json}"
-if [[ -f "$google_tasks_client" ]]; then
-    python3 scripts/prepare-google-tasks-client.py "$google_tasks_client"
-elif [[ -n "${MOCHI_GOOGLE_TASKS_CLIENT_FILE:-}" || "${MOCHI_REQUIRE_GOOGLE_TASKS_CLIENT:-0}" == 1 ]]; then
-    echo 'Google Tasks client missing. Set MOCHI_GOOGLE_TASKS_CLIENT_FILE to the Desktop app JSON.' >&2
-    exit 1
+if [[ "$include_google_tasks_client" == 1 || -n "${MOCHI_GOOGLE_TASKS_CLIENT_FILE:-}" || "${MOCHI_REQUIRE_GOOGLE_TASKS_CLIENT:-0}" == 1 ]]; then
+    if [[ -f "$google_tasks_client" ]]; then
+        python3 scripts/prepare-google-tasks-client.py "$google_tasks_client"
+    else
+        echo 'Google Tasks client missing. Set MOCHI_GOOGLE_TASKS_CLIENT_FILE to the Desktop app JSON.' >&2
+        exit 1
+    fi
 fi
 sign_identity="${MOCHI_SIGN_IDENTITY:-}"
 if [[ -z "$sign_identity" ]]; then
@@ -69,7 +72,7 @@ else
 fi
 # Always stage explicitly: CLT builds must not inherit another build's client
 # from the installed app. Only app registration fields enter the signed bundle.
-if [[ -f "$google_tasks_client" ]]; then
+if [[ "$include_google_tasks_client" == 1 || -n "${MOCHI_GOOGLE_TASKS_CLIENT_FILE:-}" || "${MOCHI_REQUIRE_GOOGLE_TASKS_CLIENT:-0}" == 1 ]] && [[ -f "$google_tasks_client" ]]; then
     python3 scripts/prepare-google-tasks-client.py "$google_tasks_client" "$app/Contents/Resources/google-tasks-client.json"
 else
     rm -f "$app/Contents/Resources/google-tasks-client.json"
@@ -80,8 +83,12 @@ fi
 /usr/libexec/PlistBuddy -c "Add :MochiReleaseTag string $release_tag" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Delete :MochiUpdateProtocolVersion' "$app/Contents/Info.plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c 'Add :MochiUpdateProtocolVersion integer 1' "$app/Contents/Info.plist"
-codesign --force --sign "$sign_identity" --entitlements Mochi/Mochi/Mochi.entitlements "$app"
-codesign --verify --strict "$app"
+codesign_args=(--force --sign "$sign_identity" --entitlements Mochi/Mochi/Mochi.entitlements)
+if [[ "$sign_identity" == Developer\ ID* ]]; then
+    codesign_args+=(--options runtime --timestamp)
+fi
+codesign "${codesign_args[@]}" "$app"
+codesign --verify --deep --strict "$app"
 echo "Built $app"
 [[ "$mode" == build ]] && exit 0
 

@@ -21,7 +21,7 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 **Tabs** (switch by resting the pointer on them)
 - **Home**: the island, your sessions, usage and a music strip for Spotify and Apple Music. The full player shows synced lyrics beside the controls; expand them (or press **L**) to see only the lyrics, and **Esc** to go back.
 - **Calendar**: a month you can click through and the day's events, with **Join** for meeting links.
-- **Tasks**: tasks with editable deadlines, urgency colors and completion history. Click a completed task's checkmark to reopen it. Optional read-only Google Tasks imports use your chosen local time for scheduled dates.
+- **Tasks**: tasks with editable deadlines, urgency colors and completion history. Click a completed task's checkmark to reopen it. Optional read-only Google Tasks imports are currently disabled.
 
 Click **Files** on the right to open the file shelf. You can also drag files onto the notch to keep them on the shelf or AirDrop them.
 
@@ -29,19 +29,18 @@ Click **Files** on the right to open the file shelf. You can also drag files ont
 - Hover timing presets and sliders, haptics, and hiding in full-screen apps.
 - Choose what the closed notch shows, glass strength, which calendars to show, and which agents to connect.
 
-Mochi runs on your Mac. Features that connect to online services include Spotify album art (Apple Music artwork is read locally from the app, with no network request), lyrics from [LRCLIB](https://lrclib.net), provider usage, update checks, optional Google Tasks imports and optional emotion analysis with your own key. Google Tasks is opt-in; imports are cached locally and do not change the originals. See [Tasks setup](docs/TASKS.md) for details.
+Mochi runs on your Mac with no telemetry or analytics. Features that connect to online services include Spotify album art (Apple Music artwork is read locally from the app, with no network request), lyrics from [LRCLIB](https://lrclib.net), provider usage, release update checks via [trymochi.org](https://trymochi.org/api/releases) (falling back to GitHub Releases or `gh` CLI when rate-limited), and optional emotion analysis with your own API key. Google Tasks import is temporarily disabled. See the [Privacy Policy](https://trymochi.org/privacy).
 
 ## Requirements
 
 - macOS 15 (Sequoia) or later, on a MacBook with a notch
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://openai.com/codex/) and/or [Gemini CLI](https://github.com/google-gemini/gemini-cli)
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://openai.com/codex/), [Antigravity CLI](https://antigravity.google/docs/cli/install/), [Gemini CLI](https://github.com/google-gemini/gemini-cli), and/or T3 Code
 - Xcode 26 to build
 
 ## Download
 
-[Download the latest release](https://github.com/mochi-notch/mochi/releases).
-Downloads currently support Apple silicon and are not notarized. Release notes include
-installation details and known limitations.
+Download the latest release from [trymochi.org](https://trymochi.org) or [GitHub Releases](https://github.com/mochi-notch/mochi/releases).
+Builds starting with v1.8.0 support Apple silicon (`arm64`) and are signed with Developer ID and notarized by Apple. Release notes include installation details and any known limitations.
 
 See [release conventions](docs/RELEASING.md) for versioning, packaging, and the
 requirements for a stable release.
@@ -113,11 +112,12 @@ Mochi/Tests/        Unit tests
 scripts/            Test runner and art generators
 ```
 
-## Credits
+## Credits & License
 
+- Free, open-source software licensed under [GPL-3.0-only](LICENSE)
 - [Notchi](https://github.com/sk-ruban/notchi) by [@sk-ruban](https://github.com/sk-ruban): the project Mochi is built on
 - [Claude Island](https://github.com/farouqaldori/claude-island): Notchi's original design inspiration
-- Third-party icons are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- Third-party icons, trademark notices, and license texts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 Claude is a trademark of Anthropic. ChatGPT and Codex are trademarks of OpenAI. Gemini is a trademark of Google. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Mochi is not affiliated with any of them.
 

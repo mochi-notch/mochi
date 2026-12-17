@@ -29,11 +29,11 @@ Use only sections that have content. Keep bullets short and describe behavior, n
 - Signing/notarization status and any required setup or known limitation.
 ```
 
-Assets: `Mochi-TAG-ARCH.zip` and the matching `.sha256`. Use `universal` only when both arm64 and x86_64 slices are verified. Include `LICENSE` and `THIRD_PARTY_NOTICES.md` in the download. GitHub's source archive provides the matching GPL source.
+Assets: `Mochi-TAG-ARCH.dmg` (for direct installs) and `Mochi-TAG-ARCH.zip` (for the in-app updater), each with a matching `.sha256`. Use `universal` only when both arm64 and x86_64 slices are verified. Include `LICENSE` and `THIRD_PARTY_NOTICES.md` in the downloads. GitHub's source archive provides the matching GPL source.
 
 ## In-app updates
 
-Settings → Updates checks published GitHub releases on demand, shows notes, and downloads the matching architecture ZIP with its SHA-256 checksum. Private-repository testing can use an existing GitHub CLI login (`gh auth login`); Mochi does not store GitHub credentials. Public releases require no login. Keep asset names consistent with `release.sh`.
+Settings → Updates checks `https://trymochi.org/api/releases` first and falls back to GitHub Releases on demand, shows notes, and downloads the matching architecture ZIP with its SHA-256 checksum. If GitHub rate-limits unauthenticated requests (or for private-repository testing), Mochi falls back to an existing GitHub CLI login (`gh auth login`); Mochi does not store GitHub credentials. Keep asset names consistent with `release.sh`.
 
 Install and Restart validates the bundle identifier, code signature, version, architecture, minimum macOS version, and startup-confirmation protocol before staging beside the installed app. Certificate-signed installations require the update to satisfy the current app's designated requirement. Early ad-hoc builds rely on the verified GitHub download and checksum; this is not a substitute for Developer ID signing/notarization.
 
@@ -41,15 +41,10 @@ The detached installer waits for Mochi to quit, moves the current app into a uni
 
 ## Signing and Accessibility
 
-Use `MOCHI_RELEASE_SIGN_IDENTITY` for the Developer ID Application identity on the release machine. Release packaging defaults to ad-hoc signing for internal testing and does not auto-select the local development certificate. Keep `com.mktaher.mochi` and a compatible designated requirement across updates. Compare `codesign -dr -` for the old and new bundles. Test an in-place update with Accessibility enabled and confirm the override still works. The first transition from ad-hoc signing may require another grant. Once using Developer ID, never revert to ad-hoc signing. Keep local development builds separate from installed GitHub copies.
+Use `MOCHI_RELEASE_SIGN_IDENTITY` for the `Developer ID Application` identity on the release machine and `MOCHI_NOTARY_PROFILE` (e.g. `MochiNotary` stored via `xcrun notarytool store-credentials`) to submit and staple notarization automatically in `scripts/release.sh`. `dev.sh` applies `--options runtime --timestamp` automatically when signing with `Developer ID*`. Release packaging defaults to ad-hoc signing for internal testing and does not auto-select the local development certificate. Keep `com.mktaher.mochi` and a compatible designated requirement across updates. Compare `codesign -dr -` for the old and new bundles. Test an in-place update with Accessibility enabled and confirm the override still works. The first transition from ad-hoc signing may require another grant. Once using Developer ID, never revert to ad-hoc signing. Keep local development builds separate from installed GitHub copies.
 
 ## Production gate
 
-Google Tasks sign-in uses one registered Mochi desktop client bundled at build
-time. Release packaging requires that client. Follow [the Google Tasks launch
-checklist](GOOGLE_TASKS_LAUNCH.md): public homepage/privacy policy, domain ownership,
-production audience, required Google verification, and a sign-in test with an
-account outside the test-user list. A bundled testing client does not establish
-public readiness.
+Google Tasks sign-in is **temporarily disabled** (`GoogleTasksService.isIntegrationEnabled = false`, and `scripts/release.sh` omits `google-tasks-client.json` unless `MOCHI_INCLUDE_GOOGLE_TASKS_CLIENT=1` is explicitly set). Before re-enabling Google Tasks for public distribution, follow [the Google Tasks launch checklist](GOOGLE_TASKS_LAUNCH.md): public homepage/privacy policy, domain ownership, production audience, required Google verification, and a sign-in test with an account outside the test-user list.
 
 Before public distribution, use a full-source universal Xcode build, Developer ID signing and notarization, verify Gatekeeper acceptance on a separate Mac, and test installation/upgrade, permission recovery, and provider-hook review. Do not work around macOS security checks in the release scripts.

@@ -1,4 +1,5 @@
 import XCTest
+import CryptoKit
 @testable import Mochi
 
 final class AppUpdateServiceTests: XCTestCase {
@@ -40,5 +41,125 @@ final class AppUpdateServiceTests: XCTestCase {
         let release = try JSONDecoder().decode(MochiRelease.self, from: data)
         XCTAssertNotNil(release.archive(architecture: "arm64"))
         XCTAssertNil(release.archive(architecture: "x86_64"))
+    }
+
+    @MainActor
+    func testCheckUsesWebsiteFeedBeforeGitHub() async {
+        let releasesJSON = Data("""
+        [{
+          "tag_name": "v1.8.0",
+          "body": "Signed release",
+          "prerelease": false,
+          "draft": false,
+          "html_url": "https://github.com/mochi-notch/mochi/releases/tag/v1.8.0",
+          "assets": []
+        }]
+        """.utf8)
+        var requestedHosts: [String] = []
+        let service = AppUpdateService(
+            currentVersion: "1.7.3",
+            transport: .init(
+                data: { request in
+                    let host = request.url?.host ?? ""
+                    requestedHosts.append(host)
+                    let code = host == "trymochi.org" ? 200 : 500
+                    let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+                    return (host == "trymochi.org" ? releasesJSON : Data(), response)
+                },
+                githubCLI: { _, _ in
+                    XCTFail("gh fallback should not run when trymochi.org succeeds")
+                    return nil
+                }
+            )
+        )
+        await service.check()
+        XCTAssertEqual(service.release?.tag_name, "v1.8.0")
+        XCTAssertEqual(requestedHosts, ["trymochi.org"])
+    }
+
+    @MainActor
+    func testCheckAndDownloadFallBackToGitHubCLIOnRateLimit() async throws {
+        #if arch(arm64)
+        let architecture = "arm64"
+        #else
+        let architecture = "x86_64"
+        #endif
+        let archiveBytes = Data("mochi-zip".utf8)
+        let archiveHash = SHA256.hash(data: archiveBytes).map { String(format: "%02x", $0) }.joined()
+        let checksumBytes = Data("\(archiveHash)  Mochi-v1.8.0-\(architecture).zip\n".utf8)
+        let releasesJSON = Data("""
+        [{
+          "tag_name": "v1.8.0",
+          "body": "Signed release",
+          "prerelease": false,
+          "draft": false,
+          "html_url": "https://github.com/mochi-notch/mochi/releases/tag/v1.8.0",
+          "assets": [
+            {
+              "id": 101,
+              "name": "Mochi-v1.8.0-\(architecture).zip",
+              "browser_download_url": "https://github.com/mochi-notch/mochi/releases/download/v1.8.0/Mochi-v1.8.0-\(architecture).zip"
+            },
+            {
+              "id": 102,
+              "name": "Mochi-v1.8.0-\(architecture).zip.sha256",
+              "browser_download_url": "https://github.com/mochi-notch/mochi/releases/download/v1.8.0/Mochi-v1.8.0-\(architecture).zip.sha256"
+            }
+          ]
+        }]
+        """.utf8)
+        var cliCalls: [String] = []
+
+        for statusCode in [403, 429] {
+            cliCalls.removeAll()
+            let service = AppUpdateService(
+                currentVersion: "1.7.3",
+                transport: .init(
+                    data: { request in
+                        let code = request.url?.host == "trymochi.org" ? 404 : statusCode
+                        let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+                        return (Data(), response)
+                    },
+                    githubCLI: { endpoint, _ in
+                        cliCalls.append(endpoint)
+                        if endpoint == "repos/mochi-notch/mochi/releases?per_page=100" { return releasesJSON }
+                        if endpoint == "repos/mochi-notch/mochi/releases/assets/102" { return checksumBytes }
+                        if endpoint == "repos/mochi-notch/mochi/releases/assets/101" { return archiveBytes }
+                        return nil
+                    }
+                )
+            )
+            await service.check()
+            XCTAssertEqual(service.release?.tag_name, "v1.8.0")
+            XCTAssertTrue(service.isNewer)
+            await service.download()
+            XCTAssertNotNil(service.downloadedArchive)
+            XCTAssertEqual(cliCalls, [
+                "repos/mochi-notch/mochi/releases?per_page=100",
+                "repos/mochi-notch/mochi/releases/assets/102",
+                "repos/mochi-notch/mochi/releases/assets/101"
+            ])
+            if let archive = service.downloadedArchive {
+                try? FileManager.default.removeItem(at: archive.deletingLastPathComponent())
+            }
+        }
+    }
+
+    @MainActor
+    func testRateLimitWithoutGitHubCLIShowsHelpfulError() async {
+        let service = AppUpdateService(
+            currentVersion: "1.7.3",
+            transport: .init(
+                data: { request in
+                    let code = request.url?.host == "trymochi.org" ? 503 : 403
+                    let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+                    return (Data(), response)
+                },
+                githubCLI: { _, _ in nil }
+            )
+        )
+        await service.check()
+        XCTAssertNil(service.release)
+        XCTAssertEqual(service.message, "GitHub is unavailable or rate limited. Sign in with gh auth login or try again later.")
     }
 }

@@ -33,10 +33,12 @@ struct TasksTabView: View {
                 if showingPriorTasks {
                     headerButton("Back", symbol: "chevron.left") { showingPriorTasks = false }
                 } else {
-                    iconButton("Google Tasks", symbol: google.isConnected ? "cloud.fill" : "cloud", color: MochiInk.secondary) {
-                        showingGoogle = true
+                    if GoogleTasksService.isIntegrationEnabled {
+                        iconButton("Google Tasks", symbol: google.isConnected ? "cloud.fill" : "cloud", color: MochiInk.secondary) {
+                            showingGoogle = true
+                        }
+                        .popover(isPresented: $showingGoogle) { GoogleTasksSettingsView(service: google) }
                     }
-                    .popover(isPresented: $showingGoogle) { GoogleTasksSettingsView(service: google) }
                     headerButton("Prior Tasks", symbol: "clock.arrow.circlepath") { showingPriorTasks = true }
                     if draft == nil {
                         headerButton("New Task", symbol: "plus") {
@@ -77,6 +79,7 @@ struct TasksTabView: View {
         .onChange(of: editingTask?.id) { _, _ in holdPanel() }
         .onDisappear { restorePin() }
         .task {
+            guard GoogleTasksService.isIntegrationEnabled else { return }
             while !Task.isCancelled {
                 google.refreshIfNeeded()
                 do { try await Task.sleep(for: .seconds(300)) } catch { return }
@@ -188,7 +191,7 @@ struct TasksTabView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityValue(Text(urgency.label))
-              if let source = task.google {
+              if GoogleTasksService.isIntegrationEnabled, let source = task.google {
                   Text("Google Tasks · \(source.listTitle)")
                       .panelFont(.caption).foregroundStyle(MochiInk.secondary).lineLimit(1)
               }
@@ -351,7 +354,7 @@ private struct TaskDeadlineEditor: View {
             }
             Text("Yellow within 3 hours. Red within 1 hour. Overdue after the deadline.")
                 .font(.caption).foregroundStyle(.secondary)
-            if task.google != nil {
+            if GoogleTasksService.isIntegrationEnabled, task.google != nil {
                 Text("This deadline is saved in Mochi. Google Tasks dates stay unchanged.")
                     .font(.caption).foregroundStyle(.secondary)
             }

@@ -244,7 +244,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = VS5QTQZ2BZ;
+				DEVELOPMENT_TEAM = AT5J462NBF;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -312,7 +312,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = VS5QTQZ2BZ;
+				DEVELOPMENT_TEAM = AT5J462NBF;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -343,9 +343,9 @@
 				CODE_SIGN_ENTITLEMENTS = Mochi/Mochi.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = VS5QTQZ2BZ;
+				DEVELOPMENT_TEAM = AT5J462NBF;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -354,13 +354,13 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_MochiUpdateProtocolVersion = 1;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Mochi contributors. Licensed under GPL-3.0-only.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.7.3;
-				INFOPLIST_KEY_MochiReleaseTag = "v1.7.3";
+				MARKETING_VERSION = 1.8.0;
+				INFOPLIST_KEY_MochiReleaseTag = "v1.8.0";
 				PRODUCT_BUNDLE_IDENTIFIER = com.mktaher.mochi;
 				PRODUCT_NAME = Mochi;
 				REGISTER_APP_GROUPS = YES;
@@ -382,9 +382,9 @@
 				CODE_SIGN_ENTITLEMENTS = Mochi/Mochi.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = VS5QTQZ2BZ;
+				DEVELOPMENT_TEAM = AT5J462NBF;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -393,13 +393,13 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_MochiUpdateProtocolVersion = 1;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Mochi contributors. Licensed under GPL-3.0-only.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.7.3;
-				INFOPLIST_KEY_MochiReleaseTag = "v1.7.3";
+				MARKETING_VERSION = 1.8.0;
+				INFOPLIST_KEY_MochiReleaseTag = "v1.8.0";
 				PRODUCT_BUNDLE_IDENTIFIER = com.mktaher.mochi;
 				PRODUCT_NAME = Mochi;
 				REGISTER_APP_GROUPS = YES;
@@ -418,8 +418,8 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
-				DEVELOPMENT_TEAM = VS5QTQZ2BZ;
+				CURRENT_PROJECT_VERSION = 21;
+				DEVELOPMENT_TEAM = AT5J462NBF;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -446,8 +446,8 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
-				DEVELOPMENT_TEAM = VS5QTQZ2BZ;
+				CURRENT_PROJECT_VERSION = 21;
+				DEVELOPMENT_TEAM = AT5J462NBF;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
