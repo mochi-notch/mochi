@@ -156,6 +156,16 @@ final class AnimationVisibilityTests: XCTestCase {
         XCTAssertEqual(wakes, 1)
     }
 
+    func testDisplayWakeAlsoClearsSystemSleep() {
+        let visibility = startedVisibilityWithControlledPanel()
+        workspaceNotificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+        XCTAssertTrue(visibility.isSystemAsleep)
+
+        workspaceNotificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+
+        XCTAssertFalse(visibility.isSystemAsleep)
+    }
+
     func testDisplayWakePostsDidWake() {
         let visibility = startedVisibility()
         workspaceNotificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)

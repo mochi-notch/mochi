@@ -326,7 +326,7 @@ struct GrassSpriteMotion {
         return Self.idleSettleDate(state: state, idleSince: idleSince)
     }
 
-    /// Sleeps once until `date` so a paused view can re-evaluate when it settles. Returns false if cancelled.
+    /// Sleeps until `date`, looping if the clock wakes early, so a paused view can re-evaluate when it settles. Returns false if cancelled.
     static func sleep(until date: Date?) async -> Bool {
         guard let date else { return false }
         // Re-sleep if the clock wakes us before the wall-clock settle moment.

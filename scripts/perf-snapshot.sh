@@ -23,8 +23,14 @@ top_out="$(top -l "$samples" -s 5 -pid "$pid" -stats cpu,power)"
 read -r cpu_avg power_avg < <(
   printf '%s\n' "$top_out" |
     awk 'NF==2 && $1 ~ /^[0-9.]+$/ && $2 ~ /^[0-9.]+$/ { n++; if (n>1) { c+=$1; w+=$2; m++ } }
-         END { if (m==0) { print "0 0" } else { printf "%.2f %.1f\n", c/m, w/m } }'
+         END { if (m==0) { print "unknown unknown" } else { printf "%.2f %.1f\n", c/m, w/m } }'
 )
+
+if [ "$cpu_avg" = "unknown" ]; then
+  echo "cpu_avg=unknown power_avg=unknown"
+  echo "error: no top samples parsed" >&2
+  exit 3
+fi
 
 footprint_mb="$(footprint "$pid" 2>/dev/null | awk '
   /Footprint: [0-9.]+ [KMG]B/ {

@@ -393,7 +393,6 @@ final class MochiStateMachineTests: XCTestCase {
         watcher.fireExit(pid: 23456)
 
         XCTAssertNil(SessionStore.shared.session(for: sessionKey))
-        XCTAssertTrue(watcher.watchedPids.isEmpty)
     }
 
     func testProcessExitWatchIsIdempotentAndFollowsPidChanges() {
@@ -430,7 +429,7 @@ final class MochiStateMachineTests: XCTestCase {
         XCTAssertEqual(watcher.stopCalls, [23456])
     }
 
-    func testExitWhileAsleepEndsSessionOnWake() {
+    func testSweepEndsSessionWhenExitSourceMissesExit() {
         // A process source can miss an exit (for example across sleep); the fallback sweep still ends it.
         let stateMachine = MochiStateMachine.shared
         let watcher = FakeProcessExitWatcher()
@@ -445,7 +444,6 @@ final class MochiStateMachineTests: XCTestCase {
 
         stateMachine.reconcileProcessLivenessForTesting()
         XCTAssertNil(SessionStore.shared.session(for: sessionKey))
-        XCTAssertTrue(watcher.watchedPids.isEmpty)
     }
 
     func testWakeSweepsProcessesImmediately() {

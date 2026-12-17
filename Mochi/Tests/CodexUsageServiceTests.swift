@@ -234,12 +234,16 @@ final class CodexUsageServiceTests: XCTestCase {
         )
         dependencies.notificationCenter = wakeCenter
         let service = CodexUsageService(dependencies: dependencies)
-        _ = service
 
-        wakeCenter.post(name: .mochiDidWake, object: nil)
+        withExtendedLifetime(service) {
+            wakeCenter.post(name: .mochiDidWake, object: nil)
+        }
         await settle()
 
-        XCTAssertEqual(state.fetches, 0)
+        // The service must still be alive here for the assertion to mean anything.
+        withExtendedLifetime(service) {
+            XCTAssertEqual(state.fetches, 0)
+        }
     }
 
     private func settle() async {

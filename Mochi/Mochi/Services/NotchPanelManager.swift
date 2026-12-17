@@ -188,7 +188,6 @@ final class NotchPanelManager {
             pendingHoverExitTask?.cancel()
             pendingHoverExpandTask?.cancel()
             pendingHoverCollapseTask?.cancel()
-            globalMouseDownMonitor?.stop()
         }
     }
 

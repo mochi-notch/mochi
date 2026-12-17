@@ -8,17 +8,19 @@ struct WorkingIndicatorView: View {
     @Environment(\.isAnimationPaused) private var isAnimationPaused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let symbolInterval: TimeInterval = 0.15
-    private static let dotsInterval: TimeInterval = 0.4
+    private static let symbolInterval = WorkingIndicatorPresentation.symbolInterval
+    private static let reducedMotionInterval: TimeInterval = 1
 
     var body: some View {
         // WHY: One timeline drives both cadences (0.15 s symbols, 0.4 s dots) from its date, and it
-        // stops firing while the display sleeps, the panel is occluded, or Reduce Motion is on.
-        TimelineView(.animation(minimumInterval: Self.symbolInterval, paused: isAnimationPaused || reduceMotion)) { context in
-            let frozen = isAnimationPaused || reduceMotion
-            let symbolPhase = frozen ? 0 : Int(context.date.timeIntervalSinceReferenceDate / Self.symbolInterval)
-            let dotCount = frozen ? 1 : Int(context.date.timeIntervalSinceReferenceDate / Self.dotsInterval) % 3 + 1
-            content(symbolPhase: symbolPhase, dotCount: dotCount, now: context.date)
+        // stops firing while the display sleeps or the panel is occluded. Under Reduce Motion it
+        // ticks once a second so the elapsed time keeps counting while the symbol and dots hold still.
+        TimelineView(.animation(
+            minimumInterval: reduceMotion ? Self.reducedMotionInterval : Self.symbolInterval,
+            paused: isAnimationPaused
+        )) { context in
+            let phases = WorkingIndicatorPresentation.phases(at: context.date, frozen: reduceMotion)
+            content(symbolPhase: phases.symbolPhase, dotCount: phases.dotCount, now: context.date)
         }
     }
 
@@ -140,6 +142,15 @@ private struct ShimmeringText: View {
 enum WorkingIndicatorPresentation {
     static let animatedSymbols = ["·", "✢", "✳", "∗", "✻", "✽"]
     static let waitingSymbol = "✳"
+    static let symbolInterval: TimeInterval = 0.15
+    static let dotsInterval: TimeInterval = 0.4
+
+    /// Symbol and dot phases for a timeline date. Frozen (Reduce Motion) holds the first symbol and one dot.
+    static func phases(at date: Date, frozen: Bool) -> (symbolPhase: Int, dotCount: Int) {
+        guard !frozen else { return (0, 1) }
+        let t = date.timeIntervalSinceReferenceDate
+        return (Int(t / symbolInterval), Int(t / dotsInterval) % 3 + 1)
+    }
 
     static func symbol(for task: MochiTask, phase: Int) -> String {
         if task == .waiting {

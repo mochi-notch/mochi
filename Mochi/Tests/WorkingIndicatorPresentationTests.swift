@@ -29,6 +29,21 @@ final class WorkingIndicatorPresentationTests: XCTestCase {
         XCTAssertEqual(text, "Clanking for 34s..")
     }
 
+    func testReducedMotionFreezesSymbolAndDotsButElapsedUsesGivenDate() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        for offset in [0.0, 0.2, 5.37, 83.0] {
+            let date = start.addingTimeInterval(offset)
+            let frozen = WorkingIndicatorPresentation.phases(at: date, frozen: true)
+            XCTAssertEqual(frozen.symbolPhase, 0)
+            XCTAssertEqual(frozen.dotCount, 1)
+        }
+        let live = WorkingIndicatorPresentation.phases(at: start.addingTimeInterval(0.5), frozen: false)
+        XCTAssertEqual(live.symbolPhase, 3)
+        XCTAssertEqual(live.dotCount, 2)
+        let elapsed = WorkingIndicatorPresentation.elapsedDisplay(since: start, now: start.addingTimeInterval(83), locale: Locale(identifier: "en_US"))
+        XCTAssertEqual(elapsed, "1m 23s")
+    }
+
     func testWaitingTextIgnoresElapsedTime() {
         let text = WorkingIndicatorPresentation.text(for: .waiting, workingVerb: "Clanking", dots: ".", elapsed: "34s")
         XCTAssertEqual(text, "Waiting.")

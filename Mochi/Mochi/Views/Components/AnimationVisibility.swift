@@ -47,6 +47,7 @@ final class AnimationVisibility {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.isDisplayAsleep = false
+                self?.isSystemAsleep = false
                 notificationCenter.post(name: .mochiDidWake, object: nil)
             }
         }

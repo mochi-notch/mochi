@@ -22,7 +22,6 @@ final class CostHistoryStore {
     static let busyRefreshInterval: TimeInterval = 90
     /// Whether any session is working right now. Spend changes mostly then, so scans run more often.
     var isAnySessionProcessing: @MainActor () -> Bool = { false }
-    private var armedInterval: TimeInterval = CostHistoryStore.idleRefreshInterval
     var currentRefreshInterval: TimeInterval {
         isAnySessionProcessing() ? Self.busyRefreshInterval : Self.idleRefreshInterval
     }
@@ -108,16 +107,22 @@ final class CostHistoryStore {
 
     private func armTimer() {
         timer?.invalidate()
-        armedInterval = currentRefreshInterval
-        timer = Timer.scheduledTimer(withTimeInterval: armedInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, !self.isIdleForBackgroundWork() else { return }
-                if self.currentRefreshInterval != self.armedInterval { self.armTimer() }
-                await self.refresh()
-            }
+        // WHY: Always tick at the busy cadence so a session that starts working is noticed within
+        // one tick; while nothing is processing, `tick` skips scans until the idle interval passes.
+        timer = Timer.scheduledTimer(withTimeInterval: Self.busyRefreshInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.tick() }
         }
         // Lets macOS coalesce the wakeup with other timers; scans need no precise timing.
-        timer?.tolerance = armedInterval * 0.1
+        timer?.tolerance = Self.busyRefreshInterval * 0.1
+    }
+
+    /// One timer tick: skipped while the Mac sleeps, and while idle until `idleRefreshInterval`
+    /// has passed since the last scan.
+    func tick(now: Date = Date()) async {
+        guard !isIdleForBackgroundWork() else { return }
+        if !isAnySessionProcessing(), let lastScan,
+           now.timeIntervalSince(lastScan) < Self.idleRefreshInterval { return }
+        await refresh()
     }
 
     func stop() {

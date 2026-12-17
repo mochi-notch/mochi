@@ -13,6 +13,38 @@ final class CostHistoryStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testIdleTickWithinIdleIntervalSkipsScanAndBusyTickAlwaysScans() async {
+        let scans = OSAllocatedUnfairLock(initialState: 0)
+        let store = CostHistoryStore(windowDays: 7, calendar: .current, scanProvider: { _ in
+            scans.withLock { $0 += 1 }
+            return [:]
+        })
+        store.isIdleForBackgroundWork = { false }
+        await store.refresh()
+        let base = store.lastScan!
+        XCTAssertEqual(scans.withLock { $0 }, 1)
+
+        store.isAnySessionProcessing = { false }
+        await store.tick(now: base.addingTimeInterval(90))
+        XCTAssertEqual(scans.withLock { $0 }, 1, "idle tick within 300 s skips")
+
+        store.isAnySessionProcessing = { true }
+        await store.tick(now: base.addingTimeInterval(90))
+        XCTAssertEqual(scans.withLock { $0 }, 2, "busy tick scans")
+        await store.tick(now: base.addingTimeInterval(180))
+        XCTAssertEqual(scans.withLock { $0 }, 3)
+
+        store.isAnySessionProcessing = { false }
+        await store.tick(now: Date().addingTimeInterval(301))
+        XCTAssertEqual(scans.withLock { $0 }, 4, "idle tick after 300 s scans")
+
+        store.isIdleForBackgroundWork = { true }
+        store.isAnySessionProcessing = { true }
+        await store.tick(now: Date().addingTimeInterval(1000))
+        XCTAssertEqual(scans.withLock { $0 }, 4, "sleeping Mac skips")
+    }
+
+    @MainActor
     func testStoresSharingAPriceListDownloadItOnce() async {
         let fetchCount = OSAllocatedUnfairLock(initialState: 0)
         let catalog = PricingCatalog(config: .claude, fallbackBundle: .main, snapshotURL: nil, fetchCatalog: {
