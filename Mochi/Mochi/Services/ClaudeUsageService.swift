@@ -108,7 +108,6 @@ final class ClaudeUsageService {
     /// A poll came due while the Mac was idle and waits for the wake.
     private var isPollDeferredUntilWake = false
     private var lastPollAt: Date?
-    private var wakeObserver: MochiWakeObserver?
 
     convenience init() {
         self.init(dependencies: .live)
@@ -116,15 +115,12 @@ final class ClaudeUsageService {
 
     init(dependencies: ClaudeUsageServiceDependencies) {
         self.dependencies = dependencies
-        wakeObserver = MochiWakeObserver(center: dependencies.notificationCenter) { [weak self] in
-            self?.handleWake()
-        }
     }
 
-    /// Refreshes once on wake when polling is running, unless the last poll was too recent.
-    private func handleWake() {
-        guard dependencies.isUsageEnabled(), !dependencies.isIdleForBackgroundWork(), !isLoading,
-              pollTimer != nil || isPollDeferredUntilWake else { return }
+    /// Refreshes once after the Mac or its display wakes, including an account halted while it
+    /// waits to reconnect, unless a poll ran moments ago. `ClaudeUsageServices` calls this on wake.
+    func refreshAfterWake() {
+        guard !dependencies.isIdleForBackgroundWork(), !isLoading else { return }
         if !isPollDeferredUntilWake, let lastPollAt,
            dependencies.now().timeIntervalSince(lastPollAt) < Self.minimumPollInterval {
             return
@@ -432,6 +428,8 @@ final class ClaudeUsageService {
             Task { @MainActor [weak self] in
                 guard let self, self.pollScheduleGeneration == generation else { return }
                 guard !self.dependencies.isIdleForBackgroundWork() else {
+                    // Skip this tick but keep the schedule, so polling resumes even if no wake arrives.
+                    self.schedulePollTimer(interval: interval, minimumInterval: minimumInterval)
                     self.isPollDeferredUntilWake = true
                     return
                 }

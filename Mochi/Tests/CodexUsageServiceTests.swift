@@ -185,6 +185,41 @@ final class CodexUsageServiceTests: XCTestCase {
         service.stopPolling()
     }
 
+    func testNextTickAfterIdleClearsPollsWithoutAWakeNotification() async {
+        let state = WakeTestState()
+        var scheduledAction: (@MainActor () -> Void)?
+        var dependencies = CodexUsageServiceDependencies(
+            loadAuth: { .authenticated(CodexAPIAuth(accessToken: "token", accountId: "account")) },
+            fetchAPIUsage: { _ in
+                state.fetches += 1
+                return CodexAPIUsage()
+            },
+            now: { state.now },
+            schedulePoll: { _, action in
+                scheduledAction = action
+                return WakeTestPollTimer()
+            }
+        )
+        dependencies.isIdleForBackgroundWork = { state.isIdle }
+        dependencies.notificationCenter = NotificationCenter()
+        let service = CodexUsageService(dependencies: dependencies)
+        service.startPolling()
+        await settle()
+        state.now = state.now.addingTimeInterval(60)
+        state.isIdle = true
+        scheduledAction?()
+        await settle()
+        XCTAssertEqual(state.fetches, 1)
+
+        state.isIdle = false
+        state.now = state.now.addingTimeInterval(60)
+        scheduledAction?()
+        await settle()
+
+        XCTAssertEqual(state.fetches, 2)
+        service.stopPolling()
+    }
+
     func testWakeDoesNotPollWhenPollingIsStopped() async {
         let state = WakeTestState()
         let wakeCenter = NotificationCenter()

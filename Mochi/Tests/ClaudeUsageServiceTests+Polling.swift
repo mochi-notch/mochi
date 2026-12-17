@@ -1002,7 +1002,6 @@ extension ClaudeUsageServiceTests {
 
     private func makeWakeAwareService(
         idle: IdleSwitch,
-        wakeCenter: NotificationCenter,
         now: @escaping () -> Date = { Date() },
         fetchUsage: @escaping (URLRequest) async throws -> (Data, URLResponse)
     ) -> (service: ClaudeUsageService, scheduler: PollSchedulerSpy) {
@@ -1015,7 +1014,6 @@ extension ClaudeUsageServiceTests {
             fetchUsage: fetchUsage
         )
         dependencies.isIdleForBackgroundWork = { idle.isIdle }
-        dependencies.notificationCenter = wakeCenter
         usageSettings.isUsageEnabled = true
         return (ClaudeUsageService(dependencies: dependencies), scheduler)
     }
@@ -1027,7 +1025,7 @@ extension ClaudeUsageServiceTests {
     func testPollSkippedWhileDisplayAsleep() async throws {
         let idle = IdleSwitch()
         let recorder = RequestRecorder()
-        let (service, scheduler) = makeWakeAwareService(idle: idle, wakeCenter: NotificationCenter()) { request in
+        let (service, scheduler) = makeWakeAwareService(idle: idle) { request in
             recorder.record(request)
             return (self.makeSuccessPayload(utilization: 42), self.makeResponse(statusCode: 200))
         }
@@ -1042,15 +1040,36 @@ extension ClaudeUsageServiceTests {
         await settle()
 
         XCTAssertEqual(recorder.paths, [])
-        XCTAssertEqual(scheduler.intervals, [60], "a skipped poll waits for the wake instead of rescheduling")
+        XCTAssertEqual(scheduler.intervals, [60, 60], "a skipped poll keeps the schedule running")
+    }
+
+    func testNextTickAfterIdleClearsPollsWithoutAWakeNotification() async throws {
+        let idle = IdleSwitch()
+        let recorder = RequestRecorder()
+        let (service, scheduler) = makeWakeAwareService(idle: idle) { request in
+            recorder.record(request)
+            return (self.makeSuccessPayload(utilization: 42), self.makeResponse(statusCode: 200))
+        }
+        service.startPolling()
+        await settle()
+        idle.isIdle = true
+        scheduler.fireLast()
+        await settle()
+        recorder.reset()
+
+        idle.isIdle = false
+        scheduler.fireLast()
+        await settle()
+
+        recorder.assertOAuthOnly()
+        XCTAssertEqual(scheduler.intervals, [60, 60, 60])
     }
 
     func testWakeTriggersImmediateRefresh() async throws {
         let idle = IdleSwitch()
-        let wakeCenter = NotificationCenter()
         let recorder = RequestRecorder()
         var utilization = 42.0
-        let (service, scheduler) = makeWakeAwareService(idle: idle, wakeCenter: wakeCenter) { request in
+        let (service, scheduler) = makeWakeAwareService(idle: idle) { request in
             recorder.record(request)
             return (self.makeSuccessPayload(utilization: utilization), self.makeResponse(statusCode: 200))
         }
@@ -1063,19 +1082,18 @@ extension ClaudeUsageServiceTests {
 
         idle.isIdle = false
         utilization = 57
-        wakeCenter.post(name: .mochiDidWake, object: nil)
+        service.refreshAfterWake()
         await settle()
 
         recorder.assertOAuthOnly()
         XCTAssertEqual(service.currentUsage?.usagePercentage, 57)
-        XCTAssertEqual(scheduler.intervals, [60, 60])
+        XCTAssertEqual(scheduler.intervals, [60, 60, 60])
     }
 
     func testWakeRightAfterAPollDoesNotPollAgain() async throws {
         let now = Date(timeIntervalSince1970: 1_000)
-        let wakeCenter = NotificationCenter()
         let recorder = RequestRecorder()
-        let (service, _) = makeWakeAwareService(idle: IdleSwitch(), wakeCenter: wakeCenter, now: { now }) { request in
+        let (service, _) = makeWakeAwareService(idle: IdleSwitch(), now: { now }) { request in
             recorder.record(request)
             return (self.makeSuccessPayload(utilization: 42), self.makeResponse(statusCode: 200))
         }
@@ -1083,7 +1101,7 @@ extension ClaudeUsageServiceTests {
         await settle()
         recorder.reset()
 
-        wakeCenter.post(name: .mochiDidWake, object: nil)
+        service.refreshAfterWake()
         await settle()
 
         XCTAssertEqual(recorder.paths, [])
@@ -1091,9 +1109,8 @@ extension ClaudeUsageServiceTests {
 
     func testWakeWhileStillIdleDoesNotPoll() async throws {
         let idle = IdleSwitch()
-        let wakeCenter = NotificationCenter()
         let recorder = RequestRecorder()
-        let (service, scheduler) = makeWakeAwareService(idle: idle, wakeCenter: wakeCenter) { request in
+        let (service, scheduler) = makeWakeAwareService(idle: idle) { request in
             recorder.record(request)
             return (self.makeSuccessPayload(utilization: 42), self.makeResponse(statusCode: 200))
         }
@@ -1105,7 +1122,7 @@ extension ClaudeUsageServiceTests {
         recorder.reset()
 
         // The Mac woke but its display is still asleep.
-        wakeCenter.post(name: .mochiDidWake, object: nil)
+        service.refreshAfterWake()
         await settle()
 
         XCTAssertEqual(recorder.paths, [])
@@ -1113,9 +1130,8 @@ extension ClaudeUsageServiceTests {
 
     func testWakeDuringOAuthBackoffWaitsOutTheBackoff() async throws {
         var now = Date(timeIntervalSince1970: 1_000)
-        let wakeCenter = NotificationCenter()
         let recorder = RequestRecorder()
-        let (service, _) = makeWakeAwareService(idle: IdleSwitch(), wakeCenter: wakeCenter, now: { now }) { request in
+        let (service, _) = makeWakeAwareService(idle: IdleSwitch(), now: { now }) { request in
             if recorder.record(request) == "/api/oauth/usage" {
                 return (Data(), self.makeResponse(statusCode: 429, headers: ["Retry-After": "600"]))
             }
@@ -1127,7 +1143,7 @@ extension ClaudeUsageServiceTests {
         recorder.reset()
 
         now = now.addingTimeInterval(120)
-        wakeCenter.post(name: .mochiDidWake, object: nil)
+        service.refreshAfterWake()
         await settle()
 
         XCTAssertEqual(recorder.paths, [])

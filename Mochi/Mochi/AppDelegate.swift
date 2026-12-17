@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installMinimizeShortcutGuard()
         observeScreenChanges()
         observePanelExpansionChanges()
+        // The registry refreshes every Claude account, the default included, when the Mac wakes.
+        _ = ClaudeUsageServices.shared
         startProviderServices()
         MusicService.shared.start()
         LyricsService.shared.start()

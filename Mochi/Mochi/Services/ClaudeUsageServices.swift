@@ -12,17 +12,29 @@ final class ClaudeUsageServices {
     private var services: [ClaudeUsageAccount: ClaudeUsageService] = [:]
     /// Accounts with mochi on; a view can still look up a switched-off account, but it isn't polled.
     private var accountsWithMochi: Set<ClaudeUsageAccount> = []
+    private var wakeObserver: MochiWakeObserver?
 
     init(
         defaultService: ClaudeUsageService = .shared,
         isUsageEnabled: @escaping () -> Bool = { AppSettings.isUsageEnabled },
         makeService: @escaping @MainActor (ClaudeUsageAccount) -> ClaudeUsageService = {
             ClaudeUsageService(dependencies: .live(for: $0))
-        }
+        },
+        notificationCenter: NotificationCenter = .default
     ) {
         self.defaultService = defaultService
         self.isUsageEnabled = isUsageEnabled
         self.makeService = makeService
+        wakeObserver = MochiWakeObserver(center: notificationCenter) { [weak self] in
+            self?.refreshAfterWake()
+        }
+    }
+
+    /// One wake path for every account, running or halted: the default always, the others while usage is on.
+    private func refreshAfterWake() {
+        defaultService.refreshAfterWake()
+        guard isUsageEnabled() else { return }
+        pollingServices.forEach { $0.refreshAfterWake() }
     }
 
     // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.

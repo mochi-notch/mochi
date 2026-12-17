@@ -20,9 +20,8 @@ struct ClaudeUsageServiceDependencies {
     var setUsageEnabled: (Bool) -> Void = { AppSettings.isUsageEnabled = $0 }
     var loadExtraUsageObservation: () -> ClaudeExtraUsageObservation? = { AppSettings.claudeExtraUsageObservation }
     var saveExtraUsageObservation: (ClaudeExtraUsageObservation?) -> Void = { AppSettings.claudeExtraUsageObservation = $0 }
-    /// While true, a scheduled poll is skipped and waits for `.mochiDidWake` on `notificationCenter`.
+    /// While true, scheduled polls are skipped; the schedule keeps running and wake refreshes at once.
     var isIdleForBackgroundWork: @MainActor () -> Bool = { AnimationVisibility.shared.isIdleForBackgroundWork }
-    var notificationCenter: NotificationCenter = .default
 }
 
 /// Which Claude Code login a usage service reads, and where it keeps its saved state.

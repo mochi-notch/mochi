@@ -16,16 +16,23 @@ final class ClaudeUsageServicesTests: XCTestCase {
     private var defaultService: ClaudeUsageService!
     private var createdAccounts: [ClaudeUsageAccount] = []
     private var credentialReads: [ClaudeUsageAccount] = []
+    private var defaultCredentialReads = 0
 
-    private func makeRegistry(isUsageEnabled: Bool = false) -> ClaudeUsageServices {
-        defaultService = ClaudeUsageService(dependencies: Self.inertDependencies())
+    private func makeRegistry(
+        isUsageEnabled: Bool = false,
+        wakeCenter: NotificationCenter = NotificationCenter()
+    ) -> ClaudeUsageServices {
+        defaultService = ClaudeUsageService(dependencies: Self.inertDependencies { [unowned self] in
+            defaultCredentialReads += 1
+        })
         return ClaudeUsageServices(
             defaultService: defaultService,
             isUsageEnabled: { isUsageEnabled },
             makeService: { [unowned self] account in
                 createdAccounts.append(account)
                 return ClaudeUsageService(dependencies: Self.inertDependencies { [unowned self] in credentialReads.append(account) })
-            }
+            },
+            notificationCenter: wakeCenter
         )
     }
 
@@ -55,7 +62,8 @@ final class ClaudeUsageServicesTests: XCTestCase {
             isUsageEnabled: { false },
             setUsageEnabled: { _ in },
             loadExtraUsageObservation: { nil },
-            saveExtraUsageObservation: { _ in }
+            saveExtraUsageObservation: { _ in },
+            isIdleForBackgroundWork: { false }
         )
     }
 
@@ -198,6 +206,38 @@ final class ClaudeUsageServicesTests: XCTestCase {
         defaultService.isConnected = true
 
         XCTAssertTrue(registry.isAnyAccountConnected)
+    }
+
+    func testWakeRetriesHaltedAccounts() async {
+        // With no login to read, every account halts waiting to reconnect.
+        let wakeCenter = NotificationCenter()
+        let registry = makeRegistry(isUsageEnabled: true, wakeCenter: wakeCenter)
+        registry.sync(with: [.default, Self.workAccount])
+        defaultService.startPolling()
+        await settle()
+        XCTAssertFalse(defaultService.isConnected)
+        credentialReads.removeAll()
+        defaultCredentialReads = 0
+
+        wakeCenter.post(name: .mochiDidWake, object: nil)
+        await settle()
+
+        XCTAssertEqual(defaultCredentialReads, 1)
+        XCTAssertEqual(credentialReads, [Self.workAccount])
+    }
+
+    func testWakeSkipsOtherAccountsWhileUsageIsOff() async {
+        let wakeCenter = NotificationCenter()
+        let registry = makeRegistry(isUsageEnabled: false, wakeCenter: wakeCenter)
+        registry.sync(with: [.default, Self.workAccount])
+        _ = registry.service(for: Self.workAccount)
+        await settle()
+        credentialReads.removeAll()
+
+        wakeCenter.post(name: .mochiDidWake, object: nil)
+        await settle()
+
+        XCTAssertFalse(credentialReads.contains(Self.workAccount))
     }
 
     func testUsageIsNotConnectedWhenOnlyASwitchedOffAccountIsConnected() {

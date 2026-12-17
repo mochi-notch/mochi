@@ -108,6 +108,38 @@ final class AntigravityUsageTests: XCTestCase {
         XCTAssertEqual(state.fetches, 2, "a second wake inside the minimum interval does not poll again")
         service.stopPolling()
     }
+
+    func testNextTickAfterIdleClearsPollsWithoutAWakeNotification() async {
+        let state = AntigravityWakeTestState()
+        var scheduledAction: (@MainActor () -> Void)?
+        let service = AntigravityUsageService(
+            fetchStatus: {
+                state.fetches += 1
+                return nil
+            },
+            now: { state.now },
+            schedulePoll: { _, action in
+                scheduledAction = action
+                return AntigravityWakeTestPollTimer()
+            },
+            isIdleForBackgroundWork: { state.isIdle },
+            notificationCenter: NotificationCenter()
+        )
+        await service.startPolling()
+        state.now = state.now.addingTimeInterval(60)
+        state.isIdle = true
+        scheduledAction?()
+        for _ in 0..<6 { await Task.yield() }
+        XCTAssertEqual(state.fetches, 1)
+
+        state.isIdle = false
+        state.now = state.now.addingTimeInterval(60)
+        scheduledAction?()
+        for _ in 0..<6 { await Task.yield() }
+
+        XCTAssertEqual(state.fetches, 2)
+        service.stopPolling()
+    }
 }
 
 private final class AntigravityWakeTestState: @unchecked Sendable {
