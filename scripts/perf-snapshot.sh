@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints one line: cpu_avg=<pct> idle_wakeups_avg=<n> footprint_mb=<n>
+# Prints one line: cpu_avg=<pct> power_avg=<n> footprint_mb=<n>
 # for the running Mochi process, averaged over [seconds] (default 60).
 # Also saves a `sample` of the process and prints its path.
 set -euo pipefail
@@ -17,10 +17,10 @@ if [ -z "$pid" ]; then
 fi
 
 samples=$((seconds / 5 + 1))
-top_out="$(top -l "$samples" -s 5 -pid "$pid" -stats cpu,idlew)"
+top_out="$(top -l "$samples" -s 5 -pid "$pid" -stats cpu,power)"
 
 # Data rows are two numbers; drop the first row (since-launch average).
-read -r cpu_avg wake_avg < <(
+read -r cpu_avg power_avg < <(
   printf '%s\n' "$top_out" |
     awk 'NF==2 && $1 ~ /^[0-9.]+$/ && $2 ~ /^[0-9.]+$/ { n++; if (n>1) { c+=$1; w+=$2; m++ } }
          END { if (m==0) { print "0 0" } else { printf "%.2f %.1f\n", c/m, w/m } }'
@@ -37,5 +37,5 @@ footprint_mb="${footprint_mb:-unknown}"
 sample_file="${TMPDIR:-/tmp}/mochi-$(date +%Y%m%d-%H%M%S).sample"
 sample "$pid" 5 -file "$sample_file" >/dev/null 2>&1 || true
 
-echo "cpu_avg=${cpu_avg} idle_wakeups_avg=${wake_avg} footprint_mb=${footprint_mb}"
+echo "cpu_avg=${cpu_avg} power_avg=${power_avg} footprint_mb=${footprint_mb}"
 echo "sample=${sample_file}"
