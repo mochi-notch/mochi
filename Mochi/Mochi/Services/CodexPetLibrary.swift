@@ -26,6 +26,7 @@ final class CodexPetLibrary {
             .appendingPathComponent("Library/Application Support/Mochi/Pets", isDirectory: true)
         self.defaults = defaults
         images.totalCostLimit = 32 * 1024 * 1024
+        images.countLimit = 64
         reload()
     }
 

@@ -251,6 +251,7 @@ private enum UserPromptImageThumbnailLoader {
     private nonisolated(unsafe) static let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
         cache.totalCostLimit = 48 * 1024 * 1024
+        cache.countLimit = 32
         return cache
     }()
 

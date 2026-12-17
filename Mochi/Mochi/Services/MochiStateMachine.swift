@@ -848,6 +848,15 @@ final class MochiStateMachine {
     func hasFileWatcherForTesting(sessionKey: ProviderSessionKey) -> Bool {
         fileWatchers[sessionKey] != nil
     }
+
+    /// Entries the state machine still holds for a session across its per-session maps.
+    func retainedStateCountForTesting(sessionKey: ProviderSessionKey) -> Int {
+        (fileWatchers[sessionKey] != nil ? 1 : 0)
+            + (pendingSyncTasks[sessionKey] != nil ? 1 : 0)
+            + (pendingPositionMarks[sessionKey] != nil ? 1 : 0)
+            + (processMissCounts[sessionKey] != nil ? 1 : 0)
+            + (pendingSessionStartTimes[sessionKey] != nil ? 1 : 0)
+    }
 #endif
 
 }

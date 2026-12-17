@@ -226,6 +226,17 @@ actor ConversationParser {
         extendedWindowSearchedStateKeys.remove(stateKey)
     }
 
+#if DEBUG
+    func retainedStateCountForTesting(sessionKey: ProviderSessionKey) -> Int {
+        let stateKey = Self.stateKey(for: sessionKey)
+        return (lastFileOffset[stateKey] != nil ? 1 : 0)
+            + (seenMessageIds[stateKey] != nil ? 1 : 0)
+            + (seenEventIds[stateKey] != nil ? 1 : 0)
+            + (codexToolCallsById[stateKey] != nil ? 1 : 0)
+            + (extendedWindowSearchedStateKeys.contains(stateKey) ? 1 : 0)
+    }
+#endif
+
     // Enough to reach the latest reply behind a few large tool results without reading whole transcripts.
     private static let positionMarkTailBytes: UInt64 = 256 * 1024
     private static let extendedWindowSearchChunkBytes: UInt64 = 1024 * 1024

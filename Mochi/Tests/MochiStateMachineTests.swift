@@ -662,6 +662,63 @@ final class MochiStateMachineTests: XCTestCase {
         XCTAssertEqual(CodexUsageService.shared.currentUsage?.usagePercentage, 15)
     }
 
+    func testDismissReleasesPerSessionState() async throws {
+        let stateMachine = MochiStateMachine.shared
+        let watcher = FakeProcessExitWatcher()
+        stateMachine.processExitWatcher = watcher
+        let transcriptURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("release-\(UUID().uuidString).jsonl")
+        try Data().write(to: transcriptURL)
+        defer { try? FileManager.default.removeItem(at: transcriptURL) }
+        let sessionId = "release-\(UUID().uuidString)"
+        let sessionKey = ProviderSessionKey(provider: .claude, rawSessionId: sessionId)
+
+        stateMachine.handleEvent(makeEvent(
+            sessionId: sessionId,
+            transcriptPath: transcriptURL.path,
+            event: .userPromptSubmitted,
+            status: "processing",
+            userPrompt: "hello",
+            processId: 45678
+        ))
+        let session = try XCTUnwrap(SessionStore.shared.session(for: sessionKey))
+        XCTAssertGreaterThan(stateMachine.retainedStateCountForTesting(sessionKey: sessionKey), 0, "precondition")
+        XCTAssertEqual(watcher.watchedPids, [45678], "precondition")
+
+        stateMachine.dismissSession(matchingStableId: session.id)
+
+        XCTAssertEqual(stateMachine.retainedStateCountForTesting(sessionKey: sessionKey), 0)
+        XCTAssertTrue(watcher.watchedPids.isEmpty)
+        XCTAssertNil(SessionStore.shared.session(for: sessionKey))
+    }
+
+    func testEndedSessionReleasesParserState() async throws {
+        let stateMachine = MochiStateMachine.shared
+        let transcriptURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("parser-release-\(UUID().uuidString).jsonl")
+        try Data("{\"type\":\"user\"}\n".utf8).write(to: transcriptURL)
+        defer { try? FileManager.default.removeItem(at: transcriptURL) }
+        let sessionKey = ProviderSessionKey(provider: .claude, rawSessionId: "parser-release-\(UUID().uuidString)")
+
+        _ = await ConversationParser.shared.parseIncremental(sessionKey: sessionKey, transcriptPath: transcriptURL.path)
+        let retained = await ConversationParser.shared.retainedStateCountForTesting(sessionKey: sessionKey)
+        XCTAssertGreaterThan(retained, 0, "precondition")
+
+        stateMachine.handleEvent(makeEvent(
+            sessionId: sessionKey.rawSessionId,
+            transcriptPath: transcriptURL.path,
+            event: .sessionEnded,
+            status: "ended"
+        ))
+        // The reset runs as an unstructured task, so give it a moment to reach the parser actor.
+        var remaining = retained
+        for _ in 0..<50 where remaining != 0 {
+            await Task.yield()
+            remaining = await ConversationParser.shared.retainedStateCountForTesting(sessionKey: sessionKey)
+        }
+        XCTAssertEqual(remaining, 0)
+    }
+
     func testDismissingASessionStopsItsTranscriptWatcher() throws {
         let stateMachine = MochiStateMachine.shared
         let transcriptURL = FileManager.default.temporaryDirectory
@@ -1102,7 +1159,8 @@ final class MochiStateMachineTests: XCTestCase {
         interactive: Bool = true,
         codexProcessId: Int? = nil,
         codexOrigin: CodexOrigin? = nil,
-        lastAssistantMessage: String? = nil
+        lastAssistantMessage: String? = nil,
+        processId: Int? = nil
     ) -> HookEvent {
         HookEvent(
             provider: provider,
@@ -1117,6 +1175,7 @@ final class MochiStateMachineTests: XCTestCase {
             userPrompt: userPrompt,
             permissionMode: nil,
             interactive: interactive,
+            claudeProcessId: processId,
             codexProcessId: codexProcessId,
             codexOrigin: codexOrigin,
             lastAssistantMessage: lastAssistantMessage
