@@ -26,8 +26,8 @@ final class CostHistoryStore {
     var currentRefreshInterval: TimeInterval {
         isAnySessionProcessing() ? Self.busyRefreshInterval : Self.idleRefreshInterval
     }
-    // Lets macOS coalesce the wakeup with other timers; scans need no precise timing.
-    private let refreshTolerance: TimeInterval = 15
+    /// Scheduled scans skip while the Mac or its display sleeps.
+    var isIdleForBackgroundWork: @MainActor () -> Bool = { AnimationVisibility.shared.isIdleForBackgroundWork }
     private let newlyUnpricedRetryInterval: TimeInterval = 60 * 60
     private let pricingRetryInterval: TimeInterval = 24 * 60 * 60
     private let pricingCatalog: PricingCatalog?
@@ -111,12 +111,13 @@ final class CostHistoryStore {
         armedInterval = currentRefreshInterval
         timer = Timer.scheduledTimer(withTimeInterval: armedInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, !self.isIdleForBackgroundWork() else { return }
                 if self.currentRefreshInterval != self.armedInterval { self.armTimer() }
                 await self.refresh()
             }
         }
-        timer?.tolerance = refreshTolerance
+        // Lets macOS coalesce the wakeup with other timers; scans need no precise timing.
+        timer?.tolerance = armedInterval * 0.1
     }
 
     func stop() {

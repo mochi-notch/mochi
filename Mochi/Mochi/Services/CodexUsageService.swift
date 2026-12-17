@@ -48,10 +48,15 @@ struct CodexUsageServiceDependencies {
     var fetchAPIUsage: @Sendable (CodexAPIAuth) async -> CodexAPIUsage?
     var now: @Sendable () -> Date
     var schedulePoll: (TimeInterval, @escaping @MainActor () -> Void) -> any UsagePollTimer = { interval, action in
-        LiveUsagePollTimer(timer: Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
+        let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
             Task { @MainActor in action() }
-        })
+        }
+        timer.tolerance = interval * 0.1
+        return LiveUsagePollTimer(timer: timer)
     }
+    /// While true, a scheduled poll is skipped; `.mochiDidWake` on `notificationCenter` refreshes.
+    var isIdleForBackgroundWork: @MainActor () -> Bool = { AnimationVisibility.shared.isIdleForBackgroundWork }
+    var notificationCenter: NotificationCenter = .default
 
     static let live = CodexUsageServiceDependencies(
         loadAuth: { CodexUsageAPI.loadAuth() },
@@ -107,6 +112,7 @@ final class CodexUsageService {
     private var isFetching = false
     private var pollTimer: (any UsagePollTimer)?
     private let dependencies: CodexUsageServiceDependencies
+    private var wakeObserver: MochiWakeObserver?
 
     convenience init() {
         self.init(dependencies: .live)
@@ -114,12 +120,18 @@ final class CodexUsageService {
 
     init(dependencies: CodexUsageServiceDependencies) {
         self.dependencies = dependencies
+        wakeObserver = MochiWakeObserver(center: dependencies.notificationCenter) { [weak self] in
+            // refreshFromAPI keeps to the minimum refresh interval.
+            guard let self, self.pollTimer != nil, !self.dependencies.isIdleForBackgroundWork() else { return }
+            Task { await self.refreshFromAPI() }
+        }
     }
 
     func startPolling() {
         stopPolling()
         pollTimer = dependencies.schedulePoll(Self.apiUsageRefreshInterval) { [weak self] in
-            Task { await self?.refreshFromAPI() }
+            guard let self, !self.dependencies.isIdleForBackgroundWork() else { return }
+            Task { await self.refreshFromAPI() }
         }
         Task { await refreshFromAPI() }
     }

@@ -67,8 +67,18 @@ final class MochiStateMachine {
     }
     private static let pendingSessionStartMaxAge: TimeInterval = 10 * 60
 
+    private var wakeObserver: MochiWakeObserver?
+
     private init() {
         isProcessAlive = Self.defaultProcessAlive
+        observeWake(on: .default)
+    }
+
+    /// Sweeps once on wake: exit sources can miss exits across sleep, and the fallback sweep is slow.
+    func observeWake(on notificationCenter: NotificationCenter) {
+        wakeObserver = MochiWakeObserver(center: notificationCenter) { [weak self] in
+            self?.reconcileProcessLiveness()
+        }
     }
 
     func handleEvent(_ event: HookEvent) {
@@ -792,6 +802,7 @@ final class MochiStateMachine {
         processMissCounts.removeAll()
         pendingSessionStartTimes.removeAll()
         sleepRetirementAge = Self.defaultSleepRetirementAge
+        observeWake(on: .default)
     }
 
 #if DEBUG

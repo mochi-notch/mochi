@@ -71,4 +71,51 @@ final class AntigravityUsageTests: XCTestCase {
         XCTAssertEqual(service.weeklyUsage?.usagePercentage, 10)
         XCTAssertFalse(service.isStale)
     }
+
+    func testScheduledPollSkippedWhileIdleAndWakeRefreshes() async {
+        let state = AntigravityWakeTestState()
+        let wakeCenter = NotificationCenter()
+        var scheduledAction: (@MainActor () -> Void)?
+        let service = AntigravityUsageService(
+            fetchStatus: {
+                state.fetches += 1
+                return nil
+            },
+            now: { state.now },
+            schedulePoll: { _, action in
+                scheduledAction = action
+                return AntigravityWakeTestPollTimer()
+            },
+            isIdleForBackgroundWork: { state.isIdle },
+            notificationCenter: wakeCenter
+        )
+        await service.startPolling()
+        XCTAssertEqual(state.fetches, 1)
+
+        state.now = state.now.addingTimeInterval(60)
+        state.isIdle = true
+        scheduledAction?()
+        for _ in 0..<6 { await Task.yield() }
+        XCTAssertEqual(state.fetches, 1, "a scheduled poll is skipped while the Mac or its display sleeps")
+
+        state.isIdle = false
+        wakeCenter.post(name: .mochiDidWake, object: nil)
+        for _ in 0..<6 { await Task.yield() }
+        XCTAssertEqual(state.fetches, 2)
+
+        wakeCenter.post(name: .mochiDidWake, object: nil)
+        for _ in 0..<6 { await Task.yield() }
+        XCTAssertEqual(state.fetches, 2, "a second wake inside the minimum interval does not poll again")
+        service.stopPolling()
+    }
+}
+
+private final class AntigravityWakeTestState: @unchecked Sendable {
+    var now = Date(timeIntervalSince1970: 1_000)
+    var fetches = 0
+    var isIdle = false
+}
+
+private struct AntigravityWakeTestPollTimer: UsagePollTimer {
+    func invalidate() {}
 }

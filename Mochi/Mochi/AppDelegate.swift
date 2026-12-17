@@ -36,7 +36,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installMinimizeShortcutGuard()
         observeScreenChanges()
         observePanelExpansionChanges()
-        observeWakeNotifications()
         startProviderServices()
         MusicService.shared.start()
         LyricsService.shared.start()
@@ -200,15 +199,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func observeWakeNotifications() {
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self,
-            selector: #selector(handleSystemWake),
-            name: NSWorkspace.didWakeNotification,
-            object: nil
-        )
-    }
-
     @objc private func repositionWindow() {
         MainActor.assumeIsolated {
             guard let panel = notchPanel else { return }
@@ -218,14 +208,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotchPanelManager.shared.updateGeometry(for: screen)
             panel.setFrame(windowFrame(for: screen), display: true)
             panel.contentView?.updateTrackingAreas()
-        }
-    }
-
-    @objc private func handleSystemWake() {
-        MainActor.assumeIsolated {
-            ClaudeUsageService.shared.startPolling(afterSystemWake: true)
-            ClaudeUsageServices.shared.startPolling(afterSystemWake: true)
-            Task { await CodexUsageService.shared.refreshFromAPI() }
         }
     }
 

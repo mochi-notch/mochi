@@ -448,6 +448,25 @@ final class MochiStateMachineTests: XCTestCase {
         XCTAssertTrue(watcher.watchedPids.isEmpty)
     }
 
+    func testWakeSweepsProcessesImmediately() {
+        // Exit sources can miss an exit across sleep; waking runs one sweep at once so the
+        // session ends at the next fallback tick instead of two ticks later.
+        let stateMachine = MochiStateMachine.shared
+        let wakeCenter = NotificationCenter()
+        stateMachine.observeWake(on: wakeCenter)
+        stateMachine.processExitWatcher = FakeProcessExitWatcher()
+        stateMachine.isProcessAlive = { _ in false }
+        let sessionId = "claude-wake-sweep-\(UUID().uuidString)"
+        let sessionKey = ProviderSessionKey(provider: .claude, rawSessionId: sessionId)
+        stateMachine.handleEvent(makeClaudeEvent(sessionId: sessionId, processId: 23457))
+
+        wakeCenter.post(name: .mochiDidWake, object: nil)
+        XCTAssertNotNil(SessionStore.shared.session(for: sessionKey), "one missed check is not yet an exit")
+
+        stateMachine.reconcileProcessLivenessForTesting()
+        XCTAssertNil(SessionStore.shared.session(for: sessionKey))
+    }
+
     func testClaudeSessionWithoutProcessIdIsNotRemovedByProcessMonitor() {
         let stateMachine = MochiStateMachine.shared
         stateMachine.isProcessAlive = { _ in false }

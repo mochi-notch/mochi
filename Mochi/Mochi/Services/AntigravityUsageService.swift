@@ -148,22 +148,34 @@ final class AntigravityUsageService {
     private let fetchStatus: @Sendable () async -> AntigravityStatus?
     private let now: @Sendable () -> Date
     private let schedulePoll: (TimeInterval, @escaping @MainActor () -> Void) -> any UsagePollTimer
+    private let isIdleForBackgroundWork: @MainActor () -> Bool
+    private var wakeObserver: MochiWakeObserver?
 
     init(
         history: GeminiQuotaHistory? = nil,
         fetchStatus: @escaping @Sendable () async -> AntigravityStatus? = { await AntigravityUsageCLI.fetchStatus() },
         now: @escaping @Sendable () -> Date = { Date() },
         schedulePoll: @escaping (TimeInterval, @escaping @MainActor () -> Void) -> any UsagePollTimer = { interval, action in
-            LiveUsagePollTimer(timer: Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
+            let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
                 Task { @MainActor in action() }
-            })
-        }
+            }
+            timer.tolerance = interval * 0.1
+            return LiveUsagePollTimer(timer: timer)
+        },
+        isIdleForBackgroundWork: @escaping @MainActor () -> Bool = { AnimationVisibility.shared.isIdleForBackgroundWork },
+        notificationCenter: NotificationCenter = .default
     ) {
         self.history = history
         self.quotaSeries = Dictionary(grouping: history?.samples ?? [], by: \.bucket).mapValues(GeminiQuotaSeries.init)
         self.fetchStatus = fetchStatus
         self.now = now
         self.schedulePoll = schedulePoll
+        self.isIdleForBackgroundWork = isIdleForBackgroundWork
+        wakeObserver = MochiWakeObserver(center: notificationCenter) { [weak self] in
+            // refreshFromCLI keeps to the minimum refresh interval.
+            guard let self, self.pollTimer != nil, !self.isIdleForBackgroundWork() else { return }
+            Task { await self.refreshFromCLI() }
+        }
     }
 
     var isStale: Bool { updatedAt.map { now().timeIntervalSince($0) > 300 } ?? true }
@@ -191,7 +203,8 @@ final class AntigravityUsageService {
     func startPolling() async {
         stopPolling()
         pollTimer = schedulePoll(Self.pollInterval) { [weak self] in
-            Task { await self?.refreshFromCLI() }
+            guard let self, !self.isIdleForBackgroundWork() else { return }
+            Task { await self.refreshFromCLI() }
         }
         await refreshFromCLI(force: true)
     }

@@ -23,9 +23,17 @@ final class BudgetAlertCenter: ObservableObject {
     static let firedKeysKey = "budgetAlertFiredKeys"
     static let checkInterval: TimeInterval = 60
 
-    init(defaults: UserDefaults = .standard, displayDuration: Duration = .seconds(5)) {
+    /// Checks skip while the Mac or its display sleeps; usage can't change much then.
+    private let isIdleForBackgroundWork: @MainActor () -> Bool
+
+    init(
+        defaults: UserDefaults = .standard,
+        displayDuration: Duration = .seconds(5),
+        isIdleForBackgroundWork: @escaping @MainActor () -> Bool = { AnimationVisibility.shared.isIdleForBackgroundWork }
+    ) {
         self.defaults = defaults
         self.displayDuration = displayDuration
+        self.isIdleForBackgroundWork = isIdleForBackgroundWork
     }
 
     func start() {
@@ -36,8 +44,14 @@ final class BudgetAlertCenter: ObservableObject {
             self?.check()
         }
         timer = Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.check() }
+            MainActor.assumeIsolated { self?.scheduledCheck() }
         }
+        timer?.tolerance = Self.checkInterval * 0.1
+    }
+
+    private func scheduledCheck() {
+        guard !isIdleForBackgroundWork() else { return }
+        check()
     }
 
     struct Snapshot {

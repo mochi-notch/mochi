@@ -110,4 +110,64 @@ final class AnimationVisibilityTests: XCTestCase {
 
         XCTAssertTrue(visibility.isPaused)
     }
+
+    func testSystemSleepSetsIdleForBackgroundWork() {
+        isPanelVisible = true
+        let visibility = startedVisibilityWithControlledPanel()
+        XCTAssertFalse(visibility.isIdleForBackgroundWork, "precondition: an awake Mac does background work")
+
+        workspaceNotificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+
+        XCTAssertTrue(visibility.isSystemAsleep)
+        XCTAssertTrue(visibility.isIdleForBackgroundWork)
+        XCTAssertTrue(visibility.isPaused)
+    }
+
+    func testDisplaySleepSetsIdleForBackgroundWork() {
+        let visibility = startedVisibility()
+
+        workspaceNotificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+
+        XCTAssertTrue(visibility.isIdleForBackgroundWork)
+    }
+
+    func testOccludedPanelAloneIsNotIdleForBackgroundWork() {
+        let visibility = startedVisibility()
+        XCTAssertTrue(visibility.isPaused, "precondition: an offscreen panel pauses animations")
+
+        XCTAssertFalse(visibility.isIdleForBackgroundWork)
+    }
+
+    func testSystemWakeClearsIdleAndPostsDidWake() {
+        isPanelVisible = true
+        let visibility = startedVisibilityWithControlledPanel()
+        workspaceNotificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+        var wakes = 0
+        let observer = notificationCenter.addObserver(forName: .mochiDidWake, object: nil, queue: nil) { _ in
+            wakes += 1
+        }
+        defer { notificationCenter.removeObserver(observer) }
+
+        workspaceNotificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+
+        XCTAssertFalse(visibility.isSystemAsleep)
+        XCTAssertFalse(visibility.isIdleForBackgroundWork)
+        XCTAssertFalse(visibility.isPaused)
+        XCTAssertEqual(wakes, 1)
+    }
+
+    func testDisplayWakePostsDidWake() {
+        let visibility = startedVisibility()
+        workspaceNotificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        var wakes = 0
+        let observer = notificationCenter.addObserver(forName: .mochiDidWake, object: nil, queue: nil) { _ in
+            wakes += 1
+        }
+        defer { notificationCenter.removeObserver(observer) }
+
+        workspaceNotificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+
+        XCTAssertFalse(visibility.isIdleForBackgroundWork)
+        XCTAssertEqual(wakes, 1)
+    }
 }

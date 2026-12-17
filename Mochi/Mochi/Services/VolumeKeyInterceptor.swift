@@ -116,6 +116,7 @@ final class VolumeKeyInterceptor: ObservableObject {
                 self.applySetting()
             }
         }
+        permissionPoll?.tolerance = 0.2
     }
 
     // MARK: Key decoding

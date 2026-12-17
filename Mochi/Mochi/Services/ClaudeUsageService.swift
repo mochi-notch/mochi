@@ -79,6 +79,8 @@ final class ClaudeUsageService {
         String(localized: "Open Claude Code in a terminal to refresh usage")
     }
     private static let selfHealRetryInterval: TimeInterval = 300
+    /// Matches the shortest interval `schedulePollTimer` allows.
+    private static let minimumPollInterval: TimeInterval = 10
 
     private let dependencies: ClaudeUsageServiceDependencies
     private var resolvedUserAgent: String?
@@ -103,13 +105,32 @@ final class ClaudeUsageService {
     private var didAttemptHeadersFallbackInOAuthBackoff = false
     private var lastObservedExtraUsageCredits: Double?
     private var extraUsageResetMarker: String?
+    /// A poll came due while the Mac was idle and waits for the wake.
+    private var isPollDeferredUntilWake = false
+    private var lastPollAt: Date?
+    private var wakeObserver: MochiWakeObserver?
 
-    init() {
-        self.dependencies = .live
+    convenience init() {
+        self.init(dependencies: .live)
     }
 
     init(dependencies: ClaudeUsageServiceDependencies) {
         self.dependencies = dependencies
+        wakeObserver = MochiWakeObserver(center: dependencies.notificationCenter) { [weak self] in
+            self?.handleWake()
+        }
+    }
+
+    /// Refreshes once on wake when polling is running, unless the last poll was too recent.
+    private func handleWake() {
+        guard dependencies.isUsageEnabled(), !dependencies.isIdleForBackgroundWork(), !isLoading,
+              pollTimer != nil || isPollDeferredUntilWake else { return }
+        if !isPollDeferredUntilWake, let lastPollAt,
+           dependencies.now().timeIntervalSince(lastPollAt) < Self.minimumPollInterval {
+            return
+        }
+        lastPollAt = dependencies.now()
+        startPolling(afterSystemWake: true)
     }
 
     // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
@@ -198,6 +219,9 @@ final class ClaudeUsageService {
                 if isHeadersFallbackActive {
                     resetHeadersFallbackProbeWindowFromWake()
                     await refreshActiveHeadersFallback(with: accessToken)
+                } else if let remainingBackoff = activeOAuthBackoffRemaining() {
+                    presentOAuthBackoffState(remaining: remainingBackoff)
+                    scheduleBackoffTimer(remaining: remainingBackoff)
                 } else {
                     await performFetch(with: accessToken, consultCredentialMetadata: false)
                 }
@@ -352,6 +376,7 @@ final class ClaudeUsageService {
     private func haltPolling() {
         pollTimer?.invalidate()
         pollTimer = nil
+        isPollDeferredUntilWake = false
         pollScheduleGeneration &+= 1
         clearPendingResumeReconnect()
 
@@ -402,9 +427,14 @@ final class ClaudeUsageService {
         let effectiveInterval = max(10, baseInterval + jitter, minimumInterval ?? 0)
         pollScheduleGeneration &+= 1
         let generation = pollScheduleGeneration
+        isPollDeferredUntilWake = false
         pollTimer = dependencies.schedulePoll(effectiveInterval) { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.pollScheduleGeneration == generation else { return }
+                guard !self.dependencies.isIdleForBackgroundWork() else {
+                    self.isPollDeferredUntilWake = true
+                    return
+                }
                 await self.fetchUsage()
             }
         }
@@ -475,6 +505,7 @@ final class ClaudeUsageService {
         allowPreflightRefreshRecovery: Bool = true
     ) async {
         if userInitiated { isLoading = true }
+        lastPollAt = dependencies.now()
 
         defer { if userInitiated { isLoading = false } }
 
