@@ -5,6 +5,9 @@ import XCTest
 @MainActor
 final class NotchPanelManagerTests: XCTestCase {
     private final class SessionCountBox {
+        // Freed inside NotchPanelManager's deinit when a test hands it over; the isolated-deinit
+        // back-deploy shim aborts there on macOS 15.
+        nonisolated deinit {}
         var value: Int
 
         init(_ value: Int) {
@@ -13,6 +16,9 @@ final class NotchPanelManagerTests: XCTestCase {
     }
 
     private final class MouseLocationBox {
+        // Freed inside NotchPanelManager's deinit when a test hands it over; the isolated-deinit
+        // back-deploy shim aborts there on macOS 15.
+        nonisolated deinit {}
         var value: CGPoint
 
         init(_ value: CGPoint) {
@@ -21,6 +27,9 @@ final class NotchPanelManagerTests: XCTestCase {
     }
 
     private final class RingVisibleBox {
+        // Freed inside NotchPanelManager's deinit when a test hands it over; the isolated-deinit
+        // back-deploy shim aborts there on macOS 15.
+        nonisolated deinit {}
         var value: Bool
 
         init(_ value: Bool) {
@@ -29,14 +38,23 @@ final class NotchPanelManagerTests: XCTestCase {
     }
 
     private final class PinFeedbackBox {
+        // Freed inside NotchPanelManager's deinit when a test hands it over; the isolated-deinit
+        // back-deploy shim aborts there on macOS 15.
+        nonisolated deinit {}
         var count = 0
     }
 
     private final class NotificationCountBox {
+        // Freed inside NotchPanelManager's deinit when a test hands it over; the isolated-deinit
+        // back-deploy shim aborts there on macOS 15.
+        nonisolated deinit {}
         var value = 0
     }
 
     private final class TextEditingBox {
+        // Freed inside NotchPanelManager's deinit when a test hands it over; the isolated-deinit
+        // back-deploy shim aborts there on macOS 15.
+        nonisolated deinit {}
         var value = false
     }
 
