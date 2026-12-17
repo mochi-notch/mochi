@@ -49,12 +49,12 @@ final class NotchPanelManager {
     private let mouseLocationProvider: @MainActor () -> CGPoint
     private let pinToggleFeedback: @MainActor () -> Void
 
-    private var observerTokens: [NSObjectProtocol] = []
+    @ObservationIgnored private var observerTokens: [NSObjectProtocol] = []
     private var cachedShouldUseCompactIdle = false
     private var observedShowSpriteWhenIdle = false
-    private var pendingHoverExitTask: Task<Void, Never>?
-    private var pendingHoverExpandTask: Task<Void, Never>?
-    private var pendingHoverCollapseTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingHoverExitTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingHoverExpandTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingHoverCollapseTask: Task<Void, Never>?
     private(set) var hasCursorEnteredExpandedPanel = false
     private var mouseDownMonitor: EventMonitor?
     /// Outside clicks only matter while the panel is open, so this is installed only then.
@@ -182,13 +182,12 @@ final class NotchPanelManager {
         refreshIdleMode()
     }
 
-    deinit {
-        MainActor.assumeIsolated {
-            observerTokens.forEach { notificationCenter.removeObserver($0) }
-            pendingHoverExitTask?.cancel()
-            pendingHoverExpandTask?.cancel()
-            pendingHoverCollapseTask?.cancel()
-        }
+    // Nonisolated: the isolated-deinit back-deploy shim aborts on macOS 15.
+    nonisolated deinit {
+        observerTokens.forEach { notificationCenter.removeObserver($0) }
+        pendingHoverExitTask?.cancel()
+        pendingHoverExpandTask?.cancel()
+        pendingHoverCollapseTask?.cancel()
     }
 
     func updateGeometry(for screen: NSScreen) {

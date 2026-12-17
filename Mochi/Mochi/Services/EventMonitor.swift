@@ -1,6 +1,6 @@
 import AppKit
 
-class EventMonitor {
+final class EventMonitor {
     enum Scope {
         case local, global, both
     }
