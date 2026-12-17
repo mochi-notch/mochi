@@ -102,4 +102,14 @@ final class GrassSpriteMotionTests: XCTestCase {
         XCTAssertFalse(GrassSpriteMotion.isIdleSettled(state: idle, idleSince: nil, now: start.addingTimeInterval(61)))
         XCTAssertFalse(GrassSpriteMotion.isIdleSettled(state: MochiState(task: .waiting), idleSince: start, now: start.addingTimeInterval(3600)))
     }
+
+    func testIdleMotionCountsAsSettledExactlyAtTheSettleMoment() {
+        let start = Date(timeIntervalSince1970: 0)
+        let boundary = start.addingTimeInterval(GrassSpriteMotion.idleBobSettleAfter)
+        let motion = GrassSpriteMotion(state: MochiState(task: .idle), reduceMotion: false, idleSince: start, now: boundary)
+
+        XCTAssertTrue(GrassSpriteMotion.isIdleSettled(state: MochiState(task: .idle), idleSince: start, now: boundary))
+        XCTAssertFalse(motion.isAnimating)
+        XCTAssertNil(motion.settlesAt)
+    }
 }

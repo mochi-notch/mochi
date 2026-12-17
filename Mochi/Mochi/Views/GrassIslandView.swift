@@ -292,7 +292,7 @@ struct GrassSpriteMotion {
 
     static func isIdleSettled(state: MochiState, idleSince: Date?, now: Date) -> Bool {
         guard let settleDate = idleSettleDate(state: state, idleSince: idleSince) else { return false }
-        return now > settleDate
+        return now >= settleDate
     }
 
     private var isSettled: Bool {
@@ -329,8 +329,10 @@ struct GrassSpriteMotion {
     /// Sleeps once until `date` so a paused view can re-evaluate when it settles. Returns false if cancelled.
     static func sleep(until date: Date?) async -> Bool {
         guard let date else { return false }
-        let delay = max(0, date.timeIntervalSinceNow)
-        try? await Task.sleep(for: .seconds(delay))
+        // Re-sleep if the clock wakes us before the wall-clock settle moment.
+        while !Task.isCancelled, date.timeIntervalSinceNow > 0 {
+            try? await Task.sleep(for: .seconds(date.timeIntervalSinceNow))
+        }
         return !Task.isCancelled
     }
 
