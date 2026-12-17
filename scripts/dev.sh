@@ -84,6 +84,9 @@ fi
 /usr/libexec/PlistBuddy -c 'Delete :MochiUpdateProtocolVersion' "$app/Contents/Info.plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c 'Add :MochiUpdateProtocolVersion integer 1' "$app/Contents/Info.plist"
 codesign_args=(--force --sign "$sign_identity" --entitlements Mochi/Mochi/Mochi.entitlements)
+if [[ -n "${MOCHI_KEYCHAIN_PATH:-}" ]]; then
+    codesign_args+=(--keychain "$MOCHI_KEYCHAIN_PATH")
+fi
 if [[ "$sign_identity" == Developer\ ID* ]]; then
     codesign_args+=(--options runtime --timestamp)
 fi
