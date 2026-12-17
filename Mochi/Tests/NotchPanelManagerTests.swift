@@ -408,6 +408,32 @@ final class NotchPanelManagerTests: XCTestCase {
         XCTAssertFalse(manager.isExpanded)
     }
 
+    func testScrollMonitorIsLocalOnly() {
+        let manager = makeManager(sessionCount: SessionCountBox(0), defaults: makeDefaults(), startEventMonitors: true)
+        XCTAssertEqual(manager.scrollMonitorScopeForTesting, .local)
+    }
+
+    func testGlobalClickMonitorRunsOnlyWhileExpanded() {
+        let manager = makeManager(sessionCount: SessionCountBox(0), defaults: makeDefaults(), startEventMonitors: true)
+        configureGeometry(for: manager)
+        XCTAssertFalse(manager.isGlobalClickMonitorActiveForTesting)
+        manager.expand()
+        XCTAssertTrue(manager.isGlobalClickMonitorActiveForTesting)
+        manager.collapse()
+        XCTAssertFalse(manager.isGlobalClickMonitorActiveForTesting)
+    }
+
+    func testOutsideClickCollapseStopsGlobalClickMonitor() async {
+        let manager = makeManager(sessionCount: SessionCountBox(0), defaults: makeDefaults(), startEventMonitors: true)
+        configureGeometry(for: manager)
+        manager.expand()
+        manager.handleMouseDownForTesting(
+            at: CGPoint(x: manager.panelRect.maxX + 20, y: manager.panelRect.maxY + 20)
+        )
+        XCTAssertFalse(manager.isExpanded)
+        XCTAssertFalse(manager.isGlobalClickMonitorActiveForTesting)
+    }
+
     func testDownwardSwipeInsideNotchExpandsAndOutsideDoesNot() async {
         let defaults = makeDefaults()
         defaults.set(true, forKey: AppSettings.showSpriteWhenIdleKey)
@@ -808,7 +834,8 @@ final class NotchPanelManagerTests: XCTestCase {
         mouseLocation: MouseLocationBox? = nil,
         ringVisible: RingVisibleBox? = nil,
         pinFeedback: PinFeedbackBox? = nil,
-        isTextEditingActive: @escaping @MainActor () -> Bool = { false }
+        isTextEditingActive: @escaping @MainActor () -> Bool = { false },
+        startEventMonitors: Bool = false
     ) -> NotchPanelManager {
         NotchPanelManager(
             notificationCenter: notificationCenter,
@@ -823,7 +850,7 @@ final class NotchPanelManagerTests: XCTestCase {
             pinToggleFeedback: {
                 pinFeedback?.count += 1
             },
-            startEventMonitors: false,
+            startEventMonitors: startEventMonitors,
             observeExternalState: false
         )
     }

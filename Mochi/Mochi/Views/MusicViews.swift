@@ -105,11 +105,12 @@ struct WaveformView: View {
     var barCount: Int = 7
     var palette: WaveformPalette = .fallback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isAnimationPaused) private var isAnimationPaused
 
     var body: some View {
         Group {
             if isPlaying && !reduceMotion {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                TimelineView(.animation(minimumInterval: 1 / 20, paused: isAnimationPaused)) { context in
                     bars(at: context.date.timeIntervalSinceReferenceDate)
                 }
             } else {

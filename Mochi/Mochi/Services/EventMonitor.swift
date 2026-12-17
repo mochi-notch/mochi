@@ -1,13 +1,21 @@
 import AppKit
 
 class EventMonitor {
+    enum Scope {
+        case local, global, both
+    }
+
+    let scope: Scope
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private let mask: NSEvent.EventTypeMask
     private let handler: (NSEvent) -> Void
 
-    init(mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> Void) {
+    var isGlobalActive: Bool { globalMonitor != nil }
+
+    init(mask: NSEvent.EventTypeMask, scope: Scope = .both, handler: @escaping (NSEvent) -> Void) {
         self.mask = mask
+        self.scope = scope
         self.handler = handler
     }
 
@@ -15,11 +23,16 @@ class EventMonitor {
         stop()
     }
 
+    /// Idempotent: starting a running monitor does not install a second one.
     func start() {
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            self?.handler(event)
+        stop()
+        if scope != .local {
+            globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+                self?.handler(event)
+            }
         }
 
+        guard scope != .global else { return }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
             self?.handler(event)
             return event

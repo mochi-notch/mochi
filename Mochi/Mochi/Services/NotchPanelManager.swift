@@ -57,10 +57,21 @@ final class NotchPanelManager {
     private var pendingHoverCollapseTask: Task<Void, Never>?
     private(set) var hasCursorEnteredExpandedPanel = false
     private var mouseDownMonitor: EventMonitor?
+    /// Outside clicks only matter while the panel is open, so this is installed only then.
+    private var globalMouseDownMonitor: EventMonitor?
     private var scrollMonitor: EventMonitor?
     private var scrollSwipeRecognizer = SwipeRecognizer(axis: .vertical)
 
-    private(set) var isExpanded = false
+    private(set) var isExpanded = false {
+        didSet {
+            guard isExpanded != oldValue else { return }
+            if isExpanded {
+                globalMouseDownMonitor?.start()
+            } else {
+                globalMouseDownMonitor?.stop()
+            }
+        }
+    }
     private(set) var isPinned = false
     private(set) var isCollapsedHovered = false
     private(set) var collapsedMode: CollapsedMode = .normalCollapsed
@@ -177,6 +188,7 @@ final class NotchPanelManager {
             pendingHoverExitTask?.cancel()
             pendingHoverExpandTask?.cancel()
             pendingHoverCollapseTask?.cancel()
+            globalMouseDownMonitor?.stop()
         }
     }
 
@@ -368,17 +380,23 @@ final class NotchPanelManager {
         )
     }
 
+    var isGlobalClickMonitorActiveForTesting: Bool { globalMouseDownMonitor?.isGlobalActive ?? false }
+    var scrollMonitorScopeForTesting: EventMonitor.Scope? { scrollMonitor?.scope }
+
     private func setupEventMonitors() {
-        mouseDownMonitor = EventMonitor(mask: .leftMouseDown) { [weak self] event in
+        let handleMouseDownEvent: (NSEvent) -> Void = { [weak self] event in
             let location = Self.screenLocation(from: event)
             Task { @MainActor in
                 self?.handleMouseDown(at: location)
             }
         }
+        mouseDownMonitor = EventMonitor(mask: .leftMouseDown, scope: .local, handler: handleMouseDownEvent)
         mouseDownMonitor?.start()
+        globalMouseDownMonitor = EventMonitor(mask: .leftMouseDown, scope: .global, handler: handleMouseDownEvent)
+        if isExpanded { globalMouseDownMonitor?.start() }
 
         // A two-finger swipe down over the closed notch opens it.
-        scrollMonitor = EventMonitor(mask: .scrollWheel) { [weak self] event in
+        scrollMonitor = EventMonitor(mask: .scrollWheel, scope: .local) { [weak self] event in
             guard event.window is NotchPanel, event.hasPreciseScrollingDeltas else { return }
             let location = Self.screenLocation(from: event)
             let phase = event.phase
