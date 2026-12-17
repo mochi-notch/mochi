@@ -518,7 +518,7 @@ final class T3CodeSessionMonitor {
     private static let inactiveProviderSessionStatuses: Set<String> = ["stopped", "closed", "error"]
     private static let defaultInitialIdleWindow: TimeInterval = 30 * 60
     private static let activePollInterval: Duration = .seconds(2)
-    private static let idlePollInterval: Duration = .seconds(5)
+    static let idlePollInterval: Duration = .seconds(30)
     private static let walDebounceInterval: Duration = .milliseconds(150)
 
     private let stateDirectoryURL: URL
@@ -593,8 +593,10 @@ final class T3CodeSessionMonitor {
             }
         }
         scheduleRefresh()
-        startPollLoop()
+        startPollLoopIfDataDirectoryExists()
     }
+
+    var isPollingForTesting: Bool { pollTask != nil }
 
     func stop() {
         isStarted = false
@@ -1126,7 +1128,10 @@ final class T3CodeSessionMonitor {
     private func installDirectoryWatcher() {
         dirSource?.cancel()
         dirSource = nil
-        let fd = open(stateDirectoryURL.path, O_EVTONLY)
+        // WHY: Without T3 Code installed there is no data directory to watch or poll. Watch the nearest
+        // existing parent instead, so the watcher fires when the directory appears and polling starts then.
+        let watchedURL = nearestExistingAncestor(of: stateDirectoryURL)
+        let fd = open(watchedURL.path, O_EVTONLY)
         guard fd >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
@@ -1134,7 +1139,12 @@ final class T3CodeSessionMonitor {
             queue: .main
         )
         source.setEventHandler { [weak self] in
-            self?.scheduleRefresh()
+            guard let self else { return }
+            if self.pollTask == nil || watchedURL != self.stateDirectoryURL {
+                self.installWatchers()
+                self.startPollLoopIfDataDirectoryExists()
+            }
+            self.scheduleRefresh()
         }
         source.setCancelHandler {
             close(fd)
@@ -1161,6 +1171,20 @@ final class T3CodeSessionMonitor {
         }
         source.resume()
         walSource = source
+    }
+
+    private func nearestExistingAncestor(of url: URL) -> URL {
+        var candidate = url
+        while !FileManager.default.fileExists(atPath: candidate.path), candidate.path != "/" {
+            candidate = candidate.deletingLastPathComponent()
+        }
+        return candidate
+    }
+
+    private func startPollLoopIfDataDirectoryExists() {
+        guard isStarted, pollTask == nil,
+              FileManager.default.fileExists(atPath: stateDirectoryURL.path) else { return }
+        startPollLoop()
     }
 
     private func startPollLoop() {

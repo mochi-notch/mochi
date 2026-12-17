@@ -51,7 +51,7 @@ final class SessionStore {
     private var armedPullRequestInvalidations: [ProviderSessionKey: Set<String>] = [:]
     private static let anyToolUseArm = ""
     private var gitRefreshTask: Task<Void, Never>?
-    private var gitRefreshInterval: Duration = .seconds(30)
+    private var gitRefreshInterval: Duration = .seconds(60)
     private static let gitRefreshActivityWindow: TimeInterval = 900
 
     private init() {}
@@ -921,7 +921,7 @@ final class SessionStore {
     }
 
     func resetTestingHooks() {
-        gitRefreshInterval = .seconds(30)
+        gitRefreshInterval = .seconds(60)
         gitRefreshTask?.cancel()
         gitRefreshTask = nil
         resolveCodexPermissionMode = { transcriptPath in

@@ -1,4 +1,3 @@
-import Combine
 import SwiftUI
 
 struct WorkingIndicatorView: View {
@@ -6,50 +5,45 @@ struct WorkingIndicatorView: View {
     let workingVerb: String
     var workingSince: Date?
     let color: Color
-    @State private var dotCount = 1
-    @State private var symbolPhase = 0
+    @Environment(\.isAnimationPaused) private var isAnimationPaused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let dotsTimer = Timer.publish(every: 0.4, on: .main, in: .common).autoconnect()
-    private let symbolTimer = Timer.publish(every: 0.15, on: .main, in: .common).autoconnect()
+    private static let symbolInterval: TimeInterval = 0.15
+    private static let dotsInterval: TimeInterval = 0.4
 
-    private var dots: String {
-        String(repeating: ".", count: dotCount)
+    var body: some View {
+        // WHY: One 0.15 s timeline drives both cadences (0.15 s symbols, 0.4 s dots) from the date,
+        // so nothing holds a Timer publisher and a paused or Reduce Motion view stops redrawing.
+        TimelineView(.periodic(from: .now, by: Self.symbolInterval)) { context in
+            let frozen = isAnimationPaused || reduceMotion
+            let symbolPhase = frozen ? 0 : Int(context.date.timeIntervalSinceReferenceDate / Self.symbolInterval)
+            let dotCount = frozen ? 1 : Int(context.date.timeIntervalSinceReferenceDate / Self.dotsInterval) % 3 + 1
+            content(symbolPhase: symbolPhase, dotCount: dotCount, now: context.date)
+        }
     }
 
-    private var displaySymbol: String {
-        WorkingIndicatorPresentation.symbol(for: state.task, phase: symbolPhase)
-    }
-
-    private var displayText: String {
-        WorkingIndicatorPresentation.text(
+    private func content(symbolPhase: Int, dotCount: Int, now: Date) -> some View {
+        let dots = String(repeating: ".", count: dotCount)
+        let symbol = WorkingIndicatorPresentation.symbol(for: state.task, phase: symbolPhase)
+        let text = WorkingIndicatorPresentation.text(
             for: state.task,
             workingVerb: workingVerb,
             dots: dots,
-            elapsed: workingSince.flatMap { WorkingIndicatorPresentation.elapsedDisplay(since: $0, now: Date()) }
+            elapsed: workingSince.flatMap { WorkingIndicatorPresentation.elapsedDisplay(since: $0, now: now) }
         )
-    }
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Text(displaySymbol)
+        return HStack(spacing: 3) {
+            Text(symbol)
                 .panelFont(.title, weight: .bold)
                 .foregroundColor(color)
                 .frame(width: 14, alignment: .center)
             ShimmeringText(
-                text: displayText,
+                text: text,
                 fontSize: 12,
                 color: color,
                 isEnabled: state.task != .waiting
             )
         }
         .padding(.leading, -1)
-        .onReceive(dotsTimer) { _ in
-            dotCount = (dotCount % 3) + 1
-        }
-        .onReceive(symbolTimer) { _ in
-            guard state.task != .waiting else { return }
-            symbolPhase = (symbolPhase + 1) % WorkingIndicatorPresentation.animatedSymbols.count
-        }
     }
 }
 

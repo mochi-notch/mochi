@@ -1,24 +1,28 @@
-import Combine
 import SwiftUI
 
 struct ProcessingSpinner: View {
     let color: Color
-    @State private var phase = 0
+    @Environment(\.isAnimationPaused) private var isAnimationPaused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let symbols = ["·", "✢", "✳", "∗", "✻", "✽"]
-    private let timer = Timer.publish(every: 0.15, on: .main, in: .common).autoconnect()
+    private static let symbols = WorkingIndicatorPresentation.animatedSymbols
+    private static let frameInterval: TimeInterval = 0.15
 
     init(color: Color = TerminalColors.claudeOrange) {
         self.color = color
     }
 
     var body: some View {
-        Text(symbols[phase % symbols.count])
-            .panelFont(.body, weight: .bold)
-            .foregroundColor(color)
-            .frame(width: 12, alignment: .center)
-            .onReceive(timer) { _ in
-                phase = (phase + 1) % symbols.count
-            }
+        TimelineView(.periodic(from: .now, by: Self.frameInterval)) { context in
+            Text(Self.symbols[Self.phase(at: context.date, paused: isAnimationPaused || reduceMotion)])
+                .panelFont(.body, weight: .bold)
+                .foregroundColor(color)
+                .frame(width: 12, alignment: .center)
+        }
+    }
+
+    static func phase(at date: Date, paused: Bool) -> Int {
+        guard !paused else { return 0 }
+        return Int(date.timeIntervalSinceReferenceDate / frameInterval) % symbols.count
     }
 }

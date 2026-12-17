@@ -5,6 +5,14 @@ import os
 final class CostHistoryStoreTests: XCTestCase {
 
     @MainActor
+    func testRefreshIntervalFollowsSessionActivity() {
+        let store = CostHistoryStore(windowDays: 7, calendar: .current, scanProvider: { _ in [:] })
+        XCTAssertEqual(store.currentRefreshInterval, 300)
+        store.isAnySessionProcessing = { true }
+        XCTAssertEqual(store.currentRefreshInterval, 90)
+    }
+
+    @MainActor
     func testStoresSharingAPriceListDownloadItOnce() async {
         let fetchCount = OSAllocatedUnfairLock(initialState: 0)
         let catalog = PricingCatalog(config: .claude, fallbackBundle: .main, snapshotURL: nil, fetchCatalog: {

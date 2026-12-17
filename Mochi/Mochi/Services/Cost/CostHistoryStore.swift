@@ -18,7 +18,14 @@ final class CostHistoryStore {
     private let provider: CostProvider
     private let scanProvider: @Sendable (Date) async -> DayModelBuckets
     private var timer: Timer?
-    private let refreshInterval: TimeInterval = 90
+    static let idleRefreshInterval: TimeInterval = 300
+    static let busyRefreshInterval: TimeInterval = 90
+    /// Whether any session is working right now. Spend changes mostly then, so scans run more often.
+    var isAnySessionProcessing: @MainActor () -> Bool = { false }
+    private var armedInterval: TimeInterval = CostHistoryStore.idleRefreshInterval
+    var currentRefreshInterval: TimeInterval {
+        isAnySessionProcessing() ? Self.busyRefreshInterval : Self.idleRefreshInterval
+    }
     // Lets macOS coalesce the wakeup with other timers; scans need no precise timing.
     private let refreshTolerance: TimeInterval = 15
     private let newlyUnpricedRetryInterval: TimeInterval = 60 * 60
@@ -96,8 +103,18 @@ final class CostHistoryStore {
     func start() {
         guard timer == nil else { return }
         Task { await refresh() }
-        timer = Timer.scheduledTimer(withTimeInterval: refreshInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.refresh() }
+        armTimer()
+    }
+
+    private func armTimer() {
+        timer?.invalidate()
+        armedInterval = currentRefreshInterval
+        timer = Timer.scheduledTimer(withTimeInterval: armedInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.currentRefreshInterval != self.armedInterval { self.armTimer() }
+                await self.refresh()
+            }
         }
         timer?.tolerance = refreshTolerance
     }
@@ -211,8 +228,10 @@ extension CostHistoryStore {
     private static func makeStore(provider: CostProvider, pricing: PricingCatalog,
                                   pricingClock: PricingRefreshClock = PricingRefreshClock(),
                                   projectsRoots: [URL], cacheFile: String) -> CostHistoryStore {
-        CostHistoryStore(provider: provider, pricing: pricing, pricingClock: pricingClock,
-                         projectsRoots: projectsRoots, cacheURL: cacheURL(cacheFile))
+        let store = CostHistoryStore(provider: provider, pricing: pricing, pricingClock: pricingClock,
+                                     projectsRoots: projectsRoots, cacheURL: cacheURL(cacheFile))
+        store.isAnySessionProcessing = { SessionStore.shared.sessions.values.contains { $0.isProcessing } }
+        return store
     }
 }
 
