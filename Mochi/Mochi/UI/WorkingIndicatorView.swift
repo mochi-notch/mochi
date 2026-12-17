@@ -12,9 +12,9 @@ struct WorkingIndicatorView: View {
     private static let dotsInterval: TimeInterval = 0.4
 
     var body: some View {
-        // WHY: One 0.15 s timeline drives both cadences (0.15 s symbols, 0.4 s dots) from the date,
-        // so nothing holds a Timer publisher and a paused or Reduce Motion view stops redrawing.
-        TimelineView(.periodic(from: .now, by: Self.symbolInterval)) { context in
+        // WHY: One timeline drives both cadences (0.15 s symbols, 0.4 s dots) from its date, and it
+        // stops firing while the display sleeps, the panel is occluded, or Reduce Motion is on.
+        TimelineView(.animation(minimumInterval: Self.symbolInterval, paused: isAnimationPaused || reduceMotion)) { context in
             let frozen = isAnimationPaused || reduceMotion
             let symbolPhase = frozen ? 0 : Int(context.date.timeIntervalSinceReferenceDate / Self.symbolInterval)
             let dotCount = frozen ? 1 : Int(context.date.timeIntervalSinceReferenceDate / Self.dotsInterval) % 3 + 1

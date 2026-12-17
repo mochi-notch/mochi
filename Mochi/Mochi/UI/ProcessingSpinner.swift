@@ -13,7 +13,7 @@ struct ProcessingSpinner: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: Self.frameInterval)) { context in
+        TimelineView(.animation(minimumInterval: Self.frameInterval, paused: isAnimationPaused || reduceMotion)) { context in
             Text(Self.symbols[Self.phase(at: context.date, paused: isAnimationPaused || reduceMotion)])
                 .panelFont(.body, weight: .bold)
                 .foregroundColor(color)

@@ -1,3 +1,4 @@
+import os
 import SQLite3
 import XCTest
 @testable import Mochi
@@ -61,6 +62,55 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         try FileManager.default.createDirectory(
             at: home.appendingPathComponent(".t3/userdata"), withIntermediateDirectories: true)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(monitor.isPollingForTesting)
+    }
+
+    func testUnrelatedChangesInWatchedAncestorDoNotRefreshOrPoll() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-noise-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let checks = OSAllocatedUnfairLock(initialState: 0)
+        let monitor = T3CodeSessionMonitor(
+            homeURL: home,
+            isServerRunning: { checks.withLock { $0 += 1 }; return false },
+            hooksEnabled: { _ in false },
+            readSnapshots: { _ in nil }
+        )
+        monitor.start()
+        defer { monitor.stop() }
+        try await Task.sleep(for: .milliseconds(500))
+        let before = checks.withLock { $0 }
+
+        try Data("x".utf8).write(to: home.appendingPathComponent(".claude.json"))
+        try await Task.sleep(for: .milliseconds(500))
+
+        XCTAssertFalse(monitor.isPollingForTesting)
+        XCTAssertEqual(checks.withLock { $0 }, before)
+    }
+
+    func testPollingStopsWhenDataDirectoryIsDeleted() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-gone-\(UUID().uuidString)")
+        let userdata = home.appendingPathComponent(".t3/userdata")
+        try FileManager.default.createDirectory(at: userdata, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let monitor = T3CodeSessionMonitor(
+            homeURL: home,
+            isServerRunning: { false },
+            hooksEnabled: { _ in false },
+            readSnapshots: { _ in nil }
+        )
+        monitor.start()
+        defer { monitor.stop() }
+        XCTAssertTrue(monitor.isPollingForTesting)
+
+        try FileManager.default.removeItem(at: userdata)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertFalse(monitor.isPollingForTesting)
+
+        try FileManager.default.createDirectory(at: userdata, withIntermediateDirectories: true)
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertTrue(monitor.isPollingForTesting)
     }

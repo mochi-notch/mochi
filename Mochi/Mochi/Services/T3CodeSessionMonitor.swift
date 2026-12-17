@@ -1140,7 +1140,20 @@ final class T3CodeSessionMonitor {
         )
         source.setEventHandler { [weak self] in
             guard let self else { return }
-            if self.pollTask == nil || watchedURL != self.stateDirectoryURL {
+            let dataDirectoryExists = FileManager.default.fileExists(atPath: self.stateDirectoryURL.path)
+            if watchedURL == self.stateDirectoryURL {
+                // The data directory itself was deleted: stop polling and fall back to watching its parent.
+                if !dataDirectoryExists {
+                    self.pollTask?.cancel()
+                    self.pollTask = nil
+                    self.installWatchers()
+                    self.scheduleRefresh()
+                    return
+                }
+            } else {
+                // WHY: Watching an ancestor reports every change to its other children (dotfiles, history);
+                // only the data directory, or a closer ancestor, appearing matters.
+                guard self.nearestExistingAncestor(of: self.stateDirectoryURL) != watchedURL else { return }
                 self.installWatchers()
                 self.startPollLoopIfDataDirectoryExists()
             }
