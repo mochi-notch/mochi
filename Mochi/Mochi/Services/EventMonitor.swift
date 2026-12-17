@@ -19,8 +19,10 @@ class EventMonitor {
         self.handler = handler
     }
 
-    deinit {
-        stop()
+    // Nonisolated: the isolated-deinit back-deploy shim aborts on macOS 15.
+    nonisolated deinit {
+        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
+        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
     }
 
     /// Idempotent: starting a running monitor does not install a second one.

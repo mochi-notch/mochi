@@ -1183,6 +1183,9 @@ final class MochiStateMachineTests: XCTestCase {
 
 @MainActor
 private final class FakeProcessExitWatcher: ProcessExitWatching {
+    // The isolated-deinit back-deploy shim aborts on macOS 15.
+    nonisolated deinit {}
+
     private var handlers: [Int32: @MainActor () -> Void] = [:]
     private(set) var watchCalls: [Int32] = []
     private(set) var stopCalls: [Int32] = []

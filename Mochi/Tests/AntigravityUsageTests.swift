@@ -143,6 +143,7 @@ final class AntigravityUsageTests: XCTestCase {
 }
 
 private final class AntigravityWakeTestState: @unchecked Sendable {
+    nonisolated deinit {}
     var now = Date(timeIntervalSince1970: 1_000)
     var fetches = 0
     var isIdle = false

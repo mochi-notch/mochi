@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.3 — 2026-12-16
+
+### Fixed
+- Mochi no longer quits unexpectedly on macOS 15 when an agent session ends.
+
 ## 1.7.2 — 2026-12-16
 
 ### Changed

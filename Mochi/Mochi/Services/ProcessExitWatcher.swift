@@ -22,10 +22,17 @@ final class ProcessExitWatcher: ProcessExitWatching {
             self.token = token
             self.onExit = onExit
         }
+
+        // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
+        nonisolated deinit {}
     }
 
     private var watches: [Int32: Watch] = [:]
     private var nextToken: UInt64 = 0
+
+    // The isolated-deinit back-deploy shim aborts on macOS 15. Releasing an un-cancelled source is safe;
+    // its handlers hold only a weak reference back to this watcher.
+    nonisolated deinit {}
 
     func watch(pid: Int32, onExit: @escaping @MainActor () -> Void) {
         guard pid > 0, watches[pid] == nil else { return }

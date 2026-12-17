@@ -998,6 +998,7 @@ extension ClaudeUsageServiceTests {
 
     private final class IdleSwitch {
         var isIdle = false
+        nonisolated deinit {}
     }
 
     private func makeWakeAwareService(

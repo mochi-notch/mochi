@@ -14,4 +14,24 @@ final class MainActorDeinitTests: XCTestCase {
         }
         XCTAssertNil(freed)
     }
+
+    func testProcessExitWatcherIsFreedWhileWatching() {
+        weak var freed: ProcessExitWatcher?
+        autoreleasepool {
+            let watcher = ProcessExitWatcher()
+            watcher.watch(pid: getpid()) {}
+            freed = watcher
+        }
+        XCTAssertNil(freed)
+    }
+
+    func testEventMonitorIsFreedWhileRunning() {
+        weak var freed: EventMonitor?
+        autoreleasepool {
+            let monitor = EventMonitor(mask: .scrollWheel, scope: .local) { _ in }
+            monitor.start()
+            freed = monitor
+        }
+        XCTAssertNil(freed)
+    }
 }
