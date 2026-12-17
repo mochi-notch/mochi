@@ -138,7 +138,7 @@ final class SessionDataTests: XCTestCase {
             MochiState(task: .idle, emotion: .sob),
             MochiState(task: .waiting, emotion: .sob),
         ]
-        let halfCadenceCases: [MochiState] = [
+        let gentleCadenceCases: [MochiState] = [
             MochiState(task: .idle),
             MochiState(task: .waiting),
             MochiState(task: .idle, emotion: .happy),
@@ -148,8 +148,8 @@ final class SessionDataTests: XCTestCase {
         for state in fullCadenceCases {
             XCTAssertEqual(state.motionFrameInterval, 1.0 / 30.0, accuracy: 0.0001, state.spriteSheetName)
         }
-        for state in halfCadenceCases {
-            XCTAssertEqual(state.motionFrameInterval, 1.0 / 15.0, accuracy: 0.0001, state.spriteSheetName)
+        for state in gentleCadenceCases {
+            XCTAssertEqual(state.motionFrameInterval, 1.0 / 10.0, accuracy: 0.0001, state.spriteSheetName)
         }
     }
 

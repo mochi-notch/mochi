@@ -6,6 +6,8 @@ struct SessionSpriteView: View {
     var mirrorSeed: String = "session-sprite"
     var animationStartDate: Date = SpriteAnimationPhase.sharedLoopAnchor
     var repeatsAnimation = true
+    /// When the session last changed; an idle mascot stops bobbing a minute after it. Nil keeps it bobbing.
+    var idleSince: Date? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isAnimationPaused) private var isAnimationPaused
@@ -16,10 +18,18 @@ struct SessionSpriteView: View {
     private let petLibrary = CodexPetLibrary.shared
     @State private var mirroring = SpriteMirroring()
     @State private var animatedVerticalOffset: CGFloat = 0
+    @State private var settleCheck = 0
 
-    private var bobAmplitude: CGFloat {
-        guard !reduceMotion, state.bobAmplitude > 0 else { return 0 }
+    private func bobAmplitude(now: Date) -> CGFloat {
+        guard !reduceMotion, state.bobAmplitude > 0,
+              !GrassSpriteMotion.isIdleSettled(state: state, idleSince: idleSince, now: now) else { return 0 }
         return isPrimarySprite ? state.bobAmplitude : state.bobAmplitude * 0.67
+    }
+
+    /// The moment a still-bobbing idle mascot settles, so the view re-evaluates once then.
+    private func settlesAt(bobAmplitude: CGFloat) -> Date? {
+        guard bobAmplitude > 0 else { return nil }
+        return GrassSpriteMotion.idleSettleDate(state: state, idleSince: idleSince)
     }
 
     private var trembleAmplitude: CGFloat {
@@ -48,7 +58,10 @@ struct SessionSpriteView: View {
         let custom = petLibrary.animation(selection: selectedPet, task: state.task)
         let emblem = petLibrary.emblem(selection: selectedPet, provider: state.spriteFamily.petProvider)
         let state = petLibrary.state(state, selection: selectedPet, legacy: codexMascot)
-        return TimelineView(.animation(minimumInterval: state.motionFrameInterval, paused: isAnimationPaused || (bobAmplitude == 0 && trembleAmplitude == 0))) { timeline in
+        _ = settleCheck
+        let bob = bobAmplitude(now: Date())
+        let settleDate = settlesAt(bobAmplitude: bob)
+        return TimelineView(.animation(minimumInterval: state.motionFrameInterval, paused: isAnimationPaused || (bob == 0 && trembleAmplitude == 0))) { timeline in
             let presentation = mirroring.spriteSheetPresentation(state: state, seed: mirrorSeed, at: timeline.date)
             SpriteSheetView(
                 spriteSheet: presentation.spriteSheetName,
@@ -65,11 +78,14 @@ struct SessionSpriteView: View {
             .frame(width: 32, height: 32)
             .offset(
                 x: trembleOffset(at: timeline.date, amplitude: trembleAmplitude),
-                y: bobOffset(at: timeline.date, duration: state.bobDuration, amplitude: bobAmplitude)
+                y: bobOffset(at: timeline.date, duration: state.bobDuration, amplitude: bob)
             )
             .offset(y: custom == nil ? animatedVerticalOffset : 0)
         }
         .spriteMirroring($mirroring, seed: mirrorSeed, state: state)
+        .task(id: settleDate) {
+            if await GrassSpriteMotion.sleep(until: settleDate) { settleCheck &+= 1 }
+        }
         .onAppear {
             animatedVerticalOffset = spriteVerticalOffset
         }

@@ -48,4 +48,51 @@ final class GrassSpriteMotionTests: XCTestCase {
         XCTAssertEqual(calmedSob.trembleAmplitude, 0)
         XCTAssertFalse(calmedSob.isAnimating)
     }
+
+    func testIdleMotionSettlesAfterOneMinute() {
+        let start = Date(timeIntervalSince1970: 0)
+        let fresh = GrassSpriteMotion(state: MochiState(task: .idle), reduceMotion: false, idleSince: start, now: start.addingTimeInterval(30))
+        let settled = GrassSpriteMotion(state: MochiState(task: .idle), reduceMotion: false, idleSince: start, now: start.addingTimeInterval(61))
+
+        XCTAssertTrue(fresh.isAnimating)
+        XCTAssertEqual(fresh.settlesAt, start.addingTimeInterval(GrassSpriteMotion.idleBobSettleAfter))
+        XCTAssertFalse(settled.isAnimating)
+        XCTAssertEqual(settled.bobAmplitude, 0)
+        XCTAssertEqual(settled.swayAmplitude, 0)
+        XCTAssertNil(settled.settlesAt)
+    }
+
+    func testIdleMotionWithoutIdleSinceNeverSettles() {
+        let motion = GrassSpriteMotion(state: MochiState(task: .idle), reduceMotion: false, idleSince: nil, now: .distantFuture)
+
+        XCTAssertTrue(motion.isAnimating)
+        XCTAssertNil(motion.settlesAt)
+    }
+
+    func testWorkingMotionNeverSettles() {
+        let now = Date(timeIntervalSince1970: 10_000)
+        let motion = GrassSpriteMotion(state: MochiState(task: .working), reduceMotion: false, idleSince: now.addingTimeInterval(-3600), now: now)
+
+        XCTAssertTrue(motion.isAnimating)
+        XCTAssertNil(motion.settlesAt)
+        XCTAssertEqual(motion.frameInterval, 1.0 / 30, accuracy: 0.0001)
+    }
+
+    func testReduceMotionIdleStaysStaticAndSchedulesNothing() {
+        let start = Date(timeIntervalSince1970: 0)
+        let motion = GrassSpriteMotion(state: MochiState(task: .idle), reduceMotion: true, idleSince: start, now: start.addingTimeInterval(5))
+
+        XCTAssertFalse(motion.isAnimating)
+        XCTAssertNil(motion.settlesAt)
+    }
+
+    func testCollapsedSpriteBobSettlesWithTheSameRule() {
+        let start = Date(timeIntervalSince1970: 0)
+        let idle = MochiState(task: .idle)
+
+        XCTAssertFalse(GrassSpriteMotion.isIdleSettled(state: idle, idleSince: start, now: start.addingTimeInterval(30)))
+        XCTAssertTrue(GrassSpriteMotion.isIdleSettled(state: idle, idleSince: start, now: start.addingTimeInterval(61)))
+        XCTAssertFalse(GrassSpriteMotion.isIdleSettled(state: idle, idleSince: nil, now: start.addingTimeInterval(61)))
+        XCTAssertFalse(GrassSpriteMotion.isIdleSettled(state: MochiState(task: .waiting), idleSince: start, now: start.addingTimeInterval(3600)))
+    }
 }

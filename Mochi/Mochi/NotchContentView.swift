@@ -47,6 +47,7 @@ struct NotchContentView: View {
         let repeatsAnimation: Bool
         let scale: CGFloat
         let xOffset: CGFloat
+        let idleSince: Date?
 
         init(
             state: MochiState,
@@ -54,7 +55,8 @@ struct NotchContentView: View {
             startedAt: Date = SpriteAnimationPhase.sharedLoopAnchor,
             repeatsAnimation: Bool = true,
             scale: CGFloat = 1,
-            xOffset: CGFloat = 0
+            xOffset: CGFloat = 0,
+            idleSince: Date? = nil
         ) {
             self.state = state
             self.mirrorSeed = mirrorSeed
@@ -62,6 +64,7 @@ struct NotchContentView: View {
             self.repeatsAnimation = repeatsAnimation
             self.scale = scale
             self.xOffset = xOffset
+            self.idleSince = idleSince
         }
     }
 
@@ -151,7 +154,7 @@ struct NotchContentView: View {
     private func spriteContent(for content: NotchSlotContent, side: NotchSide) -> HeaderSpriteContent? {
         let excluded = (side == .left ? rightContent : leftContent).spriteProvider
         if let session = sessionForSprite(content, excluding: excluded) {
-            return HeaderSpriteContent(state: session.state, mirrorSeed: session.id)
+            return HeaderSpriteContent(state: session.state, mirrorSeed: session.id, idleSince: session.lastActivity)
         }
         if let launchWave,
            contentAcceptsSprite(content, spriteFamily: launchWave.state.spriteFamily, excluding: excluded) {
@@ -1170,7 +1173,8 @@ struct NotchContentView: View {
                     isPrimarySprite: true,
                     mirrorSeed: session.id,
                     animationStartDate: SpriteAnimationPhase.sharedLoopAnchor,
-                    repeatsAnimation: true
+                    repeatsAnimation: true,
+                    idleSince: session.lastActivity
                 )
                 .scaleEffect(collapsedHeaderSpriteScale, anchor: .bottom)
                 .frame(width: Self.liveWingWidth(for: .approval), height: notchSize.height)
@@ -1376,7 +1380,8 @@ struct NotchContentView: View {
                 isPrimarySprite: true,
                 mirrorSeed: content.mirrorSeed,
                 animationStartDate: content.startedAt,
-                repeatsAnimation: content.repeatsAnimation
+                repeatsAnimation: content.repeatsAnimation,
+                idleSince: content.idleSince
             )
             .scaleEffect(collapsedHeaderSpriteScale * content.scale, anchor: .bottom)
             .offset(x: content.xOffset)

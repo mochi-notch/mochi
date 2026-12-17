@@ -65,4 +65,8 @@ final class MochiStateTests: XCTestCase {
         XCTAssertEqual(waving.frameCount, 25)
         XCTAssertEqual(idle.columns, 6)
     }
+
+    func testIdleFrameIntervalIsTenFPS() {
+        XCTAssertEqual(MochiState(task: .idle).motionFrameInterval, 1.0 / 10, accuracy: 0.0001)
+    }
 }

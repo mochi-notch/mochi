@@ -128,7 +128,8 @@ struct GrassIslandView: View {
                             xPosition: session.spriteXPosition,
                             yOffset: session.spriteYOffset,
                             totalWidth: geometry.size.width,
-                            glowOpacity: glowOpacity(for: session.id)
+                            glowOpacity: glowOpacity(for: session.id),
+                            idleSince: session.lastActivity
                         )
                         .opacity(spriteOpacity(for: session.id))
                         .blur(radius: spriteBlur(for: session.id))
@@ -275,16 +276,36 @@ private struct SpriteTapTarget: View {
 struct GrassSpriteMotion {
     let state: MochiState
     let reduceMotion: Bool
+    /// When the session last changed; nil keeps an idle mascot bobbing.
+    var idleSince: Date? = nil
+    var now: Date = Date()
 
     static let sobTrembleAmplitude: CGFloat = 0.3
+    /// An idle mascot bobs this long, then holds still so its motion clock can stop.
+    static let idleBobSettleAfter: TimeInterval = 60
+
+    /// When an idle mascot stops bobbing, or nil if it never settles.
+    static func idleSettleDate(state: MochiState, idleSince: Date?) -> Date? {
+        guard state.task == .idle, let idleSince else { return nil }
+        return idleSince.addingTimeInterval(idleBobSettleAfter)
+    }
+
+    static func isIdleSettled(state: MochiState, idleSince: Date?, now: Date) -> Bool {
+        guard let settleDate = idleSettleDate(state: state, idleSince: idleSince) else { return false }
+        return now > settleDate
+    }
+
+    private var isSettled: Bool {
+        Self.isIdleSettled(state: state, idleSince: idleSince, now: now)
+    }
 
     var bobAmplitude: CGFloat {
-        guard !reduceMotion, state.bobAmplitude > 0 else { return 0 }
+        guard !reduceMotion, !isSettled, state.bobAmplitude > 0 else { return 0 }
         return state.task == .working ? 1.5 : 1
     }
 
     var swayAmplitude: Double {
-        guard !reduceMotion else { return 0 }
+        guard !reduceMotion, !isSettled else { return 0 }
         return (state.task == .sleeping || state.task == .compacting) ? 0 : state.swayAmplitude
     }
 
@@ -299,6 +320,20 @@ struct GrassSpriteMotion {
 
     var frameInterval: Double { 1.0 / 30 }
 
+    /// The moment this motion settles, if it is still moving and will settle later.
+    var settlesAt: Date? {
+        guard !reduceMotion, !isSettled, isAnimating else { return nil }
+        return Self.idleSettleDate(state: state, idleSince: idleSince)
+    }
+
+    /// Sleeps once until `date` so a paused view can re-evaluate when it settles. Returns false if cancelled.
+    static func sleep(until date: Date?) async -> Bool {
+        guard let date else { return false }
+        let delay = max(0, date.timeIntervalSinceNow)
+        try? await Task.sleep(for: .seconds(delay))
+        return !Task.isCancelled
+    }
+
     var bobDuration: Double {
         state.task == .working ? 1.0 : state.bobDuration
     }
@@ -311,10 +346,12 @@ private struct GrassSpriteView: View {
     let yOffset: CGFloat
     let totalWidth: CGFloat
     var glowOpacity: Double = 0
+    var idleSince: Date? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isAnimationPaused) private var isAnimationPaused
     @Environment(\.panelScale) private var panelScale
+    @State private var settleCheck = 0
     @AppStorage(CodexMascot.preferenceKey) private var codexMascot = CodexMascot.defaultChoice
     @AppStorage(CodexPetLibrary.selectionKey) private var petSelection = ""
     @AppStorage("claudePetSelection") private var claudePetSelection = ""
@@ -342,7 +379,8 @@ private struct GrassSpriteView: View {
         let custom = petLibrary.animation(selection: selection, task: state.task)
         let emblem = petLibrary.emblem(selection: selection, provider: state.spriteFamily.petProvider)
         let state = petLibrary.state(state, selection: selection, legacy: codexMascot)
-        let motion = GrassSpriteMotion(state: state, reduceMotion: reduceMotion)
+        _ = settleCheck
+        let motion = GrassSpriteMotion(state: state, reduceMotion: reduceMotion, idleSince: idleSince)
         let spriteSize = SpriteLayout.size * SpriteLayout.spriteScale(panelScale: panelScale)
         return TimelineView(.animation(minimumInterval: motion.frameInterval, paused: isAnimationPaused || !motion.isAnimating)) { timeline in
             let presentation = mirroring.spriteSheetPresentation(state: state, seed: sessionId, at: timeline.date)
@@ -378,5 +416,8 @@ private struct GrassSpriteView: View {
             )
         }
         .spriteMirroring($mirroring, seed: sessionId, state: state)
+        .task(id: motion.settlesAt) {
+            if await GrassSpriteMotion.sleep(until: motion.settlesAt) { settleCheck &+= 1 }
+        }
     }
 }

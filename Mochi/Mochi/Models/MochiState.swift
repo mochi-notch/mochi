@@ -244,7 +244,7 @@ struct MochiState: Equatable {
 
     var bobDuration: Double { task.bobDuration }
     var motionFrameInterval: Double {
-        (task == .working || emotion == .sob) ? 1.0 / 30.0 : 1.0 / 15.0
+        (task == .working || emotion == .sob) ? 1.0 / 30.0 : 1.0 / 10.0
     }
     var bobAmplitude: CGFloat {
         switch emotion {
