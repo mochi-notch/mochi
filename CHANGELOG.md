@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.2 — 2026-12-19
+
+### Changed
+- Files now has its own tab beside Home and Calendar, and Tasks moved to a button in the top-right corner of the panel.
+
 ## 1.8.1 — 2026-12-17
 
 ### Fixed

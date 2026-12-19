@@ -6,7 +6,7 @@ enum PanelTab: String, CaseIterable {
     case calendar
     case tasks
     /// The tabs in the left-hand switcher.
-    static let switcherTabs: [PanelTab] = [.home, .calendar, .tasks]
+    static let switcherTabs: [PanelTab] = [.home, .calendar, .files]
 
     var symbol: String {
         switch self {

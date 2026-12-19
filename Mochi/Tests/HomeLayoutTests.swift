@@ -3,7 +3,7 @@ import XCTest
 
 final class HomeLayoutTests: XCTestCase {
     func testSwitcherTabsAreHomeCalendarTasks() {
-        XCTAssertEqual(PanelTab.switcherTabs, [.home, .calendar, .tasks])
+        XCTAssertEqual(PanelTab.switcherTabs, [.home, .calendar, .files])
     }
 
     func testTabSwitchWaitsBrieflyForThePointerToRest() {

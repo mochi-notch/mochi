@@ -953,11 +953,11 @@ struct NotchContentView: View {
     private var headerButtons: some View {
         HStack(spacing: 4 * panelScale) {
             PanelHeaderButton(
-                sfSymbol: panelTab == .files ? "tray.and.arrow.down.fill" : PanelTab.files.symbol,
-                label: PanelTab.files.label,
+                sfSymbol: panelTab == .tasks ? "checklist.checked" : PanelTab.tasks.symbol,
+                label: PanelTab.tasks.label,
                 action: {
                     withAnimation(accessibilityReduceMotion ? nil : PanelTabSwitcher.switchAnimation) {
-                        panelTab = panelTab == .files ? .home : .files
+                        panelTab = panelTab == .tasks ? .home : .tasks
                     }
                 }
             )
