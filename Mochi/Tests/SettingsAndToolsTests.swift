@@ -168,6 +168,17 @@ final class VolumeKeyTests: XCTestCase {
         XCTAssertEqual(VolumeMonitor.stepSize(fine: true) * 4, VolumeMonitor.stepSize(fine: false))
     }
 
+    func testVolumeStepsClampAndMuteAtZero() {
+        XCTAssertEqual(VolumeMonitor.steppedLevel(0.0625, up: false, fine: false), 0)
+        XCTAssertEqual(VolumeMonitor.steppedLevel(0, up: false, fine: false), 0)
+        XCTAssertEqual(VolumeMonitor.steppedLevel(0, up: true, fine: false), 0.0625)
+        XCTAssertEqual(VolumeMonitor.steppedLevel(0, up: true, fine: true), 0.015625)
+        XCTAssertEqual(VolumeMonitor.steppedLevel(1, up: true, fine: false), 1)
+        XCTAssertTrue(VolumeMonitor.shouldMute(forLevel: 0))
+        XCTAssertTrue(VolumeMonitor.shouldMute(forLevel: 0.001))
+        XCTAssertFalse(VolumeMonitor.shouldMute(forLevel: 0.015625))
+    }
+
     func testFullScreenWindowMatchesTheScreen() {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
         XCTAssertTrue(FullScreenMonitor.covers(CGRect(x: 0, y: 1, width: 1512, height: 981), screen))

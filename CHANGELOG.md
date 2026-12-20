@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.3 — 2026-12-19
+
+### Fixed
+- Turning volume all the way down with the volume keys now mutes audio instead of leaving it faintly audible, and turning it back up unmutes automatically.
+
 ## 1.8.2 — 2026-12-19
 
 ### Changed
