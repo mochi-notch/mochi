@@ -136,19 +136,25 @@ final class CalendarService: ObservableObject {
         return days
     }
 
-    /// A Zoom, Meet, Teams or Webex link from the event, if it has one.
+    /// A Zoom, Meet, Teams or Webex link from the event, if it has one. Always https: an invitation can hold any link.
     nonisolated static func meetingURL(url: URL?, location: String?, notes: String?) -> URL? {
         let hosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "facetime.apple.com"]
-        func isMeeting(_ url: URL) -> Bool {
-            guard let host = url.host?.lowercased() else { return false }
-            return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
+        func meeting(_ url: URL) -> URL? {
+            guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                  let host = url.host?.lowercased(),
+                  hosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { return nil }
+            guard scheme == "http" else { return url }
+            // A bare "zoom.us/j/1" in an invitation is read as http.
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: true)
+            components?.scheme = "https"
+            return components?.url
         }
-        if let url, isMeeting(url) { return url }
+        if let url, let link = meeting(url) { return link }
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
         for text in [location, notes].compactMap({ $0 }) {
             let range = NSRange(text.startIndex..., in: text)
             for match in detector.matches(in: text, range: range) {
-                if let found = match.url, isMeeting(found) { return found }
+                if let found = match.url, let link = meeting(found) { return link }
             }
         }
         return nil

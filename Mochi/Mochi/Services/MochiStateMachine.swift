@@ -249,6 +249,9 @@ final class MochiStateMachine {
             stopTrackingSession(event.sessionKey)
             return
 
+        case .subagentStop:
+            break  // The turn goes on, so there is nothing to announce.
+
         default:
             if isDone && session.task != .idle && !event.suppressNotificationSound {
                 SoundService.shared.playNotificationSound(sessionKey: event.sessionKey, isInteractive: session.isInteractive)

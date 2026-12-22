@@ -97,6 +97,8 @@ struct NotchContentView: View {
     @ObservedObject private var battery = BatteryIndicator.shared
     /// The session whose permission request is showing as the approval drop-down.
     @State private var approvalPeekSessionId: String?
+    /// The request on the approval card and when it appeared, so the Allow shortcut can't hit one just swapped in.
+    @State private var shownApproval: (requestId: String, at: Date)?
     /// True when the panel opened by itself for an approval, so it closes again once answered.
     @State private var openedForApproval = false
     /// Home's measured height (scaled), so the glass ends right below the music strip.
@@ -532,6 +534,21 @@ struct NotchContentView: View {
         isExpanded && panelTab == .home && approvalPeekSession != nil
     }
 
+    private var shownApprovalRequestId: String? {
+        isShowingApprovalPeek ? approvalPeekSession?.pendingQuestionResponseContext?.requestId : nil
+    }
+
+    /// The question Escape cancels, if one is on screen.
+    private var escapeTargetSession: SessionData? {
+        guard isExpanded, panelTab == .home,
+              let id = ApprovalCardPolicy.escapeTarget(
+                  cardSessionId: approvalPeekSession?.id,
+                  feedSessionId: activeSession?.id,
+                  isFeedShowing: showingSessionActivity && !(showingUsageDetail && panelMode != .islandOnly)
+              ) else { return nil }
+        return sessionStore.sortedSessions.first { $0.id == id && !$0.pendingQuestions.isEmpty }
+    }
+
     /// Home shows only the lyrics: no forest, sessions or usage, and Escape closes the lyrics first.
     private var isShowingLyrics: Bool {
         isExpanded && panelTab == .home && !isShowingApprovalPeek
@@ -619,6 +636,9 @@ struct NotchContentView: View {
         }
         .onChange(of: isShowingApprovalPeek, initial: true) { _, showing in
             GlobalShortcutService.shared.setApprovalCardShowing(showing)
+        }
+        .onChange(of: shownApprovalRequestId, initial: true) { _, requestId in
+            shownApproval = requestId.map { ($0, Date()) }
         }
         .onChange(of: approvalQueueIds) { old, new in
             // A request joined the line behind one already showing: chime, but keep the card.
@@ -755,8 +775,11 @@ struct NotchContentView: View {
             await startLaunchWave()
         }
         .onReceive(NotificationCenter.default.publisher(for: .mochiShouldCollapse)) { _ in
-            if let activeSession, !activeSession.pendingQuestions.isEmpty {
-                sessionStore.cancelPendingQuestion(in: activeSession.sessionKey)
+            if let session = escapeTargetSession {
+                sessionStore.cancelPendingQuestion(
+                    in: session.sessionKey,
+                    requestId: session.pendingQuestionResponseContext?.requestId
+                )
                 return
             }
             // First Escape leaves lyrics for the player; the next one closes the panel.
@@ -1021,11 +1044,18 @@ struct NotchContentView: View {
         if action.needsApprovalCard {
             guard isShowingApprovalPeek,
                   let session = approvalPeekSession,
-                  session.pendingQuestionResponseContext?.kind == .permissionRequest,
+                  let context = session.pendingQuestionResponseContext,
+                  context.kind == .permissionRequest,
                   let question = session.pendingQuestions.first,
-                  let index = action.answerIndex(for: question) else { return }
+                  let index = action.answerIndex(for: question),
+                  let shownApproval, shownApproval.requestId == context.requestId,
+                  ApprovalCardPolicy.accepts(optionLabel: question.options[index].label, shownAt: shownApproval.at) else { return }
             if action == .allow { haptics.playConfirm() }
-            _ = sessionStore.answerPendingQuestions(in: session.sessionKey, selectedOptionIndexesByQuestion: [0: index])
+            _ = sessionStore.answerPendingQuestions(
+                in: session.sessionKey,
+                requestId: context.requestId,
+                selectedOptionIndexesByQuestion: [0: index]
+            )
             return
         }
         let offset = action == .next ? 1 : -1

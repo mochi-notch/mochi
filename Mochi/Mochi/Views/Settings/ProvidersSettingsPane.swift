@@ -17,6 +17,7 @@ struct ProvidersSettingsPane: View {
     @State private var codexHooksEnabled = AppSettings.areHooksEnabled(for: .codex)
     @State private var failedAccountKeys: Set<String> = []
     @State private var codexSetup: CodexHookSetup?
+    @State private var codexNeedsManualSetup = false
     @State private var isCheckingCodex = false
     @State private var codexCheckRevision = 0
     @State private var codexCheckTask: Task<CodexHookSetup, Never>?
@@ -31,6 +32,14 @@ struct ProvidersSettingsPane: View {
                 hookProviderRow(for: .gemini, status: geminiHooksStatus)
             } header: {
                 Text("Providers")
+            }
+
+            if codexNeedsManualSetup, codexHooksStatus != .installed {
+                Section(AgentProvider.codex.displayName) {
+                    Text("Mochi couldn’t safely edit your Codex settings. In ~/.codex/config.toml, set hooks = true under features, then turn Codex on again.")
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
             }
 
             if codexHooksStatus == .installed, codexSetup?.readiness != .approved {
@@ -217,6 +226,7 @@ struct ProvidersSettingsPane: View {
         case .codex:
             codexHooksEnabled = enabled
             codexHooksStatus = status
+            codexNeedsManualSetup = requestedEnabled && status != .installed && CodexHookInstaller.needsManualFeatureFlag()
             codexSetup = nil
             codexCheckRevision += 1
         case .gemini:
@@ -237,6 +247,8 @@ struct ProvidersSettingsPane: View {
         codexHooksStatus = IntegrationCoordinator.shared.installStatus(for: .codex)
         claudeHooksEnabled = AppSettings.areHooksEnabled(for: .claude)
         codexHooksEnabled = AppSettings.areHooksEnabled(for: .codex)
+        // A failed switch turns the preference off, so its message has to survive a refresh.
+        if codexHooksEnabled { codexNeedsManualSetup = CodexHookInstaller.needsManualFeatureFlag() }
         geminiHooksStatus = IntegrationCoordinator.shared.installStatus(for: .gemini)
         geminiHooksEnabled = AppSettings.areHooksEnabled(for: .gemini)
         codexCheckRevision += 1

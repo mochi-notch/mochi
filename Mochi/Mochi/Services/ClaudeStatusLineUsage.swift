@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-private let logger = Logger(subsystem: "com.mktaher.mochi", category: "ClaudeStatusLineUsage")
+nonisolated private let logger = Logger(subsystem: "com.mktaher.mochi", category: "ClaudeStatusLineUsage")
 
 /// Claude Code hands its status line the subscription usage it already knows
 /// (5-hour and 7-day percentages plus reset times). A tiny status line script saves
@@ -78,7 +78,7 @@ nonisolated enum ClaudeStatusLineUsage {
     # Prints nothing, so Claude Code's own display is unchanged. Nothing leaves this Mac.
     OUT="$HOME/Library/Application Support/Mochi/claude-rate-limits.json"
     exec /usr/bin/python3 -I -c '
-    import json, os, sys, time
+    import json, os, sys, tempfile, time
     try:
         data = json.load(sys.stdin)
     except Exception:
@@ -87,8 +87,8 @@ nonisolated enum ClaudeStatusLineUsage {
     if not limits:
         sys.exit(0)
     out = sys.argv[1]
-    tmp = out + ".tmp"
-    with open(tmp, "w") as f:
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(out), prefix=".claude-rate-limits-")
+    with os.fdopen(fd, "w") as f:
         json.dump({"saved_at": time.time(), "rate_limits": limits}, f)
     os.replace(tmp, out)
     ' "$OUT"
@@ -112,28 +112,59 @@ nonisolated enum ClaudeStatusLineUsage {
             return
         }
 
-        guard let data = try? Data(contentsOf: claudeSettingsURL),
-              var settings = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            logger.warning("Claude settings.json missing or unreadable; status line not installed")
-            return
-        }
-        let command = HookFile.shellQuote(scriptURL.path)
-        if let statusLine = settings["statusLine"] as? [String: Any] {
-            if (statusLine["command"] as? String) != command {
-                logger.info("Leaving the existing Claude Code status line in place")
+        install(settingsURL: claudeSettingsURL, command: command)
+    }
+
+    private static var command: String { HookFile.shellQuote(scriptURL.path) }
+
+    /// True when the settings point at Mochi's status line afterwards.
+    @discardableResult
+    static func install(settingsURL: URL, command: String) -> Bool {
+        updateSettings(at: settingsURL) { settings in
+            if let existing = settings["statusLine"], !(existing is NSNull) {
+                guard isMochis(existing, command: command) else {
+                    logger.info("Leaving the existing Claude Code status line in place")
+                    return nil
+                }
+                return settings
             }
-            return
+            var updated = settings
+            updated["statusLine"] = ["type": "command", "command": command, "padding": 0]
+            return updated
         }
-        settings["statusLine"] = ["type": "command", "command": command, "padding": 0]
+    }
+
+    /// Takes Mochi's status line out again; one the user set themselves stays.
+    static func uninstall(settingsURL: URL, command: String = Self.command) {
+        updateSettings(at: settingsURL) { settings in
+            guard isMochis(settings["statusLine"], command: command) else { return nil }
+            var updated = settings
+            updated["statusLine"] = nil
+            return updated
+        }
+    }
+
+    private static func isMochis(_ statusLine: Any?, command: String) -> Bool {
+        (statusLine as? [String: Any])?["command"] as? String == command
+    }
+
+    /// Writes what `transform` returns, unless it is nil or changes nothing. False when it is nil or the write fails.
+    @discardableResult
+    private static func updateSettings(at url: URL, transform: ([String: Any]) -> [String: Any]?) -> Bool {
         do {
+            guard let data = try HookFile.readExisting(at: url),
+                  let settings = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let updated = transform(settings) else { return false }
+            guard !NSDictionary(dictionary: settings).isEqual(to: updated) else { return true }
             let output = try JSONSerialization.data(
-                withJSONObject: settings,
+                withJSONObject: updated,
                 options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             )
-            try output.write(to: claudeSettingsURL, options: .atomic)
-            logger.info("Installed Mochi status line for local Claude usage")
+            try HookFile.writeConfig(output, to: url)
+            return true
         } catch {
-            logger.error("Could not update Claude settings.json: \(error.localizedDescription, privacy: .public)")
+            logger.error("Left Claude settings.json unchanged: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 }

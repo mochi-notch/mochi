@@ -9,3 +9,5 @@ If you have no Apple signing identity, create a local one once in Keychain Acces
 Build and install again, then re-enable Mochi in System Settings → Privacy & Security → Accessibility once for the new identity. Subsequent builds signed with that same identity should retain access. Changing to a different signing certificate, an ad-hoc build, or a public release may require a new grant. Mochi never edits the TCC database or grants itself Accessibility access.
 
 This certificate is for local development, not public distribution or notarization. Public releases need the stable Developer ID identity described in RELEASING.md.
+
+`scripts/test.sh` builds unsigned, so tests need no certificate. Set `MOCHI_TEST_SIGNED=1` to sign them with an Apple Development certificate from the project's team.

@@ -61,7 +61,10 @@ struct UserPromptBubbleView: View {
                         if let previewedImage, link?.path != previewedImage.path { self.previewedImage = nil }
                     }
                     .environment(\.openURL, OpenURLAction { url in
-                        guard FileChipText.isImageFileLink(url) else { return .systemAction }
+                        guard FileChipText.isImageFileLink(url) else {
+                            SafeLink.perform(url)
+                            return .handled
+                        }
                         previewAnchor = cache.hoverLocation
                         previewedImage = UserPromptImageAttachment(displayName: url.lastPathComponent, path: url.path)
                         return .handled

@@ -7,7 +7,7 @@ struct GitPullRequestLabel: View {
         Button {
             HapticService.shared.playNavigationTap()
             if let url = URL(string: pullRequest.url) {
-                NSWorkspace.shared.open(url)
+                SafeLink.perform(url)
             }
         } label: {
             HStack(spacing: 3) {

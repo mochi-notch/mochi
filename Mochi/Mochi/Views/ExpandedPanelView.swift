@@ -694,11 +694,14 @@ struct ExpandedPanelView: View {
                                 let questions = effectiveSession?.pendingQuestions ?? []
                                 if !questions.isEmpty {
                                     let questionProvider = effectiveSession?.provider ?? .claude
+                                    // Read while drawing, so an answer always goes to the request that was on screen.
+                                    let requestId = effectiveSession?.pendingQuestionResponseContext?.requestId
                                     let submitAnswers: (([Int: Int], [Int: String]) -> Bool)? =
-                                        effectiveSession?.pendingQuestionResponseContext == nil ? nil : { selectedOptionIndexesByQuestion, customAnswersByQuestion in
-                                            guard let sessionKey = effectiveSession?.sessionKey else { return false }
+                                        requestId == nil ? nil : { selectedOptionIndexesByQuestion, customAnswersByQuestion in
+                                            guard let requestId, let sessionKey = effectiveSession?.sessionKey else { return false }
                                             return sessionStore.answerPendingQuestions(
                                                 in: sessionKey,
+                                                requestId: requestId,
                                                 selectedOptionIndexesByQuestion: selectedOptionIndexesByQuestion,
                                                 customAnswersByQuestion: customAnswersByQuestion
                                             )
@@ -709,6 +712,8 @@ struct ExpandedPanelView: View {
                                         responseHint: Self.questionResponseHint(for: effectiveSession),
                                         onSubmitAnswers: submitAnswers
                                     )
+                                    // A new request starts fresh, even when it asks the same thing.
+                                    .id(requestId)
                                     .id("question-prompt")
                                 }
                             }
@@ -962,7 +967,9 @@ struct ExpandedPanelView: View {
 
     /// The approval drop-down: no forest, just the request and the answers.
     private func approvalOverview(_ session: SessionData) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Read while drawing, so an answer always goes to the request that was on screen.
+        let requestId = session.pendingQuestionResponseContext?.requestId
+        return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6 * panelScale) {
                 if let approvalQueuePosition {
                     ApprovalQueueStepper(position: approvalQueuePosition, onStep: onApprovalStep)
@@ -971,8 +978,10 @@ struct ExpandedPanelView: View {
                     session: session,
                     canAnswerHere: session.pendingQuestionResponseContext?.kind == .permissionRequest,
                     onAnswer: { index in
+                        guard let requestId else { return }
                         _ = sessionStore.answerPendingQuestions(
                             in: session.sessionKey,
+                            requestId: requestId,
                             selectedOptionIndexesByQuestion: [0: index]
                         )
                         onApprovalAnswered()
@@ -980,7 +989,7 @@ struct ExpandedPanelView: View {
                     onOpenFeed: onApprovalOpenFeed
                 )
                 // A different request gets a fresh card, so stepping never carries hover or focus over.
-                .id(session.id)
+                .id(requestId ?? session.id)
             }
             .padding(.top, HomeLayout.topPadding * panelScale)
             .padding(.horizontal, 14)

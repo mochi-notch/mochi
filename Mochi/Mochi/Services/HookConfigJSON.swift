@@ -11,6 +11,17 @@ nonisolated enum HookConfigJSON {
         return try? JSONSerialization.jsonObject(with: existingData) as? [String: Any]
     }
 
+    /// The config's `hooks`, empty when it has none; nil when it holds something mochi doesn't recognise
+    /// where its own events go, which writing would destroy.
+    static func editableHooks(in json: [String: Any], events: some Sequence<String>) -> [String: Any]? {
+        guard let value = json["hooks"], !(value is NSNull) else { return [:] }
+        guard let hooks = value as? [String: Any] else { return nil }
+        for event in events {
+            if let entries = hooks[event], !(entries is NSNull), !(entries is [[String: Any]]) { return nil }
+        }
+        return hooks
+    }
+
     static func serialize(_ json: [String: Any], options: JSONSerialization.WritingOptions) -> Data? {
         try? JSONSerialization.data(withJSONObject: json, options: options)
     }

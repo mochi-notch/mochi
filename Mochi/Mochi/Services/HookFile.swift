@@ -61,6 +61,16 @@ nonisolated enum HookFile {
         }
     }
 
+    /// The file's contents, or nil when there is no file. Throws when it exists but can't be read,
+    /// so an installer never mistakes someone's config for a missing one and replaces it.
+    static func readExisting(at url: URL) throws -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        }
+    }
+
     /// Writes atomically through symlinks (dotfiles), keeping the file's permissions.
     static func writeConfig(_ data: Data, to url: URL, fileManager: FileManager = .default) throws {
         let target = writeTarget(for: url, fileManager: fileManager)

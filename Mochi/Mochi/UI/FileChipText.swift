@@ -100,10 +100,11 @@ enum FileChipText {
         )) ?? AttributedString(markdown)
     }
 
-    private static func localFileLink(_ link: URL) -> URL? {
-        if link.isFileURL { return link }
-        guard link.scheme == nil, link.path.hasPrefix("/") else { return nil }
-        return URL(fileURLWithPath: link.path)
+    /// The file a link reads as, named after what it opens, so its text can't pose as another file.
+    private static func linkedFile(_ link: URL, text: String) -> (name: String, url: URL)? {
+        guard let file = SafeLink.localFile(link),
+              isFilenameShaped((text as NSString).lastPathComponent) else { return nil }
+        return (file.lastPathComponent, file)
     }
 
     static func segments(from attributed: AttributedString) -> [Segment] {
@@ -140,9 +141,8 @@ enum FileChipText {
             } else if let link = run.link, isImageFileLink(link) {
                 result.append(.image(text, link: link))
             } else if let link = run.link {
-                let basename = (text as NSString).lastPathComponent
-                if let fileLink = localFileLink(link), isFilenameShaped(basename) {
-                    result.append(.chip(basename, link: fileLink))
+                if let file = linkedFile(link, text: text) {
+                    result.append(.chip(file.name, link: file.url))
                 } else {
                     result.append(.plain(sub))
                 }
@@ -179,9 +179,8 @@ enum FileChipText {
             }
             if let link = run.link, run.inlinePresentationIntent?.contains(.code) != true {
                 let text = String(piece.characters)
-                let basename = (text as NSString).lastPathComponent
-                if localFileLink(link) != nil, isFilenameShaped(basename), basename != text {
-                    piece = AttributedString(basename, attributes: run.attributes)
+                if let file = linkedFile(link, text: text), file.name != text {
+                    piece = AttributedString(file.name, attributes: run.attributes)
                 }
             }
             result.append(piece)

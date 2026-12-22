@@ -93,7 +93,7 @@ final class SocketServerTests: XCTestCase {
         let server = SocketServer(socketPath: path, clientReadTimeout: 0.5)
         activeServers.append((server, path))
 
-        server.start { _ in nil }
+        server.start { _, _ in nil }
         let boundAnything = await waitUntil(timeout: 0.5) {
             !((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).isEmpty
         }
@@ -200,7 +200,7 @@ final class SocketServerTests: XCTestCase {
 
         let duplicateServer = SocketServer(socketPath: listeningPath, clientReadTimeout: 0.5)
         activeServers.append((duplicateServer, listeningPath))
-        duplicateServer.start { event in
+        duplicateServer.start { event, _ in
             Task {
                 await secondRecorder.record(event)
             }
@@ -227,7 +227,7 @@ final class SocketServerTests: XCTestCase {
         let sessionId = "after-duplicate-stop"
         let (_, listeningPath) = try await makeServer(clientReadTimeout: 0.5, recorder: recorder)
         let duplicateServer = SocketServer(socketPath: listeningPath, clientReadTimeout: 0.5)
-        duplicateServer.start { _ in nil }
+        duplicateServer.start { _, _ in nil }
         try await Task.sleep(nanoseconds: 100_000_000)
 
         duplicateServer.stop()
@@ -267,7 +267,7 @@ final class SocketServerTests: XCTestCase {
 
         let duplicateServer = SocketServer(socketPath: listeningPath, clientReadTimeout: 0.5)
         activeServers.append((duplicateServer, listeningPath))
-        duplicateServer.start { event in
+        duplicateServer.start { event, _ in
             Task {
                 await secondRecorder.record(event)
             }
@@ -368,7 +368,7 @@ final class SocketServerTests: XCTestCase {
         let server = SocketServer(socketPath: path, clientReadTimeout: 0.5)
         activeServers.append((server, path))
         let answered = AnsweredCounter()
-        server.start { event in
+        server.start { event, _ in
             Task { await recorder.record(event) }
             // Answer after the client is gone, like a card answered after a headless hook moved on.
             Thread.sleep(forTimeInterval: answerDelay)
@@ -405,7 +405,7 @@ final class SocketServerTests: XCTestCase {
         let server = SocketServer(socketPath: path, clientReadTimeout: 0.5)
         activeServers.append((server, path))
 
-        server.start { _ in response }
+        server.start { _, _ in response }
 
         let didStart = await waitUntil(timeout: 1) {
             FileManager.default.fileExists(atPath: path)
@@ -421,6 +421,50 @@ final class SocketServerTests: XCTestCase {
         XCTAssertEqual(received, response)
     }
 
+    func testHalfClosedClientIsNotAHangUp() async throws {
+        let (client, hangUps, release) = try await connectWaitingClient()
+        defer { release.signal() }
+        client.shutdownWriting()
+
+        let hungUp = await waitUntil(timeout: 0.3) { hangUps.count > 0 }
+
+        XCTAssertFalse(hungUp)
+    }
+
+    func testClosedClientReportsHangUpOnce() async throws {
+        let (client, hangUps, release) = try await connectWaitingClient()
+        defer { release.signal() }
+        client.shutdownWriting()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(hangUps.count, 0)
+
+        client.closeConnection()
+
+        let hungUp = await waitUntil(timeout: 1) { hangUps.count > 0 }
+        XCTAssertTrue(hungUp)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(hangUps.count, 1)
+    }
+
+    /// A client whose hook event the server is still handling, until `release` is signalled.
+    private func connectWaitingClient() async throws -> (UnixSocketClient, AnsweredCounter, DispatchSemaphore) {
+        let path = uniqueSocketPath()
+        let server = SocketServer(socketPath: path, clientReadTimeout: 2)
+        activeServers.append((server, path))
+        let hangUps = AnsweredCounter()
+        let release = DispatchSemaphore(value: 0)
+        server.start { _, connection in
+            connection.onHangUp { hangUps.increment() }
+            _ = release.wait(timeout: .now() + 5)
+            return nil
+        }
+        let didStart = await waitUntil(timeout: 1) { FileManager.default.fileExists(atPath: path) }
+        XCTAssertTrue(didStart)
+        let client = try connectClient(to: path)
+        try client.send(makeEventPayload(sessionId: "waiting"))
+        return (client, hangUps, release)
+    }
+
     private func makeServer(
         at path: String? = nil,
         clientReadTimeout: TimeInterval,
@@ -430,7 +474,7 @@ final class SocketServerTests: XCTestCase {
         let server = SocketServer(socketPath: path, clientReadTimeout: clientReadTimeout)
         activeServers.append((server, path))
 
-        server.start { event in
+        server.start { event, _ in
             Task {
                 await recorder.record(event)
             }

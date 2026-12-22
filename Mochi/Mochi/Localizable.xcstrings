@@ -6874,6 +6874,40 @@
     "Mochi": {
       "shouldTranslate": false
     },
+    "Mochi couldn’t safely edit your Codex settings. In ~/.codex/config.toml, set hooks = true under features, then turn Codex on again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi は Codex の設定を安全に編集できませんでした。~/.codex/config.toml の features に hooks = true を設定してから、Codex をもう一度オンにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi가 Codex 설정을 안전하게 편집할 수 없습니다. ~/.codex/config.toml의 features 아래에 hooks = true를 설정한 다음 Codex를 다시 켜세요."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi không thể chỉnh sửa cài đặt Codex của bạn một cách an toàn. Trong ~/.codex/config.toml, hãy đặt hooks = true trong mục features, rồi bật lại Codex."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi 无法安全地编辑你的 Codex 设置。请在 ~/.codex/config.toml 的 features 下设置 hooks = true，然后重新打开 Codex。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi 無法安全地編輯你的 Codex 設定。請在 ~/.codex/config.toml 的 features 下設定 hooks = true，然後重新開啟 Codex。"
+          }
+        }
+      }
+    },
     "Mochi reads events from Calendar on this Mac. Nothing goes online.": {
       "localizations": {
         "ja": {

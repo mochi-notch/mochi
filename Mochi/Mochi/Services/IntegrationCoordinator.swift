@@ -17,8 +17,14 @@ nonisolated final class IntegrationCoordinator: @unchecked Sendable {
         label: "com.mktaher.mochi.integration.delivery",
         qos: .userInitiated
     )
-    private var eventContinuation: AsyncStream<HookEvent>.Continuation?
+    private var eventContinuation: AsyncStream<Delivery>.Continuation?
     private var eventDeliveryTask: Task<Void, Never>?
+
+    /// One stream for both, so a request can't expire before the event that shows its card arrives.
+    private enum Delivery: Sendable {
+        case event(HookEvent)
+        case requestExpired(String)
+    }
 
     private let hooksEnabledPreference: @Sendable (AgentProvider) -> Bool
     private let setHooksEnabledPreference: @Sendable (Bool, AgentProvider) -> Void
@@ -91,10 +97,13 @@ nonisolated final class IntegrationCoordinator: @unchecked Sendable {
         AgentProvider.allCases.contains { isInstalled(for: $0) }
     }
 
-    func start(onEvent: @escaping @MainActor (HookEvent) -> Void) {
-        startEventDeliveryIfNeeded(onEvent: onEvent)
+    func start(
+        onRequestExpired: @escaping @MainActor (String) -> Void = { SessionStore.shared.expireRequest($0) },
+        onEvent: @escaping @MainActor (HookEvent) -> Void
+    ) {
+        startEventDeliveryIfNeeded(onRequestExpired: onRequestExpired, onEvent: onEvent)
 
-        eventSource.start { [weak self] envelope in
+        eventSource.start { [weak self] envelope, connection in
             guard let self else { return nil }
             guard let event = self.normalize(envelope) else {
                 integrationLogger.warning(
@@ -106,12 +115,15 @@ nonisolated final class IntegrationCoordinator: @unchecked Sendable {
             if let requestId = event.interactionRequestId {
                 HookInteractionResponseBroker.shared.registerRequest(requestId)
             }
-            self.enqueue(event)
+            self.enqueue(.event(event))
             guard let requestId = event.interactionRequestId else { return nil }
-            return HookInteractionResponseBroker.shared.waitForResponse(
+            connection.onHangUp { HookInteractionResponseBroker.shared.abandonWait(requestId: requestId) }
+            let response = HookInteractionResponseBroker.shared.waitForResponse(
                 requestId: requestId,
                 timeout: HookInteractionRequest.responseWaitTimeout
             )
+            if response == nil { self.enqueue(.requestExpired(requestId)) }
+            return response
         }
     }
 
@@ -125,29 +137,35 @@ nonisolated final class IntegrationCoordinator: @unchecked Sendable {
         return adaptersByProvider[envelope.provider]?.normalize(envelope)
     }
 
-    private func startEventDeliveryIfNeeded(onEvent: @escaping @MainActor (HookEvent) -> Void) {
+    private func startEventDeliveryIfNeeded(
+        onRequestExpired: @escaping @MainActor (String) -> Void,
+        onEvent: @escaping @MainActor (HookEvent) -> Void
+    ) {
         eventDeliveryQueue.sync {
             precondition(
                 eventDeliveryTask == nil,
                 "IntegrationCoordinator.start() called twice without stop()"
             )
 
-            let eventStreamComponents = AsyncStream.makeStream(of: HookEvent.self)
+            let eventStreamComponents = AsyncStream.makeStream(of: Delivery.self)
             let eventStream = eventStreamComponents.stream
             eventContinuation = eventStreamComponents.continuation
             eventDeliveryTask = Task { [eventStream] in
-                for await event in eventStream {
+                for await delivery in eventStream {
                     await MainActor.run {
-                        onEvent(event)
+                        switch delivery {
+                        case .event(let event): onEvent(event)
+                        case .requestExpired(let requestId): onRequestExpired(requestId)
+                        }
                     }
                 }
             }
         }
     }
 
-    private func enqueue(_ event: HookEvent) {
+    private func enqueue(_ delivery: Delivery) {
         eventDeliveryQueue.async {
-            self.eventContinuation?.yield(event)
+            self.eventContinuation?.yield(delivery)
         }
     }
 

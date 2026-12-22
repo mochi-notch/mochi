@@ -138,6 +138,7 @@ struct QuestionPromptView: View {
     @State private var hoveredOptionIndex: Int?
     @State private var pressedOptionIndex: Int?
     @State private var isSubmitting = false
+    @State private var shownAt = Date()
     @State private var focusedFreeTextQuestionIndex: Int?
     @State private var responseHintShakePhase: CGFloat = 0
 
@@ -171,6 +172,10 @@ struct QuestionPromptView: View {
                 .padding(.bottom, 5)
             questionText
                 .padding(.bottom, 6)
+            if let request = current.request, request != current.question {
+                requestText(request)
+                    .padding(.bottom, 6)
+            }
             optionsList
             if let responseHint {
                 Text(responseHint)
@@ -249,6 +254,23 @@ struct QuestionPromptView: View {
             .panelFont(.body, weight: .medium)
             .foregroundColor(TerminalColors.primaryText)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The exact command or change, since the question may be only the agent's own summary of it.
+    @ViewBuilder
+    private func requestText(_ request: String) -> some View {
+        let text = Text(request)
+            .panelFont(.footnote, design: .monospaced)
+            .foregroundColor(TerminalColors.primaryText)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        if ApprovalPeekView.isLong(request) {
+            ScrollView(.vertical) { text }
+                .frame(height: 110 * panelScale)
+        } else {
+            text
+        }
     }
 
     private var optionsList: some View {
@@ -548,6 +570,11 @@ struct QuestionPromptView: View {
             return
         }
 
+        // Only permission requests wait; picking an answer to a question can't run anything.
+        let label = current.options[optionIndex].label
+        if PermissionRequestDecision(optionLabel: label) != nil,
+           !ApprovalCardPolicy.accepts(optionLabel: label, shownAt: shownAt) { return }
+
         selectedOptionIndexesByQuestion[clampedIndex] = optionIndex
         customAnswersByQuestion[clampedIndex] = nil
         editingFreeTextQuestionIndex = nil
@@ -660,6 +687,7 @@ struct QuestionPromptView: View {
         hoveredOptionIndex = nil
         pressedOptionIndex = nil
         isSubmitting = false
+        shownAt = Date()
     }
 
     private func optionRow(

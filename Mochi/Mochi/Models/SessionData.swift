@@ -6,6 +6,8 @@ struct PendingQuestion {
     let question: String
     let header: String?
     let options: [(label: String, description: String?)]
+    /// For a permission request, exactly what would run or change; `question` may be only the agent's summary.
+    var request: String? = nil
 
     static func isFreeTextOptionLabel(_ label: String, localizedLabel: String = freeTextOptionLabel) -> Bool {
         let normalized = normalizedFreeTextLabel(label)
@@ -54,6 +56,9 @@ final class SessionData: Identifiable {
     private(set) var gitPullRequest: GitPullRequest?
     private(set) var pendingQuestions: [PendingQuestion] = []
     private(set) var pendingQuestionResponseContext: PendingQuestionResponseContext?
+    /// Tool calls that started and haven't finished, newest last.
+    @ObservationIgnored private var toolCalls: [(id: String, tool: String?, input: NSDictionary)] = []
+    private static let maxToolCalls = 50
     /// When the current question first arrived. Orders the approval queue, oldest first.
     private(set) var pendingQuestionsSince: Date?
     private(set) var currentSpinnerVerb: String
@@ -507,6 +512,27 @@ final class SessionData: Identifiable {
         pendingQuestionsSince = nil
     }
 
+    func trackToolCall(id: String?, tool: String?, input: [String: AnyCodable]?) {
+        guard let id else { return }
+        toolCalls.removeAll { $0.id == id }
+        toolCalls.append((id, tool, ToolInputMatch.comparable(input)))
+        if toolCalls.count > Self.maxToolCalls { toolCalls.removeFirst() }
+    }
+
+    /// The unfinished calls a permission request could be for; Claude's requests don't name theirs.
+    func toolCallIds(tool: String?, input: [String: AnyCodable]?) -> Set<String> {
+        let input = ToolInputMatch.comparable(input)
+        return Set(toolCalls.filter { $0.tool == tool && $0.input.isEqual(input) }.map(\.id))
+    }
+
+    func forgetToolCall(id: String?) {
+        toolCalls.removeAll { $0.id == id }
+    }
+
+    func forgetAllToolCalls() {
+        toolCalls = []
+    }
+
     func recordPreToolUse(tool: String?, toolInput: [String: Any]?, toolUseId: String?) {
         let description = SessionEvent.deriveDescription(tool: tool, toolInput: toolInput)
         let event = SessionEvent(
@@ -602,4 +628,34 @@ nonisolated struct PendingQuestionResponseContext: Sendable {
     /// The tool being approved ("Bash", "Edit", …), shown above the exact input.
     var tool: String? = nil
     var provider: AgentProvider = .claude
+    /// The tool call being approved. More than one when identical calls run at once and it could be any of them.
+    var toolUseIds: Set<String> = []
+}
+
+/// Compares tool inputs across hook events. The tool events carry long text cut short, the permission request
+/// carries it whole, so both are cut the same way first.
+nonisolated enum ToolInputMatch {
+    // Keep in step with MAX_TOOL_INPUT_TEXT and UNTRIMMED_TOOL_INPUT_KEYS in mochi-hook.sh.
+    private static let maxTextLength = 2000
+    private static let untrimmedKeys: Set<String> = ["command"]
+
+    static func comparable(_ input: [String: AnyCodable]?) -> NSDictionary {
+        trimmed((input ?? [:]).mapValues(\.value)) as? NSDictionary ?? [:]
+    }
+
+    private static func trimmed(_ value: Any) -> Any {
+        switch value {
+        case let text as String:
+            // Python counts code points, not characters.
+            return String(String.UnicodeScalarView(text.unicodeScalars.prefix(maxTextLength)))
+        case let list as [Any]:
+            return list.map(trimmed)
+        case let object as [String: Any]:
+            return Dictionary(uniqueKeysWithValues: object.map { key, item in
+                (key, untrimmedKeys.contains(key) ? item : trimmed(item))
+            })
+        default:
+            return value
+        }
+    }
 }

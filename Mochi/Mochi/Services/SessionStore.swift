@@ -199,7 +199,10 @@ final class SessionStore {
             sessionStartTime: sessionStartTimeOverride
         )
         let isProcessing = Self.isProcessingStatus(event.status)
-        session.updateProcessingState(isProcessing: isProcessing)
+        // A subagent finishing says nothing about the turn it worked for.
+        if event.event != .subagentStop {
+            session.updateProcessingState(isProcessing: isProcessing)
+        }
 
         if event.provider == .codex {
             refreshCodexPermissionMode(
@@ -287,6 +290,7 @@ final class SessionStore {
                 )
             }
             session.clearRecentEvents()
+            session.forgetAllToolCalls()
             session.clearAssistantMessages()
             session.clearPendingQuestions()
             if Self.isLocalSlashCommand(event.userPrompt) {
@@ -307,13 +311,14 @@ final class SessionStore {
         case .preToolUse:
             let toolInput = event.toolInput?.mapValues { $0.value }
             session.recordPreToolUse(tool: event.tool, toolInput: toolInput, toolUseId: event.toolUseId)
+            session.trackToolCall(id: event.toolUseId, tool: event.tool, input: event.toolInput)
             if event.tool == "AskUserQuestion" {
                 session.updateTask(.waiting)
                 session.setPendingQuestions(
                     Self.parseQuestions(from: event.toolInput),
                     responseContext: Self.buildQuestionResponseContext(for: event, kind: .askUserQuestion)
                 )
-            } else {
+            } else if !Self.isWaitingOnAnotherTool(session, than: event) {
                 session.clearPendingQuestions()
                 session.updateTask(.working)
             }
@@ -336,17 +341,28 @@ final class SessionStore {
                 )
                 session.setPendingQuestions(
                     [question],
-                    responseContext: Self.buildQuestionResponseContext(for: event, kind: .permissionRequest)
+                    responseContext: Self.buildQuestionResponseContext(
+                        for: event,
+                        kind: .permissionRequest,
+                        toolUseIds: event.toolUseId.map { [$0] } ?? session.toolCallIds(tool: event.tool, input: event.toolInput)
+                    )
                 )
             }
 
         case .postToolUse:
             let success = event.status != "error"
             session.recordPostToolUse(tool: event.tool, toolUseId: event.toolUseId, success: success)
-            session.clearPendingQuestions()
-            session.updateTask(.working)
+            if !Self.isWaitingOnAnotherTool(session, than: event) {
+                session.clearPendingQuestions()
+                session.updateTask(.working)
+            }
+            session.forgetToolCall(id: event.toolUseId)
 
-        case .stop, .subagentStop:
+        case .subagentStop:
+            break
+
+        case .stop:
+            session.forgetAllToolCalls()
             session.clearPendingQuestions()
             session.updateTask(.idle)
             if let inactiveSinceOverride = event.inactiveSinceOverride {
@@ -688,14 +704,17 @@ final class SessionStore {
         sessions[sessionKey]
     }
 
+    /// Answers the request with `requestId`. False, changing nothing, when the session now waits on a different one.
     @discardableResult
     func answerPendingQuestions(
         in sessionKey: ProviderSessionKey,
+        requestId: String,
         selectedOptionIndexesByQuestion: [Int: Int],
         customAnswersByQuestion: [Int: String] = [:]
     ) -> Bool {
         guard let session = sessions[sessionKey],
               let context = session.pendingQuestionResponseContext,
+              context.requestId == requestId,
               !session.pendingQuestions.isEmpty else {
             return false
         }
@@ -788,9 +807,12 @@ final class SessionStore {
         return true
     }
 
+    /// Cancels the question with `requestId`, or one Mochi can't answer when nil. False, changing nothing,
+    /// when the session now waits on a different one.
     @discardableResult
-    func cancelPendingQuestion(in sessionKey: ProviderSessionKey) -> Bool {
+    func cancelPendingQuestion(in sessionKey: ProviderSessionKey, requestId: String?) -> Bool {
         guard let session = sessions[sessionKey],
+              session.pendingQuestionResponseContext?.requestId == requestId,
               !session.pendingQuestions.isEmpty else {
             return false
         }
@@ -811,6 +833,14 @@ final class SessionStore {
         session.clearPendingQuestions()
         session.updateTask(denySubmitted ? .working : .idle)
         return true
+    }
+
+    /// Takes down the card of a request whose hook stopped waiting. The task stays as it is, because the
+    /// agent may now be asking in its own window.
+    func expireRequest(_ requestId: String) {
+        for session in sessions.values where session.pendingQuestionResponseContext?.requestId == requestId {
+            session.clearPendingQuestions()
+        }
     }
 
     private static func cancellationResponse(for context: PendingQuestionResponseContext) -> Data? {
@@ -1017,7 +1047,8 @@ final class SessionStore {
 
     private static func buildQuestionResponseContext(
         for event: HookEvent,
-        kind: PendingQuestionResponseContext.Kind
+        kind: PendingQuestionResponseContext.Kind,
+        toolUseIds: Set<String> = []
     ) -> PendingQuestionResponseContext? {
         guard event.provider == .claude || (event.provider == .codex && kind == .permissionRequest),
               let requestId = event.interactionRequestId else {
@@ -1031,8 +1062,17 @@ final class SessionStore {
             permissionSuggestions: event.permissionSuggestions,
             kind: kind,
             tool: event.tool,
-            provider: event.provider
+            provider: event.provider,
+            toolUseIds: toolUseIds
         )
+    }
+
+    /// True when `event` is about a tool running alongside the one waiting for approval, so the card must stay.
+    private static func isWaitingOnAnotherTool(_ session: SessionData, than event: HookEvent) -> Bool {
+        guard let context = session.pendingQuestionResponseContext, !context.toolUseIds.isEmpty,
+              let toolUseId = event.toolUseId else { return false }
+        return !context.toolUseIds.contains(toolUseId)
+            && HookInteractionResponseBroker.shared.isWaitingForResponse(requestId: context.requestId)
     }
 
     private static let localSlashCommands: Set<String> = [
@@ -1063,10 +1103,14 @@ final class SessionStore {
         }
         options.append((label: PermissionRequestDecision.denyLabel, description: nil))
 
+        let question = ApprovalDetails.revealingHiddenCharacters(
+            description ?? String(localized: "\(toolName) wants to proceed", comment: "A permission request for a tool call; the argument is the tool's name.")
+        )
         return PendingQuestion(
-            question: description ?? String(localized: "\(toolName) wants to proceed", comment: "A permission request for a tool call; the argument is the tool's name."),
+            question: question,
             header: String(localized: "Permission Request"),
-            options: options
+            options: options,
+            request: ApprovalDetails.requestText(toolInput: toolInput, fallback: question)
         )
     }
 
@@ -1237,7 +1281,8 @@ nonisolated enum CodexFileSystem {
 }
 
 nonisolated enum HookInteractionRequest {
-    static let responseWaitTimeout: TimeInterval = 300
+    /// Shorter than the hooks' own 290 seconds, so a card never outlives the hook it answers.
+    static let responseWaitTimeout: TimeInterval = 285
 
     // PermissionRequest events lack a tool_use_id, so this method may generate
     // a fresh fallback id. Store the result on HookEvent instead of

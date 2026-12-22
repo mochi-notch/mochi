@@ -3,7 +3,7 @@ import os.log
 
 nonisolated private let logger = Logger(subsystem: "com.mktaher.mochi", category: "SocketServer")
 
-typealias AgentHookEnvelopeHandler = @Sendable (AgentHookEnvelope) -> Data?
+typealias AgentHookEnvelopeHandler = @Sendable (AgentHookEnvelope, HookConnection) -> Data?
 
 nonisolated protocol AgentHookEventSource: AnyObject, Sendable {
     nonisolated func start(onEvent: @escaping AgentHookEnvelopeHandler)
@@ -322,7 +322,10 @@ nonisolated final class SocketServer: AgentHookEventSource, @unchecked Sendable 
             return
         }
 
-        guard let response = eventHandler?(event), !response.isEmpty else { return }
+        let connection = HookConnection(clientSocket: clientSocket)
+        let response = eventHandler?(event, connection)
+        connection.finish()
+        guard let response, !response.isEmpty else { return }
         writeResponse(response, to: clientSocket)
     }
 

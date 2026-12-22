@@ -618,7 +618,7 @@ final class HookScriptImportIsolationTests: XCTestCase {
         let server = SocketServer(socketPath: path, clientReadTimeout: 1.0)
         startedServers.append((server, path))
 
-        server.start { envelope in
+        server.start { envelope, _ in
             Task { await recorder.record(envelope) }
             return response
         }

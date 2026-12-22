@@ -18,6 +18,59 @@ final class CodexHookInstallerTests: XCTestCase {
         XCTAssertNil(CodexHookInstaller.upsertHooksJSON(from: Self.invalidHooksJSON, command: Self.hookCommand))
     }
 
+    func testUpsertFeatureFlagKeepsTheConfigValidHoweverFeaturesIsWritten() {
+        let cases: [(String, String?)] = [
+            ("features.web = true\n", "features.hooks = true\nfeatures.web = true\n"),
+            ("features.web = true", "features.hooks = true\nfeatures.web = true"),
+            ("features.hooks = false\n\n[mcp]\nx = 1\n", "features.hooks = true\n\n[mcp]\nx = 1\n"),
+            ("features.codex_hooks = true\n", "features.hooks = true\n"),
+            ("[mcp]\nfeatures.x = 1\n", "[mcp]\nfeatures.x = 1\n\n[features]\nhooks = true\n"),
+            ("[ features ]\nweb = true\n", "[ features ]\nhooks = true\nweb = true\n"),
+            ("a = 1\r\n[features]\r\nweb = true\r\n", "a = 1\r\n[features]\r\nhooks = true\r\nweb = true\r\n"),
+            ("features = { hooks = true }\n", "features = { hooks = true }\n"),
+            ("features = { web = true }\n", nil),
+            ("\"features\".web = true\n", nil),
+            ("[\"features\"]\nweb = true\n", nil),
+            ("x = \"\"\"\n[features]\n\"\"\"\n", nil),
+            ("x = \"\"\"\nBe brief.\n\"\"\"\n[features]\nweb = true\n", "x = \"\"\"\nBe brief.\n\"\"\"\n[features]\nhooks = true\nweb = true\n"),
+        ]
+        for (config, expected) in cases {
+            let updated = CodexHookInstaller.upsertFeatureFlag(in: config)
+            XCTAssertEqual(updated, expected, config)
+            if expected != nil { XCTAssertTrue(CodexHookInstaller.isFeatureEnabled(in: updated), config) }
+        }
+    }
+
+    func testUpdateConfigLeavesAFileItCannotReadOrEditAlone() throws {
+        let url = try Self.makeTemporaryDirectory().appendingPathComponent("config.toml")
+        for original in [Data("model = \"caf".utf8) + Data([0xE9, 0x22, 0x0A]), Data("features = { web = true }\n".utf8)] {
+            try original.write(to: url)
+            XCTAssertFalse(CodexHookInstaller.updateConfig(at: url))
+            XCTAssertEqual(try Data(contentsOf: url), original)
+        }
+        XCTAssertTrue(CodexHookInstaller.needsManualFeatureFlag(configAt: url))
+    }
+
+    func testUpdateHooksJSONLeavesAnUnreadableFileAlone() throws {
+        let url = try Self.makeTemporaryDirectory().appendingPathComponent("hooks.json")
+        let original = Data(#"{"mine": 1}"#.utf8)
+        try original.write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+
+        XCTAssertFalse(CodexHookInstaller.updateHooksJSON(at: url, command: Self.hookCommand))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
+    func testUpsertHooksJSONReturnsNilForHooksItDoesNotRecognise() {
+        for config in [#"{"hooks": "off"}"#, #"{"hooks": {"Stop": "x"}}"#] {
+            XCTAssertNil(CodexHookInstaller.upsertHooksJSON(from: Data(config.utf8), command: Self.hookCommand))
+            XCTAssertNil(HookInstaller.upsertHookSettings(from: Data(config.utf8), command: Self.hookCommand))
+        }
+        XCTAssertNotNil(CodexHookInstaller.upsertHooksJSON(from: Data(#"{"hooks": null}"#.utf8), command: Self.hookCommand))
+    }
+
     func testUpsertHooksJSONTreatsAWhitespaceOnlyFileAsEmpty() {
         let whitespaceOnly = Data("\n  \n".utf8)
 
@@ -195,7 +248,7 @@ final class CodexHookInstallerTests: XCTestCase {
         """)
 
         XCTAssertTrue(CodexHookInstaller.isFeatureEnabled(in: updated))
-        XCTAssertTrue(updated.contains("some_other_flag = true"))
+        XCTAssertEqual(updated?.contains("some_other_flag = true"), true)
     }
 
     func testUpsertFeatureFlagAppendsFeaturesSectionWhenMissing() {
@@ -203,9 +256,9 @@ final class CodexHookInstallerTests: XCTestCase {
         model = "gpt-5.4"
         """)
 
-        XCTAssertTrue(updated.contains("[features]"))
-        XCTAssertTrue(updated.contains("hooks = true"))
-        XCTAssertFalse(updated.contains("codex_hooks"))
+        XCTAssertEqual(updated?.contains("[features]"), true)
+        XCTAssertEqual(updated?.contains("hooks = true"), true)
+        XCTAssertEqual(updated?.contains("codex_hooks"), false)
     }
 
     func testUpsertFeatureFlagMigratesLegacyCodexHooksKeyInPlace() {
@@ -291,7 +344,7 @@ final class CodexHookInstallerTests: XCTestCase {
         let updated = CodexHookInstaller.upsertFeatureFlag(in: "model = \"gpt-5.4\"\r\n\r\n[features]\r\ncodex_hooks = true\r\njs_repl = false\r\n")
 
         XCTAssertEqual(updated, "model = \"gpt-5.4\"\r\n\r\n[features]\r\nhooks = true\r\njs_repl = false\r\n")
-        XCTAssertEqual(updated.components(separatedBy: "[features]").count - 1, 1)
+        XCTAssertEqual(updated?.components(separatedBy: "[features]").count, 2)
         XCTAssertTrue(CodexHookInstaller.isFeatureEnabled(in: updated))
     }
 

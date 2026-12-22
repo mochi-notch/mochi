@@ -22,6 +22,7 @@ struct MarkdownText: View {
                 renderBlock(block)
             }
         }
+        .opensLinksSafely()
     }
 
     @ViewBuilder

@@ -74,6 +74,7 @@ struct HookInstaller {
             options: settingsWritingOptions,
             logger: logger
         )
+        ClaudeStatusLineUsage.uninstall(settingsURL: directory.appendingPathComponent(settingsFileName))
     }
 
     nonisolated static func isHookInstalled(inAccount directory: URL) -> Bool {
@@ -91,9 +92,12 @@ struct HookInstaller {
             logger.error("Failed to install hook shim: \(error.localizedDescription)")
             return false
         }
-        return updateSettings(at: directory.appendingPathComponent(settingsFileName)) {
-            upsertHookSettings(from: $0, command: hookCommand)
+        let settingsURL = directory.appendingPathComponent(settingsFileName)
+        guard updateSettings(at: settingsURL, transform: { upsertHookSettings(from: $0, command: hookCommand) }) else { return false }
+        if settingsURL.standardizedFileURL == ClaudeStatusLineUsage.claudeSettingsURL.standardizedFileURL {
+            ClaudeStatusLineUsage.installIfNeeded()
         }
+        return true
     }
 
     nonisolated private static func installSharedScript() -> Bool {
@@ -164,8 +168,6 @@ struct HookInstaller {
             ["matcher": "manual", "hooks": hookEntry]
         ]
 
-        var hooks = json["hooks"] as? [String: Any] ?? [:]
-
         let hookEvents: [(String, [[String: Any]])] = [
             ("UserPromptSubmit", withoutMatcher),
             ("SessionStart", withoutMatcher),
@@ -177,6 +179,7 @@ struct HookInstaller {
             ("SubagentStop", withoutMatcher),
             ("SessionEnd", withoutMatcher),
         ]
+        guard var hooks = HookConfigJSON.editableHooks(in: json, events: hookEvents.map(\.0)) else { return nil }
 
         for (event, config) in hookEvents {
             if var existingEvent = hooks[event] as? [[String: Any]] {
@@ -220,7 +223,13 @@ struct HookInstaller {
 
     /// False when `transform` declines (nil) or the write fails.
     nonisolated private static func updateSettings(at settingsURL: URL, transform: (Data?) -> Data?) -> Bool {
-        let existingData = try? Data(contentsOf: settingsURL)
+        let existingData: Data?
+        do {
+            existingData = try HookFile.readExisting(at: settingsURL)
+        } catch {
+            logger.error("Left \(settingsURL.path, privacy: .public) unchanged: it could not be read")
+            return false
+        }
 
         guard let data = transform(existingData) else {
             logger.error("Left \(settingsURL.path, privacy: .public) unchanged: it could not be updated with mochi's hooks")

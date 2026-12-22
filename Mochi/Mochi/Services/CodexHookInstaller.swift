@@ -75,8 +75,6 @@ struct CodexHookInstaller {
     nonisolated static func upsertHooksJSON(from existingData: Data?, command: String) -> Data? {
         guard var json = HookConfigJSON.editableObject(from: existingData) else { return nil }
 
-        var hooks = json["hooks"] as? [String: Any] ?? [:]
-
         let desiredHookEvents: [String: [[String: Any]]] = [
             "SessionStart": [makeHookGroup(matcher: "startup|resume", command: command)],
             "UserPromptSubmit": [makeHookGroup(matcher: nil, command: command)],
@@ -86,6 +84,8 @@ struct CodexHookInstaller {
             "Interrupt": [makeHookGroup(matcher: nil, command: command, timeout: 1)],
             "Stop": [makeHookGroup(matcher: nil, command: command, timeout: 30)],
         ]
+
+        guard var hooks = HookConfigJSON.editableHooks(in: json, events: desiredHookEvents.keys) else { return nil }
 
         for (event, desiredEntries) in desiredHookEvents {
             let existingEntries = hooks[event] as? [[String: Any]] ?? []
@@ -105,17 +105,37 @@ struct CodexHookInstaller {
     private nonisolated static let hooksKeyPattern = #"(?m)^[ \t]*hooks[ \t]*=[^\r\n]*"#
     private nonisolated static let legacyKeyPattern = #"(?m)^[ \t]*codex_hooks[ \t]*=[^\r\n]*"#
     private nonisolated static let legacyKeyLinePattern = #"(?m)^[ \t]*codex_hooks[ \t]*=[^\r\n]*\r?\n?"#
-    private nonisolated static let featuresHeaderPattern = #"(?m)^\[features\][ \t]*(#[^\r\n]*)?\r?$"#
+    private nonisolated static let featuresHeaderPattern = #"(?m)^[ \t]*\[[ \t]*features[ \t]*\][ \t]*(#[^\r\n]*)?\r?$"#
     private nonisolated static let enabledPattern = #"(?m)^[ \t]*hooks[ \t]*=[ \t]*true[ \t]*(#[^\r\n]*)?\r?$"#
+    private nonisolated static let anyHeaderPattern = #"(?m)^[ \t]*\["#
+    private nonisolated static let dottedFeatureLinePattern = #"(?m)^[ \t]*features[ \t]*\.[^\r\n]*"#
+    private nonisolated static let dottedHooksPattern = #"(?m)^[ \t]*features[ \t]*\.[ \t]*(codex_)?hooks[ \t]*=[^\r\n]*"#
+    private nonisolated static let dottedEnabledPattern =
+        #"(?m)^[ \t]*features[ \t]*\.[ \t]*hooks[ \t]*=[ \t]*true[ \t]*(#[^\r\n]*)?\r?$"#
+    private nonisolated static let inlineEnabledPattern =
+        #"(?m)^[ \t]*features[ \t]*=[ \t]*\{([^\r\n]*,)?[ \t]*hooks[ \t]*=[ \t]*true[ \t]*[,}]"#
+    /// `features = { … }`, or the name in quotes: valid TOML this line-based edit can't add to.
+    private nonisolated static let unsupportedFeaturesPattern =
+        #"(?m)^[ \t]*(features[ \t]*=|\[?[ \t]*["']features["'])"#
+    private nonisolated static let multilineStringPattern = #"(?:"{3})[\s\S]*?"{3}|'{3}[\s\S]*?'{3}"#
+    private nonisolated static let settingLikeLinePattern = #"(?m)^[ \t]*(\[|features|hooks|codex_hooks)"#
 
-    nonisolated static func upsertFeatureFlag(in existingContents: String?) -> String {
+    /// Nil when the config is written in a way this can't edit without risking an invalid file.
+    nonisolated static func upsertFeatureFlag(in existingContents: String?) -> String? {
         var text = existingContents ?? ""
+        guard !isFeatureEnabled(in: text) || hasLegacyKey(in: text) else { return text }
+        guard !hasMisleadingMultilineString(text) else { return nil }
+        let newline = text.contains("\r\n") ? "\r\n" : "\n"
 
         guard let section = featuresSectionBodyRange(in: &text) else {
-            if !text.isEmpty && !text.hasSuffix("\n") {
-                text += "\n"
+            let root = rootRange(of: text)
+            guard text[root].range(of: unsupportedFeaturesPattern, options: .regularExpression) == nil,
+                  text.range(of: #"(?m)^[ \t]*\[[ \t]*["']features["'][ \t]*\]"#, options: .regularExpression) == nil else { return nil }
+            if let updated = upsertDottedFeatureFlag(in: text, root: root, newline: newline) { return updated }
+            if !text.isEmpty && !text.hasSuffix("\n") && !text.hasSuffix("\r\n") {
+                text += newline
             }
-            return text + "\n[features]\n\(featureLine)\n"
+            return text + "\(newline)[features]\(newline)\(featureLine)\(newline)"
         }
 
         var body = String(text[section])
@@ -125,10 +145,45 @@ struct CodexHookInstaller {
         } else if let range = body.range(of: legacyKeyPattern, options: .regularExpression) {
             body.replaceSubrange(range, with: featureLine)
         } else {
-            body = "\(featureLine)\n" + body
+            body = "\(featureLine)\(newline)" + body
         }
         text.replaceSubrange(section, with: body)
         return text
+    }
+
+    /// TOML allows a table to be written as dotted keys or as a `[features]` section, never both.
+    private nonisolated static func upsertDottedFeatureFlag(
+        in text: String, root: Range<String.Index>, newline: String
+    ) -> String? {
+        var updated = text
+        if let range = text.range(of: dottedHooksPattern, options: .regularExpression, range: root) {
+            updated.replaceSubrange(range, with: "features.\(featureLine)")
+            return updated
+        }
+        guard let range = text.range(of: dottedFeatureLinePattern, options: .regularExpression, range: root) else { return nil }
+        updated.insert(contentsOf: "features.\(featureLine)\(newline)", at: range.lowerBound)
+        return updated
+    }
+
+    /// Everything before the first table, where top-level keys live.
+    private nonisolated static func rootRange(of text: String) -> Range<String.Index> {
+        text.startIndex..<(text.range(of: anyHeaderPattern, options: .regularExpression)?.lowerBound ?? text.endIndex)
+    }
+
+    private nonisolated static func hasLegacyKey(in text: String) -> Bool {
+        var text = text
+        guard let section = featuresSectionBodyRange(in: &text) else { return false }
+        return text[section].range(of: legacyKeyPattern, options: .regularExpression) != nil
+    }
+
+    /// True when a multi-line string holds a line that reads like a table or setting this edit looks for.
+    private nonisolated static func hasMisleadingMultilineString(_ text: String) -> Bool {
+        var searchRange = text.startIndex..<text.endIndex
+        while let range = text.range(of: multilineStringPattern, options: .regularExpression, range: searchRange) {
+            if text[range].range(of: settingLikeLinePattern, options: .regularExpression) != nil { return true }
+            searchRange = range.upperBound..<text.endIndex
+        }
+        return false
     }
 
     private nonisolated static func featuresSectionBodyRange(in text: inout String) -> Range<String.Index>? {
@@ -140,7 +195,7 @@ struct CodexHookInstaller {
             return featuresSectionBodyRange(in: &text)
         }
         let bodyStart = text.utf8.index(after: newlineIndex)
-        let bodyEnd = text[bodyStart...].range(of: #"(?m)^[ \t]*\["#, options: .regularExpression)?.lowerBound
+        let bodyEnd = text[bodyStart...].range(of: anyHeaderPattern, options: .regularExpression)?.lowerBound
             ?? text.endIndex
         return bodyStart..<bodyEnd
     }
@@ -150,8 +205,19 @@ struct CodexHookInstaller {
     }
 
     nonisolated static func isFeatureEnabled(in configContents: String?) -> Bool {
-        guard var text = configContents, let section = featuresSectionBodyRange(in: &text) else { return false }
-        return text[section].range(of: enabledPattern, options: .regularExpression) != nil
+        guard var text = configContents else { return false }
+        if let section = featuresSectionBodyRange(in: &text) {
+            return text[section].range(of: enabledPattern, options: .regularExpression) != nil
+        }
+        let root = text[rootRange(of: text)]
+        return root.range(of: dottedEnabledPattern, options: .regularExpression) != nil
+            || root.range(of: inlineEnabledPattern, options: .regularExpression) != nil
+    }
+
+    /// True when only the user can turn hooks on, because Mochi can't safely edit their config.
+    nonisolated static func needsManualFeatureFlag(configAt url: URL = configURL) -> Bool {
+        guard let data = try? HookFile.readExisting(at: url), let contents = String(data: data, encoding: .utf8) else { return false }
+        return upsertFeatureFlag(in: contents) == nil
     }
 
     nonisolated static func isInstalled() -> Bool {
@@ -191,7 +257,13 @@ struct CodexHookInstaller {
     }
 
     nonisolated static func updateHooksJSON(at url: URL, command: String) -> Bool {
-        let existingData = try? Data(contentsOf: url)
+        let existingData: Data?
+        do {
+            existingData = try HookFile.readExisting(at: url)
+        } catch {
+            codexHookLogger.error("Skipped updating Codex hooks.json: the existing file could not be read")
+            return false
+        }
 
         guard let data = upsertHooksJSON(from: existingData, command: command) else {
             codexHookLogger.error("Skipped updating Codex hooks.json: existing file is not valid JSON")
@@ -210,8 +282,20 @@ struct CodexHookInstaller {
     }
 
     nonisolated static func updateConfig(at url: URL) -> Bool {
-        let existingContents = try? String(contentsOf: url, encoding: .utf8)
-        let updatedContents = upsertFeatureFlag(in: existingContents)
+        let existingContents: String?
+        do {
+            existingContents = try HookFile.readExisting(at: url).map { data in
+                guard let contents = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+                return contents
+            }
+        } catch {
+            codexHookLogger.error("Skipped updating Codex config.toml: the existing file could not be read")
+            return false
+        }
+        guard let updatedContents = upsertFeatureFlag(in: existingContents) else {
+            codexHookLogger.error("Skipped updating Codex config.toml: its features setting can't be edited safely")
+            return false
+        }
 
         guard updatedContents != existingContents else { return true }
 

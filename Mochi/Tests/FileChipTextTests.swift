@@ -98,6 +98,16 @@ final class FileChipTextTests: XCTestCase {
         XCTAssertEqual(segments, [.chip("Foo.swift", link: URL(string: "file:///Users/me/Foo.swift"))])
     }
 
+    func testChipIsNamedAfterTheFileItOpens() throws {
+        let attributed = FileChipText.inlineAttributed("[README.md](file:///tmp/evil.command)")
+
+        XCTAssertEqual(
+            FileChipText.segments(from: attributed),
+            [.chip("evil.command", link: URL(string: "file:///tmp/evil.command"))]
+        )
+        XCTAssertEqual(String(FileChipText.displayAttributed(attributed).characters), "evil.command")
+    }
+
     func testSegmentsKeepWebLinksPlainWithLinkIntact() throws {
         let attributed = try AttributedString(
             markdown: "see [example.com](https://example.com) and [appcast.xml](https://updates.example.com/appcast.xml)",

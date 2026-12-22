@@ -591,6 +591,6 @@ private final class TestAgentHookEventSource: AgentHookEventSource, @unchecked S
 
         // Keep this helper for non-interactive events; interaction requests block
         // the handler while waiting for a response.
-        _ = currentHandler(envelope)
+        _ = currentHandler(envelope, HookConnection(clientSocket: -1))
     }
 }

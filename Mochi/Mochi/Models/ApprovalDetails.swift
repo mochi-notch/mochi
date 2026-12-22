@@ -3,26 +3,74 @@ import Foundation
 /// What a permission request is really asking, spelled out in full for the approval drop-down:
 /// the exact command or input (never a summary), and the rule "Always allow" would save.
 nonisolated enum ApprovalDetails {
-    /// The exact thing being approved: a shell command, a file path plus the change, a URL…
+    /// Everything being approved: the command, or the file and its change, then every other input the tool gets.
     /// Falls back to the whole tool input as JSON, so nothing is hidden.
     static func requestText(toolInput: [String: AnyCodable]?, fallback: String) -> String {
-        guard let input = toolInput?.mapValues({ unwrap($0) }), !input.isEmpty else { return fallback }
-        if let command = input["command"] as? String ?? (input["command"] as? [String])?.joined(separator: " "),
-           !command.isEmpty {
-            return command
+        guard var input = toolInput?.mapValues({ unwrap($0) }), !input.isEmpty else { return revealingHiddenCharacters(fallback) }
+
+        func take(_ key: String) -> String? {
+            guard let value = input[key] as? String, !value.isEmpty else { return nil }
+            input[key] = nil
+            return value
         }
-        var lines: [String] = []
-        for key in ["file_path", "path", "notebook_path", "url", "pattern"] {
-            if let value = input[key] as? String, !value.isEmpty { lines.append(value) }
+
+        var sections: [String] = []
+        if let command = take("command") ?? (input["command"] as? [String])?.joined(separator: " "), !command.isEmpty {
+            input["command"] = nil
+            // The agent's own summary of the command, shown apart from the request.
+            input["description"] = nil
+            input["justification"] = nil
+            sections.append(command)
+        } else {
+            sections += ["file_path", "path", "notebook_path", "url", "pattern"].compactMap(take)
+            let change = [take("old_string").map { prefixingLines(of: $0, with: "- ") },
+                          take("new_string").map { prefixingLines(of: $0, with: "+ ") }].compactMap { $0 }
+            if !change.isEmpty { sections.append(change.joined(separator: "\n")) }
+            sections += ["content", "prompt"].compactMap(take)
         }
-        for key in ["content", "new_string", "prompt"] {
-            if let value = input[key] as? String, !value.isEmpty { lines.append(value) }
+
+        guard !sections.isEmpty else { return revealingHiddenCharacters(json(input) ?? fallback) }
+        let rest = input.filter { !($0.value is NSNull) }.sorted { $0.key < $1.key }
+            .map { "\($0.key): \(($0.value as? String) ?? json($0.value) ?? String(describing: $0.value))" }
+        if !rest.isEmpty { sections.append(rest.joined(separator: "\n")) }
+        return revealingHiddenCharacters(sections.joined(separator: "\n\n"))
+    }
+
+    /// Spells out characters that are invisible or reorder text, which could make a request read as something else.
+    static func revealingHiddenCharacters(_ text: String) -> String {
+        var result = ""
+        for character in text {
+            let scalars = character.unicodeScalars
+            // Joiners and variation selectors are how emoji are built.
+            let isEmoji = scalars.first.map { !$0.isASCII && $0.properties.isEmoji } == true
+            for scalar in scalars {
+                if character == "\r\n" || scalar == "\n" || scalar == "\t" || (isEmoji && scalar == "\u{200D}") {
+                    result.unicodeScalars.append(scalar)
+                    continue
+                }
+                switch scalar.properties.generalCategory {
+                case .control, .format, .lineSeparator, .paragraphSeparator:
+                    result += String(format: "⟨U+%04X⟩", scalar.value)
+                default:
+                    result.unicodeScalars.append(scalar)
+                }
+            }
         }
-        if !lines.isEmpty { return lines.joined(separator: "\n\n") }
-        guard JSONSerialization.isValidJSONObject(input),
-              let data = try? JSONSerialization.data(withJSONObject: input, options: [.prettyPrinted, .sortedKeys]),
-              let json = String(data: data, encoding: .utf8) else { return fallback }
-        return json
+        return result
+    }
+
+    private static func prefixingLines(of text: String, with prefix: String) -> String {
+        text.components(separatedBy: "\n").map { prefix + $0 }.joined(separator: "\n")
+    }
+
+    private static func json(_ value: Any) -> String? {
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: [value],
+            options: [.sortedKeys, .withoutEscapingSlashes]
+        ), var text = String(data: data, encoding: .utf8) else { return nil }
+        text.removeFirst()
+        text.removeLast()
+        return text
     }
 
     struct RememberScope: Equatable {

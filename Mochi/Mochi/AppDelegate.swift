@@ -71,9 +71,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 T3CodeSessionMonitor.shared.start()
             }
-            if AppSettings.areHooksEnabled(for: .claude) {
-                ClaudeStatusLineUsage.installIfNeeded()
-            }
             await ClaudeUsageService.shared.startPolling()
             // Builds the account list after the hooks install, which also starts each other account's usage.
             await ClaudeAccountStore.shared.refreshInBackground()

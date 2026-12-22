@@ -956,9 +956,10 @@ final class SessionStoreTests: XCTestCase {
         ))
         XCTAssertEqual(session.pendingQuestionResponseContext?.provider, .codex)
         XCTAssertEqual(session.pendingQuestions.first?.question, "Run tests")
+        XCTAssertEqual(session.pendingQuestions.first?.request, "npm test", "the summary never stands in for the command")
         _ = store.process(makeEvent(sessionId: sessionId, provider: .codex, event: .postToolUse, status: "processing", tool: "Bash", toolUseId: "other-tool"))
         XCTAssertEqual(session.pendingQuestionResponseContext?.requestId, requestId)
-        XCTAssertTrue(store.answerPendingQuestions(in: session.sessionKey, selectedOptionIndexesByQuestion: [0: 0]))
+        XCTAssertTrue(store.answerPendingQuestions(in: session.sessionKey, requestId: requestId, selectedOptionIndexesByQuestion: [0: 0]))
         let data = try XCTUnwrap(broker.waitForResponse(requestId: requestId, timeout: 0))
         let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let output = try XCTUnwrap(json["hookSpecificOutput"] as? [String: Any])
@@ -1104,6 +1105,7 @@ final class SessionStoreTests: XCTestCase {
 
         XCTAssertTrue(store.answerPendingQuestions(
             in: session.sessionKey,
+            requestId: requestId,
             selectedOptionIndexesByQuestion: [0: 1]
         ))
 
@@ -1171,12 +1173,14 @@ final class SessionStoreTests: XCTestCase {
 
         XCTAssertFalse(store.answerPendingQuestions(
             in: session.sessionKey,
+            requestId: requestId,
             selectedOptionIndexesByQuestion: [0: 1]
         ))
         XCTAssertFalse(session.pendingQuestions.isEmpty)
 
         XCTAssertTrue(store.answerPendingQuestions(
             in: session.sessionKey,
+            requestId: requestId,
             selectedOptionIndexesByQuestion: [0: 1, 1: 0]
         ))
 
@@ -1246,6 +1250,7 @@ final class SessionStoreTests: XCTestCase {
 
         XCTAssertTrue(store.answerPendingQuestions(
             in: session.sessionKey,
+            requestId: requestId,
             selectedOptionIndexesByQuestion: [0: 1],
             customAnswersByQuestion: [1: "  Local sandbox  "]
         ))
@@ -1302,7 +1307,7 @@ final class SessionStoreTests: XCTestCase {
         }
         XCTAssertTrue(responseWaiterRegistered)
 
-        XCTAssertTrue(store.cancelPendingQuestion(in: session.sessionKey))
+        XCTAssertTrue(store.cancelPendingQuestion(in: session.sessionKey, requestId: session.pendingQuestionResponseContext?.requestId))
 
         let maybeResponseData = await responseTask.value
         let responseData = try XCTUnwrap(maybeResponseData)
@@ -1330,7 +1335,7 @@ final class SessionStoreTests: XCTestCase {
         ))
 
         XCTAssertFalse(session.pendingQuestions.isEmpty)
-        XCTAssertTrue(store.cancelPendingQuestion(in: session.sessionKey))
+        XCTAssertTrue(store.cancelPendingQuestion(in: session.sessionKey, requestId: session.pendingQuestionResponseContext?.requestId))
         XCTAssertTrue(session.pendingQuestions.isEmpty)
         XCTAssertEqual(session.task, .idle)
     }
@@ -1392,6 +1397,7 @@ final class SessionStoreTests: XCTestCase {
 
         XCTAssertTrue(store.answerPendingQuestions(
             in: session.sessionKey,
+            requestId: requestId,
             selectedOptionIndexesByQuestion: [0: 0]
         ))
 
@@ -1455,6 +1461,7 @@ final class SessionStoreTests: XCTestCase {
 
         XCTAssertTrue(store.answerPendingQuestions(
             in: session.sessionKey,
+            requestId: requestId,
             selectedOptionIndexesByQuestion: [0: 1]
         ))
 
@@ -1506,6 +1513,7 @@ final class SessionStoreTests: XCTestCase {
 
         XCTAssertTrue(store.answerPendingQuestions(
             in: session.sessionKey,
+            requestId: requestId,
             selectedOptionIndexesByQuestion: [0: 1]
         ))
 
@@ -1551,7 +1559,7 @@ final class SessionStoreTests: XCTestCase {
         }
         XCTAssertTrue(responseWaiterRegistered)
 
-        XCTAssertTrue(store.cancelPendingQuestion(in: session.sessionKey))
+        XCTAssertTrue(store.cancelPendingQuestion(in: session.sessionKey, requestId: session.pendingQuestionResponseContext?.requestId))
 
         let awaitedResponseData = await responseTask.value
         let responseData = try XCTUnwrap(awaitedResponseData)
@@ -1647,6 +1655,7 @@ final class SessionStoreTests: XCTestCase {
 
         XCTAssertFalse(store.answerPendingQuestions(
             in: session.sessionKey,
+            requestId: session.pendingQuestionResponseContext?.requestId ?? "",
             selectedOptionIndexesByQuestion: [0: 0]
         ))
         XCTAssertTrue(session.pendingQuestions.isEmpty)
@@ -1683,6 +1692,7 @@ final class SessionStoreTests: XCTestCase {
 
         XCTAssertFalse(store.answerPendingQuestions(
             in: session.sessionKey,
+            requestId: requestId,
             selectedOptionIndexesByQuestion: [0: 1]
         ))
         XCTAssertFalse(session.pendingQuestions.isEmpty)

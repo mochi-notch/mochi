@@ -151,6 +151,8 @@ struct ApprovalPeekView: View {
     let onOpenFeed: () -> Void
 
     @State private var hoveredIndex: Int?
+    /// Each request gets its own card (see `.id` at the call site), so this is when the request appeared.
+    @State private var shownAt = Date()
     /// `.key` only once the panel has keyboard focus. An approval that opens by itself leaves
     /// focus in the terminal, so Return can't reach Allow until the pointer enters the panel.
     @Environment(\.controlActiveState) private var controlActiveState
@@ -207,8 +209,7 @@ struct ApprovalPeekView: View {
                 HStack(spacing: 8) {
                     ForEach(Self.buttonOrder(for: question), id: \.index) { option in
                         answerButton(option.title, style: option.style, index: option.index) {
-                            if option.style != .plain { HapticService.shared.playConfirm() }
-                            onAnswer(option.index)
+                            answer(option.index)
                         }
                     }
                 }
@@ -229,9 +230,15 @@ struct ApprovalPeekView: View {
                   let index = Self.returnKeyAnswerIndex(for: question, canAnswerHere: canAnswerHere, panelHasKeyFocus: panelHasKeyFocus) else {
                 return
             }
-            HapticService.shared.playConfirm()
-            onAnswer(index)
+            answer(index)
         }
+    }
+
+    private func answer(_ index: Int) {
+        guard let label = question?.options[index].label,
+              ApprovalCardPolicy.accepts(optionLabel: label, shownAt: shownAt) else { return }
+        if PermissionRequestDecision(optionLabel: label) != .deny { HapticService.shared.playConfirm() }
+        onAnswer(index)
     }
 
     // MARK: What's being approved
@@ -250,7 +257,7 @@ struct ApprovalPeekView: View {
 
     @ViewBuilder
     private func requestSection(for question: PendingQuestion) -> some View {
-        let request = ApprovalDetails.requestText(toolInput: context?.toolInput, fallback: question.question)
+        let request = question.request ?? question.question
         VStack(alignment: .leading, spacing: 6) {
             if let tool = context?.tool, !tool.isEmpty {
                 Text(tool)
@@ -273,8 +280,8 @@ struct ApprovalPeekView: View {
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(MochiFill.secondary))
 
-            // The agent's own explanation, when it differs from the exact request.
-            if question.question != request, !question.question.isEmpty {
+            // The agent's own explanation, unless the request already says it.
+            if !question.question.isEmpty, !request.contains(question.question) {
                 Text(question.question)
                     .foregroundColor(MochiInk.secondary)
                     .fixedSize(horizontal: false, vertical: true)

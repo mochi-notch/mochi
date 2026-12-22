@@ -19,6 +19,9 @@ Usage: ./scripts/test.sh [focused|all]
 Presets:
   focused   Run the most frequently touched suites (default)
   all       Run the full test suite
+
+Tests build unsigned. Set MOCHI_TEST_SIGNED=1 to sign with an Apple Development
+certificate, which must belong to the project's team.
 EOF
 }
 
@@ -53,9 +56,10 @@ if [[ "$preset" == "focused" ]]; then
     )
 fi
 
-CI_ARGS=()
-if [[ -n "${CI:-}" ]] || ! security find-identity -v -p codesigning 2>/dev/null | grep -qE '"(Apple|Mac) Development:'; then
-    CI_ARGS=(
+# Unsigned by default: signing needs a certificate from the project's own team, which most Macs lack.
+SIGNING_ARGS=()
+if [[ "${MOCHI_TEST_SIGNED:-}" != 1 ]]; then
+    SIGNING_ARGS=(
         "CODE_SIGNING_ALLOWED=NO"
         "CODE_SIGNING_REQUIRED=NO"
     )
@@ -95,8 +99,8 @@ run_attempt() {
         test_cmd+=("${TEST_ARGS[@]}")
     fi
 
-    if [[ ${#CI_ARGS[@]} -gt 0 ]]; then
-        test_cmd+=("${CI_ARGS[@]}")
+    if [[ ${#SIGNING_ARGS[@]} -gt 0 ]]; then
+        test_cmd+=("${SIGNING_ARGS[@]}")
     fi
 
     (

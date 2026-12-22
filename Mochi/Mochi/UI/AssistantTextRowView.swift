@@ -57,6 +57,7 @@ struct AssistantTextRowView: View {
             .foregroundColor(.white)
             .lineLimit(2)
             .multilineTextAlignment(.leading)
+            .opensLinksSafely()
     }
 
     private var isTruncatable: Bool {

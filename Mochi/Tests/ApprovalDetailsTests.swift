@@ -19,6 +19,39 @@ final class ApprovalDetailsTests: XCTestCase {
         XCTAssertTrue(text.contains("\"debug\": true"))
     }
 
+    func testEditsShowWhatIsRemovedAndWhatIsAdded() {
+        let text = ApprovalDetails.requestText(
+            toolInput: input(["file_path": "/a", "old_string": "OLD\nTWO", "new_string": "NEW"]), fallback: ""
+        )
+        XCTAssertEqual(text, "/a\n\n- OLD\n- TWO\n+ NEW")
+    }
+
+    func testOtherInputsAreListedAfterTheMainOnes() {
+        let bash = ApprovalDetails.requestText(
+            toolInput: input(["command": "ls", "description": "List", "dangerouslyDisableSandbox": true]), fallback: ""
+        )
+        XCTAssertEqual(bash, "ls\n\ndangerouslyDisableSandbox: true")
+
+        let edits = ApprovalDetails.requestText(
+            toolInput: input(["file_path": "/a", "edits": [["old_string": "x", "new_string": "y"]]]), fallback: ""
+        )
+        XCTAssertEqual(edits, "/a\n\nedits: [{\"new_string\":\"y\",\"old_string\":\"x\"}]")
+    }
+
+    func testADescriptionThatIsRealInputIsShown() {
+        let text = ApprovalDetails.requestText(
+            toolInput: input(["url": "https://example.com", "description": "post this"]), fallback: ""
+        )
+        XCTAssertTrue(text.contains("description: post this"))
+    }
+
+    func testHiddenCharactersAreSpelledOut() {
+        XCTAssertEqual(ApprovalDetails.revealingHiddenCharacters("a\u{202E}b\u{200B}c\n\td\r\n"), "a⟨U+202E⟩b⟨U+200B⟩c\n\td\r\n")
+        XCTAssertEqual(ApprovalDetails.revealingHiddenCharacters("x\u{1B}[2Ky\rz"), "x⟨U+001B⟩[2Ky⟨U+000D⟩z")
+        XCTAssertEqual(ApprovalDetails.revealingHiddenCharacters("👩‍💻 café 日本 ❤️"), "👩‍💻 café 日本 ❤️")
+        XCTAssertTrue(ApprovalDetails.requestText(toolInput: input(["command": "ls \u{202E}x"]), fallback: "").contains("⟨U+202E⟩"))
+    }
+
     func testUnknownInputFallsBackToTheWholeJSON() {
         let text = ApprovalDetails.requestText(toolInput: input(["server": "db", "query": "DROP TABLE users"]), fallback: "x")
         XCTAssertTrue(text.contains("DROP TABLE users"))
