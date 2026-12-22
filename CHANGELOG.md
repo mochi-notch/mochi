@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.8.4 — 2026-12-22
+
+### Changed
+- Approval cards show everything a request includes: the text an edit removes and adds, extra options, and Codex's actual command alongside its summary. Hidden or text-reversing characters are spelled out.
+- A new approval card ignores Allow for a moment, so a click or shortcut meant for something else can't approve it. Deny always works right away.
+- Links to files on your Mac are shown in Finder instead of being opened, and links other than web pages are blocked.
+
+### Fixed
+- An answer now goes only to the request on screen, and Escape no longer cancels a request you can't see.
+- Approval cards stay up when a subagent or another tool finishes, and go away when the agent stops waiting.
+- Mochi no longer plays the finished sound each time a subagent finishes.
+- Mochi leaves Claude and Codex settings files alone when it can't read them, and keeps Codex's config valid however its features are written. If it can't edit the file safely, Settings tells you what to add.
+- Turning Mochi off for Claude also removes its status line.
+- File links are labeled with the file they actually point to.
+- Calendar's Join button only opens secure meeting links.
+
 ## 1.8.3 — 2026-12-19
 
 ### Fixed
