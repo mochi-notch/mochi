@@ -138,32 +138,56 @@ final class ApprovalCardPolicyTests: XCTestCase {
         coordinator.start { [store] in _ = store.process($0) }
         try await wait { FileManager.default.fileExists(atPath: path) }
 
-        // A real hook process: sends its event, half-closes and waits, until it is killed.
+        // What a waiting hook does: send its event, half-close and wait. Done here rather than in a script,
+        // because a first Python launch can take longer than the test waits.
         let sessionId = UUID().uuidString
-        let hook = Process()
-        hook.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        hook.arguments = ["-I", "-c", """
-        import json, socket, sys
-        s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1])
-        s.sendall(json.dumps(dict(session_id=sys.argv[2], cwd="/tmp", event="PermissionRequest", interactive=True,
-            status="waiting_for_input", tool="Bash", tool_input=dict(command="make"))).encode())
-        s.shutdown(socket.SHUT_WR); s.recv(1)
-        """, path, sessionId]
-        try hook.run()
+        var hook: Int32 = -1
+        defer { if hook >= 0 { close(hook) } }
+        // The path exists a moment before the server listens on it.
+        try await wait { hook = Self.connect(to: path); return hook >= 0 }
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "session_id": sessionId, "cwd": "/tmp", "event": "PermissionRequest", "interactive": true,
+            "status": "waiting_for_input", "tool": "Bash", "tool_input": ["command": "make"],
+        ])
+        XCTAssertEqual(payload.withUnsafeBytes { write(hook, $0.baseAddress, $0.count) }, payload.count)
+        shutdown(hook, SHUT_WR)
         let key = ProviderSessionKey(provider: .claude, rawSessionId: sessionId)
         try await wait { self.store.session(for: key)?.pendingQuestions.isEmpty == false }
         try await Task.sleep(for: .milliseconds(200))
         let session = try XCTUnwrap(store.session(for: key))
         XCTAssertFalse(session.pendingQuestions.isEmpty)
 
-        hook.terminate()
+        close(hook)
+        hook = -1
 
         try await wait { session.pendingQuestions.isEmpty }
     }
 
     private func wait(for condition: () -> Bool, line: UInt = #line) async throws {
-        for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(condition(), line: line)
+        for _ in 0..<500 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out waiting", line: line)
+    }
+
+    /// A connected socket, or -1.
+    private static func connect(to path: String) -> Int32 {
+        let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { return -1 }
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path.utf8) }
+        let result = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        guard result == 0 else {
+            close(descriptor)
+            return -1
+        }
+        return descriptor
     }
 
     func testANewCardIgnoresAllowUntilArmed() {
