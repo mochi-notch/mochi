@@ -114,6 +114,26 @@ final class ClaudeUsageAccountTests: XCTestCase {
         )
     }
 
+    /// Claude Code's status line only saves the default account's numbers.
+    func testOnlyTheDefaultAccountReadsTheLocalSnapshot() {
+        let local = ClaudeStatusLineUsage.Snapshot(
+            session: QuotaPeriod(utilization: 11, resetDate: nil),
+            weekly: QuotaPeriod(utilization: 27, resetDate: nil),
+            savedAt: Date()
+        )
+        func service(for account: ClaudeUsageAccount) -> ClaudeUsageService {
+            ClaudeUsageService(dependencies: .live(for: account, defaults: defaults, readStatusLineUsage: { local }))
+        }
+        let standard = service(for: .default)
+        let work = service(for: Self.workAccount)
+
+        XCTAssertTrue(standard.applyLocalStatusLineUsage())
+        XCTAssertEqual(standard.currentUsage?.usagePercentage, 11)
+        XCTAssertFalse(work.applyLocalStatusLineUsage())
+        XCTAssertNil(work.currentUsage)
+        XCTAssertNil(work.currentWeeklyUsage)
+    }
+
     func testRecoverySnapshotsAreKeptPerAccount() {
         dependencies(for: Self.workAccount).saveRecoverySnapshot(snapshot(headersFallbackActive: true))
 

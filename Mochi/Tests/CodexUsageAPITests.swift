@@ -125,6 +125,30 @@ final class CodexUsageAPITests: XCTestCase {
         XCTAssertEqual(usage.weekly?.usagePercentage, 9)
     }
 
+    func testWindowLengthDecidesSessionAndWeeklyWhenWeeklyResetsFirst() throws {
+        let data = Data("""
+        { "rate_limit": {
+            "primary_window": { "used_percent": 11, "limit_window_seconds": 18000, "reset_at": 9000 },
+            "secondary_window": { "used_percent": 27, "limit_window_seconds": 604800, "reset_at": 5000 }
+        } }
+        """.utf8)
+        let response = try JSONDecoder().decode(CodexUsageAPIResponse.self, from: data)
+
+        let usage = CodexUsageAPI.usage(from: response, now: Date(timeIntervalSince1970: 1_000))
+
+        XCTAssertEqual(usage.session?.usagePercentage, 11)
+        XCTAssertEqual(usage.weekly?.usagePercentage, 27)
+    }
+
+    func testAuthFileFollowsCodexHome() {
+        let standard = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/auth.json").path
+
+        XCTAssertEqual(CodexUsageAPI.authFileURL(environment: ["CODEX_HOME": "/tmp/codex-work"]).path, "/tmp/codex-work/auth.json")
+        XCTAssertEqual(CodexUsageAPI.authFileURL(environment: [:]).path, standard)
+        XCTAssertEqual(CodexUsageAPI.authFileURL(environment: ["CODEX_HOME": ""]).path, standard)
+        XCTAssertEqual(CodexUsageAPI.authFileURL(environment: ["CODEX_HOME": "relative"]).path, standard)
+    }
+
     func testUsageClassifiesSizedAndSingleWindows() throws {
         let cases: [(String, Int?, Int?)] = [
             (#"{"primary_window":{"used_percent":11,"window_minutes":300,"reset_at":5000},"secondary_window":{"used_percent":27,"window_minutes":10080,"reset_at":8000}}"#, 11, 27),

@@ -77,6 +77,37 @@ final class EmotionAnalysisBaseURLTests: XCTestCase {
         XCTAssertNil(EmotionAnalysisProvider.openAI.endpointURL(fromBaseURL: "https://exa mple.com"))
     }
 
+    func testEndpointURLRejectsUnencryptedAddressesOffThisMac() {
+        for address in [
+            "http://example.com", "HTTP://example.com/v1", "http://192.168.1.20:8080", "http://localhost.example.com",
+            "http://127.0.0.1.example.com", "http://127.0.0.1@example.com", "ftp://localhost", "file://localhost/v1",
+        ] {
+            for provider in EmotionAnalysisProvider.allCases {
+                XCTAssertNil(provider.endpointURL(fromBaseURL: address), address)
+                XCTAssertNil(provider.modelsEndpointURL(fromBaseURL: address), address)
+            }
+        }
+        XCTAssertNil(ClaudeSettingsConfig.buildMessagesURL(from: "http://example.com"))
+    }
+
+    func testEndpointURLAcceptsUnencryptedAddressesOnThisMac() {
+        for address in ["http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080", "HTTP://LOCALHOST:8080"] {
+            XCTAssertNotNil(EmotionAnalysisProvider.openAI.endpointURL(fromBaseURL: address), address)
+        }
+        XCTAssertEqual(
+            EmotionAnalysisProvider.openAI.endpointURL(fromBaseURL: "http://localhost:8080"),
+            URL(string: "http://localhost:8080/v1/chat/completions")
+        )
+    }
+
+    func testUnencryptedAddressIsExplained() {
+        XCTAssertEqual(EmotionAnalysisProvider.baseURLError(for: "http://example.com"), .insecureBaseURL)
+        XCTAssertEqual(EmotionAnalysisProvider.baseURLError(for: "https://"), .invalidBaseURL)
+        XCTAssertNil(EmotionAnalysisProvider.baseURLError(for: ""))
+        XCTAssertNil(EmotionAnalysisProvider.baseURLError(for: "http://localhost:8080"))
+        XCTAssertNil(EmotionAnalysisProvider.baseURLError(for: "relay.example.com"))
+    }
+
     @MainActor
     func testApiBaseURLRoundTripIsProviderScoped() {
         AppSettings.setApiBaseURL("https://claude-relay.example.com", for: .claude, in: defaults)

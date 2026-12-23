@@ -22,6 +22,7 @@ struct EmotionAnalysisSettingsView: View {
     /// written back, so leaving a field a locked Keychain loaded empty can't delete the stored key.
     @State private var savedApiKeyInput = ""
     @State private var baseURLInput = AppSettings.apiBaseURL(for: AppSettings.emotionAnalysisProvider) ?? ""
+    @State private var isEnabled = AppSettings.isEmotionAnalysisEnabled
     @State private var isProviderPickerExpanded = false
     @State private var isModelPickerExpanded = false
     @State private var testState: TestState = .idle
@@ -63,7 +64,7 @@ struct EmotionAnalysisSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
-                descriptionSection
+                enabledSection
                 providerSection
                 modelSection
                 apiKeySection
@@ -106,11 +107,27 @@ struct EmotionAnalysisSettingsView: View {
         }
     }
 
-    private var descriptionSection: some View {
-        Text("Prompts are sent to the selected provider for emotion classification.")
-            .panelFont(.footnote)
-            .foregroundColor(TerminalColors.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
+    private var enabledSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: Binding(get: { isEnabled }, set: setEnabled)) {
+                Text("Analyze my prompts for mood")
+                    .panelFont(.body)
+                    .foregroundColor(TerminalColors.primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+
+            Text("When this is on, up to 2,000 characters of each prompt are sent to the provider below. With Claude, if you haven’t saved a key, Mochi uses the one from Claude Code’s settings.")
+                .panelFont(.footnote)
+                .foregroundColor(TerminalColors.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func setEnabled(_ enabled: Bool) {
+        AppSettings.setEmotionAnalysisEnabled(enabled)
+        isEnabled = enabled
     }
 
     private var providerSection: some View {
@@ -207,22 +224,29 @@ struct EmotionAnalysisSettingsView: View {
     }
 
     private var baseURLSection: some View {
-        HStack {
-            Image(systemName: "link")
-                .panelFont(.body)
-                .foregroundColor(TerminalColors.secondaryText)
-                .frame(width: 20)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Image(systemName: "link")
+                    .panelFont(.body)
+                    .foregroundColor(TerminalColors.secondaryText)
+                    .frame(width: 20)
 
-            Text("Base URL")
-                .panelFont(.body)
-                .foregroundColor(TerminalColors.primaryText)
-                .layoutPriority(1)
+                Text("Base URL")
+                    .panelFont(.body)
+                    .foregroundColor(TerminalColors.primaryText)
+                    .layoutPriority(1)
 
-            Spacer(minLength: 12)
+                Spacer(minLength: 12)
 
-            baseURLField
+                baseURLField
+            }
+            .padding(.vertical, SettingsLayout.rowVerticalPadding)
+
+            // Such an address worked before, so say why it stopped.
+            if EmotionAnalysisProvider.baseURLError(for: baseURLInput) == .insecureBaseURL {
+                testDetailText(EmotionAnalysisRequestError.insecureBaseURL.localizedDescription, lineLimit: 3, color: TerminalColors.red)
+            }
         }
-        .padding(.vertical, SettingsLayout.rowVerticalPadding)
     }
 
     private var baseURLField: some View {
@@ -326,10 +350,10 @@ struct EmotionAnalysisSettingsView: View {
         }
     }
 
-    private func testDetailText(_ text: String, lineLimit: Int = 1) -> some View {
+    private func testDetailText(_ text: String, lineLimit: Int = 1, color: Color = TerminalColors.dimmedText) -> some View {
         Text(text)
             .panelFont(.caption)
-            .foregroundColor(TerminalColors.dimmedText)
+            .foregroundColor(color)
             .lineLimit(lineLimit)
             .truncationMode(.tail)
             .fixedSize(horizontal: false, vertical: true)
@@ -465,12 +489,14 @@ struct EmotionAnalysisSettingsView: View {
         guard newProvider != provider else { return }
         saveApiKey(for: provider)
         saveBaseURL(for: provider)
+        AppSettings.keepEmotionAnalysisOffIfUnset(isShownOn: isEnabled)
         provider = newProvider
         AppSettings.emotionAnalysisProvider = newProvider
         model = AppSettings.selectedEmotionAnalysisModel(for: newProvider)
         apiKeyInput = AppSettings.apiKey(for: newProvider) ?? ""
         savedApiKeyInput = apiKeyInput
         baseURLInput = AppSettings.apiBaseURL(for: newProvider) ?? ""
+        isEnabled = AppSettings.isEmotionAnalysisEnabled
         customModelInput = ""
         resetTestState()
         resetCatalogState()
@@ -541,10 +567,12 @@ struct EmotionAnalysisSettingsView: View {
     private func saveApiKey(for provider: EmotionAnalysisProvider) {
         guard Self.isApiKeyEdited(input: apiKeyInput, loaded: savedApiKeyInput) else { return }
         let trimmed = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        AppSettings.keepEmotionAnalysisOffIfUnset(isShownOn: isEnabled)
         // A failed write stays an edit, so the next save tries again.
         if AppSettings.setApiKey(trimmed.isEmpty ? nil : trimmed, for: provider) {
             savedApiKeyInput = trimmed
         }
+        isEnabled = AppSettings.isEmotionAnalysisEnabled
     }
 
     private func saveBaseURL(for provider: EmotionAnalysisProvider) {

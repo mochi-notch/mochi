@@ -12,7 +12,7 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 - One row per session; click a row to open its live activity feed.
 - When Claude Code or Codex asks for permission, the notch drops down with the exact command and **Deny / Always allow / Allow** buttons (Claude orange, Codex blue). It shows the full request and, before you choose *Always allow*, the exact rule that would be saved and where.
 - Claude Code and ChatGPT/Codex usage bars with reset times. Claude usage is read locally from Claude Code's status line.
-- Optional emotion analysis of your prompts (Anthropic, OpenAI or Gemini, with your own API key) so the buddies react to your mood.
+- Optional emotion analysis of your prompts (Anthropic, OpenAI or Gemini) so the buddies react to your mood. It's off until you turn it on in Settings, or stays on if you had already saved an API key before 1.9.0.
 
 **The closed notch**
 - Shows the most important thing going on, in this order: approval needed → volume → timer → agent working → music. Anything else waits as small dots.
@@ -29,7 +29,7 @@ Click **Files** on the right to open the file shelf. You can also drag files ont
 - Hover timing presets and sliders, haptics, and hiding in full-screen apps.
 - Choose what the closed notch shows, glass strength, which calendars to show, and which agents to connect.
 
-Mochi runs on your Mac with no telemetry or analytics. Features that connect to online services include Spotify album art (Apple Music artwork is read locally from the app, with no network request), lyrics from [LRCLIB](https://lrclib.net), provider usage, release update checks via [trymochi.org](https://trymochi.org/api/releases) (falling back to GitHub Releases or `gh` CLI when rate-limited), and optional emotion analysis with your own API key. Google Tasks import is temporarily disabled. See the [Privacy Policy](https://trymochi.org/privacy).
+Mochi runs on your Mac with no telemetry or analytics. Features that connect to online services include Spotify album art (Apple Music artwork is read locally from the app, with no network request), lyrics from [LRCLIB](https://lrclib.net), provider usage, release update checks via [trymochi.org](https://trymochi.org/api/releases) (falling back to GitHub Releases or `gh` CLI when rate-limited), and optional emotion analysis, which sends up to 2,000 characters of each prompt to the provider you pick. It uses the API key you save in Mochi; with Claude and no saved key, it uses the one in Claude Code's settings. Google Tasks import is temporarily disabled. See the [Privacy Policy](https://trymochi.org/privacy).
 
 ## Requirements
 

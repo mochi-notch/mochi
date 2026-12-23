@@ -1106,7 +1106,7 @@ final class ClaudeUsageService {
     /// Returns true when that covered it, so no web request is needed.
     @discardableResult
     func applyLocalStatusLineUsage() -> Bool {
-        guard let snapshot = ClaudeStatusLineUsage.read() else { return false }
+        guard let snapshot = dependencies.readLocalUsage() else { return false }
         if let session = snapshot.session { currentUsage = session }
         if let weekly = snapshot.weekly { currentWeeklyUsage = weekly }
         isConnected = true

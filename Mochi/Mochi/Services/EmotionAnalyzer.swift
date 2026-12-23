@@ -52,7 +52,8 @@ struct ClaudeSettingsConfig {
     nonisolated static func buildMessagesURL(from baseURL: String) -> URL? {
         guard let url = EmotionAnalysisProvider.claude.endpointURL(fromBaseURL: baseURL) else {
             let logger = Logger(subsystem: "com.mktaher.mochi", category: "EmotionAnalyzer")
-            logger.error("Invalid ANTHROPIC_BASE_URL: \(baseURL, privacy: .public)")
+            // The address can carry a password or a private host name.
+            logger.error("Invalid ANTHROPIC_BASE_URL: \(baseURL, privacy: .private)")
             return nil
         }
         return url
@@ -258,7 +259,8 @@ extension EmotionAnalysisProvider {
         let urlString = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
         guard var components = URLComponents(string: urlString),
               let host = components.host,
-              !host.isEmpty else {
+              !host.isEmpty,
+              Self.isProtected(components) else {
             return nil
         }
 
@@ -268,6 +270,30 @@ extension EmotionAnalysisProvider {
             .first { Array(baseComponents.suffix($0)) == Array(endpoint.prefix($0)) } ?? 0
         components.path = "/" + (baseComponents + endpoint.dropFirst(overlap)).joined(separator: "/")
         return components.url
+    }
+
+    /// Every request carries an API key, so plain http is only for a server on this Mac.
+    nonisolated private static func isProtected(_ components: URLComponents) -> Bool {
+        switch components.scheme?.lowercased() {
+        case "https":
+            true
+        case "http":
+            ["localhost", "127.0.0.1", "::1", "[::1]"].contains(components.host?.lowercased() ?? "")
+        default:
+            false
+        }
+    }
+
+    /// Why a base URL can't be used, or nil when it can.
+    nonisolated static func baseURLError(for baseURL: String?) -> EmotionAnalysisRequestError? {
+        guard EmotionAnalysisProvider.claude.endpointURL(fromBaseURL: baseURL) == nil else { return nil }
+        let trimmed = baseURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard let components = URLComponents(string: trimmed),
+              components.scheme?.lowercased() == "http",
+              components.host?.isEmpty == false else {
+            return .invalidBaseURL
+        }
+        return .insecureBaseURL
     }
 
     /// Without this, a base URL of ".../v1/messages" yields ".../v1/messages/v1/models".
@@ -327,6 +353,7 @@ struct EmotionAnalysisTestResult {
 enum EmotionAnalysisRequestError: LocalizedError, Equatable {
     case missingAPIKey(EmotionAnalysisProvider)
     case invalidBaseURL
+    case insecureBaseURL
     case httpStatus(provider: String, statusCode: Int, message: String?)
     case invalidResponse
     case emptyModelCatalog
@@ -338,6 +365,8 @@ enum EmotionAnalysisRequestError: LocalizedError, Equatable {
             String(localized: "Missing \(provider.displayName) API key")
         case .invalidBaseURL:
             String(localized: "Invalid API base URL")
+        case .insecureBaseURL:
+            String(localized: "Use an https:// address. Plain http:// only works for a server on this Mac.")
         case .httpStatus(let provider, let statusCode, let message):
             if let message {
                 String(localized: "\(provider) API returned HTTP \(statusCode): \(message)", comment: "The last argument is the error message the endpoint sent.")
@@ -357,7 +386,7 @@ enum EmotionAnalysisRequestError: LocalizedError, Equatable {
         switch self {
         case .missingAPIKey:
             String(localized: "Missing")
-        case .invalidBaseURL:
+        case .invalidBaseURL, .insecureBaseURL:
             String(localized: "Bad URL")
         case .httpStatus(_, let statusCode, _):
             String(localized: "HTTP \(statusCode)")
@@ -561,7 +590,17 @@ final class EmotionAnalyzer {
     private init() {}
 
     func analyze(_ prompt: String) async -> (emotion: String, intensity: Double)? {
-        await analyze(prompt: prompt, using: resolveProvider())
+        await analyze(prompt, isEnabled: AppSettings.isEmotionAnalysisEnabled, provider: resolveProvider)
+    }
+
+    /// `provider` is only asked for while analysis is on, so nothing reads a key while it is off.
+    func analyze(
+        _ prompt: String,
+        isEnabled: Bool,
+        provider: () -> EmotionAnalysisProviding?
+    ) async -> (emotion: String, intensity: Double)? {
+        guard isEnabled else { return nil }
+        return await analyze(prompt: prompt, using: provider())
     }
 
     func analyze(prompt: String, using provider: EmotionAnalysisProviding?) async -> (emotion: String, intensity: Double)? {
@@ -697,7 +736,7 @@ final class EmotionAnalyzer {
         case .claude:
             if !trimmedKey.isEmpty {
                 guard let apiURL = provider.endpointURL(fromBaseURL: baseURL) else {
-                    throw EmotionAnalysisRequestError.invalidBaseURL
+                    throw EmotionAnalysisProvider.baseURLError(for: baseURL) ?? .invalidBaseURL
                 }
                 return ClaudeEmotionAnalysisProvider(
                     apiURL: apiURL,
@@ -723,7 +762,7 @@ final class EmotionAnalyzer {
             }
 
             guard let apiURL = provider.endpointURL(fromBaseURL: baseURL) else {
-                throw EmotionAnalysisRequestError.invalidBaseURL
+                throw EmotionAnalysisProvider.baseURLError(for: baseURL) ?? .invalidBaseURL
             }
 
             return OpenAIEmotionAnalysisProvider(
@@ -738,7 +777,7 @@ final class EmotionAnalyzer {
             }
 
             guard let modelsURL = provider.endpointURL(fromBaseURL: baseURL) else {
-                throw EmotionAnalysisRequestError.invalidBaseURL
+                throw EmotionAnalysisProvider.baseURLError(for: baseURL) ?? .invalidBaseURL
             }
 
             return GeminiEmotionAnalysisProvider(

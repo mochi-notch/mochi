@@ -1,5 +1,8 @@
 import Combine
 import Foundation
+import os
+
+private let logger = Logger(subsystem: "com.mktaher.mochi", category: "DailyTaskStore")
 
 struct DailyTask: Identifiable, Codable, Equatable {
     enum Urgency {
@@ -55,6 +58,8 @@ final class DailyTaskStore: ObservableObject {
     // Keep the original snapshot for rollback: older builds cannot decode tasks
     // without deadlines. All subsequent changes use the versioned format.
     private static let storageKey = "dailyTasksV2"
+    /// Saved tasks this version couldn't read, kept because the next save replaces the original.
+    private static let unreadableKey = "dailyTasksV2.unreadable"
 
     private let defaults: UserDefaults
     private var dismissedGoogleTasks: Set<String>
@@ -65,6 +70,15 @@ final class DailyTaskStore: ObservableObject {
         dismissedGoogleTasks = Set(defaults.stringArray(forKey: "dismissedGoogleTasks") ?? [])
         tasks = (defaults.data(forKey: Self.storageKey) ?? defaults.data(forKey: "dailyTasks"))
             .flatMap { try? JSONDecoder().decode([DailyTask].self, from: $0) } ?? []
+        keepUnreadableTasks()
+    }
+
+    private func keepUnreadableTasks() {
+        guard let data = defaults.data(forKey: Self.storageKey),
+              (try? JSONDecoder().decode([DailyTask].self, from: data)) == nil else { return }
+        logger.error("Saved tasks could not be read; keeping a copy")
+        guard defaults.object(forKey: Self.unreadableKey) == nil else { return }
+        defaults.set(data, forKey: Self.unreadableKey)
     }
 
     // Unscheduled tasks follow tasks with deadlines; overdue tasks stay visible.

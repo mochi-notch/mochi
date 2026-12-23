@@ -20,6 +20,8 @@ struct ClaudeUsageServiceDependencies {
     var setUsageEnabled: (Bool) -> Void = { AppSettings.isUsageEnabled = $0 }
     var loadExtraUsageObservation: () -> ClaudeExtraUsageObservation? = { AppSettings.claudeExtraUsageObservation }
     var saveExtraUsageObservation: (ClaudeExtraUsageObservation?) -> Void = { AppSettings.claudeExtraUsageObservation = $0 }
+    /// The usage Claude Code saved on this Mac, when it belongs to this account.
+    var readLocalUsage: () -> ClaudeStatusLineUsage.Snapshot? = { nil }
     /// While true, scheduled polls are skipped; the schedule keeps running and wake refreshes at once.
     var isIdleForBackgroundWork: @MainActor () -> Bool = { AnimationVisibility.shared.isIdleForBackgroundWork }
 }
@@ -51,7 +53,8 @@ extension ClaudeUsageServiceDependencies {
         setGlobalUsageEnabled: @escaping (Bool) -> Void = { AppSettings.isUsageEnabled = $0 },
         hasOtherAccountsWithMochi: @escaping () -> Bool = {
             ClaudeAccountStore.hasAccountsWithMochi(besides: ClaudeConfigDirectoryResolver.resolveWithoutProbing())
-        }
+        },
+        readStatusLineUsage: @escaping () -> ClaudeStatusLineUsage.Snapshot? = { ClaudeStatusLineUsage.read() }
     ) -> Self {
         let service = account.credentialsService
         let snapshotKey = storageKey(recoverySnapshotKey, for: account)
@@ -121,6 +124,10 @@ extension ClaudeUsageServiceDependencies {
                 return LiveUsagePollTimer(timer: timer)
             }
         )
+        // Mochi's status line is only installed in ~/.claude, so its numbers are the default account's.
+        if account.storageSuffix == nil {
+            dependencies.readLocalUsage = readStatusLineUsage
+        }
         dependencies.loadExtraUsageObservation = {
             decoded(ClaudeExtraUsageObservation.self, forKey: observationKey, in: defaults)
         }

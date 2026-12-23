@@ -173,6 +173,40 @@ final class DailyTaskStoreTests: XCTestCase {
         }
     }
 
+    func testTasksThatCannotBeReadAreKeptBeforeTheFirstSave() throws {
+        try withStore { _, defaults in
+            let unreadable = Data("[{\"title\":\"from a newer Mochi\"}]".utf8)
+            defaults.set(unreadable, forKey: "dailyTasksV2")
+
+            let store = DailyTaskStore(defaults: defaults)
+            XCTAssertTrue(store.activeTasks.isEmpty)
+            XCTAssertTrue(store.add("New"))
+
+            XCTAssertEqual(defaults.data(forKey: "dailyTasksV2.unreadable"), unreadable)
+            XCTAssertEqual(DailyTaskStore(defaults: defaults).activeTasks.map(\.title), ["New"])
+        }
+    }
+
+    func testAnEarlierUnreadableCopyIsNotOverwritten() throws {
+        try withStore { _, defaults in
+            let first = Data("first".utf8)
+            defaults.set(first, forKey: "dailyTasksV2.unreadable")
+            defaults.set(Data("second".utf8), forKey: "dailyTasksV2")
+
+            XCTAssertTrue(DailyTaskStore(defaults: defaults).add("New"))
+
+            XCTAssertEqual(defaults.data(forKey: "dailyTasksV2.unreadable"), first)
+        }
+    }
+
+    func testReadableTasksLeaveNoUnreadableCopy() throws {
+        try withStore { store, defaults in
+            store.add("Fine")
+            XCTAssertTrue(DailyTaskStore(defaults: defaults).add("Another"))
+            XCTAssertNil(defaults.data(forKey: "dailyTasksV2.unreadable"))
+        }
+    }
+
     func testGoogleDatesStayOnTheirCalendarDayAcrossTimeZonesAndDST() throws {
         XCTAssertEqual(GoogleTaskImport.deadline(day: "2026-03-08", hour: 18, calendar: calendar), date("2026-03-08T22:00:00Z"))
         XCTAssertEqual(GoogleTaskImport.deadline(day: "2026-11-01", hour: 18, calendar: calendar), date("2026-11-01T23:00:00Z"))

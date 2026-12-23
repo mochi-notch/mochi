@@ -37,11 +37,28 @@ final class FileShelfStore: ObservableObject {
     /// How many files the current drag carries, for the "Release to AirDrop · 2 files" label.
     @Published private(set) var dragItemCount = 0
 
-    private let storeURL: URL?
+    /// Files whose drive isn't connected. They stay on the shelf but can't be used until it is.
+    @Published private(set) var unavailableItemIDs: Set<UUID> = []
 
-    init(storeURL: URL? = FileShelfStore.defaultStoreURL) {
+    var availableItems: [Item] { items.filter(isAvailable) }
+
+    private let storeURL: URL?
+    private let isVolumeMounted: (_ volumePath: String) -> Bool
+    private var mountObservers: Set<AnyCancellable> = []
+
+    init(
+        storeURL: URL? = FileShelfStore.defaultStoreURL,
+        isVolumeMounted: @escaping (_ volumePath: String) -> Bool = FileShelfStore.isVolumeMounted,
+        workspaceNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter
+    ) {
         self.storeURL = storeURL
+        self.isVolumeMounted = isVolumeMounted
         load()
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            workspaceNotifications.publisher(for: name)
+                .sink { [weak self] _ in self?.refreshAvailability() }
+                .store(in: &mountObservers)
+        }
     }
 
     nonisolated static var defaultStoreURL: URL? {
@@ -75,6 +92,35 @@ final class FileShelfStore: ObservableObject {
         }
     }
 
+    // MARK: Drives
+
+    func isAvailable(_ item: Item) -> Bool {
+        !unavailableItemIDs.contains(item.id)
+    }
+
+    /// `/Volumes/<name>` for a path on another drive, nil for the startup disk.
+    nonisolated static func externalVolumePath(of path: String) -> String? {
+        let components = URL(fileURLWithPath: path).pathComponents
+        guard components.count >= 3, components[1] == "Volumes" else { return nil }
+        return "/Volumes/" + components[2]
+    }
+
+    nonisolated static func isVolumeMounted(_ volumePath: String) -> Bool {
+        // The startup disk is a link in /Volumes, and an ejected drive can leave an empty folder behind.
+        let url = URL(fileURLWithPath: volumePath, isDirectory: true).resolvingSymlinksInPath()
+        guard let volume = try? url.resourceValues(forKeys: [.volumeURLKey]).volume else { return false }
+        return volume.standardizedFileURL.path == url.standardizedFileURL.path
+    }
+
+    private func isOnUnmountedVolume(_ path: String) -> Bool {
+        Self.externalVolumePath(of: path).map { !isVolumeMounted($0) } ?? false
+    }
+
+    private func refreshAvailability() {
+        let unavailable = Set(items.filter { isOnUnmountedVolume($0.path) }.map(\.id))
+        if unavailableItemIDs != unavailable { unavailableItemIDs = unavailable }
+    }
+
     // MARK: Items
 
     func add(_ urls: [URL]) {
@@ -82,6 +128,7 @@ final class FileShelfStore: ObservableObject {
         var updated = items.filter { !paths.contains($0.path) }
         updated.insert(contentsOf: paths.map { Item(id: UUID(), path: $0) }, at: 0)
         items = Array(updated.prefix(Self.maxItems))
+        refreshAvailability()
         save()
     }
 
@@ -106,10 +153,12 @@ final class FileShelfStore: ObservableObject {
     }
 
     func open(_ item: Item) {
+        guard isAvailable(item) else { return NSSound.beep() }
         NSWorkspace.shared.open(item.url)
     }
 
     func revealInFinder(_ item: Item) {
+        guard isAvailable(item) else { return NSSound.beep() }
         NSWorkspace.shared.activateFileViewerSelecting([item.url])
     }
 
@@ -118,8 +167,10 @@ final class FileShelfStore: ObservableObject {
     private func load() {
         guard let storeURL, let data = try? Data(contentsOf: storeURL),
               let saved = try? JSONDecoder().decode([Item].self, from: data) else { return }
-        // Drop anything that was moved or deleted since.
-        items = saved.filter { FileManager.default.fileExists(atPath: $0.path) }
+        // Drop anything that was moved or deleted since, but not files on a drive that isn't connected:
+        // the next change saves this list, and they would be gone for good.
+        items = saved.filter { isOnUnmountedVolume($0.path) || FileManager.default.fileExists(atPath: $0.path) }
+        refreshAvailability()
     }
 
     private func save() {

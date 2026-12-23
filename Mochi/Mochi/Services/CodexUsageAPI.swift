@@ -45,9 +45,10 @@ nonisolated enum CodexUsageAPI {
 
     static let creditUSDRate = 0.04
 
-    static func authFileURL() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".codex/auth.json")
+    static func authFileURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        let home = environment["CODEX_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0, isDirectory: true) : nil }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true)
+        return home.appendingPathComponent("auth.json")
     }
 
     static func loadAuth() -> CodexAuthRead {
@@ -160,13 +161,20 @@ nonisolated struct CodexUsageAPIResponse: Decodable {
         let usedPercent: Double?
         let resetAt: Double?
         let resetAfterSeconds: Double?
-        let windowMinutes: Double?
+        private let limitWindowSeconds: Double?
+        private let legacyWindowMinutes: Double?
+
+        /// Codex's own client reads `limit_window_seconds`; `window_minutes` covers older responses.
+        var windowMinutes: Double? {
+            limitWindowSeconds.map { $0 / 60 } ?? legacyWindowMinutes
+        }
 
         enum CodingKeys: String, CodingKey {
             case usedPercent = "used_percent"
             case resetAt = "reset_at"
             case resetAfterSeconds = "reset_after_seconds"
-            case windowMinutes = "window_minutes"
+            case limitWindowSeconds = "limit_window_seconds"
+            case legacyWindowMinutes = "window_minutes"
         }
 
         func resetDate(now: Date) -> Date? {

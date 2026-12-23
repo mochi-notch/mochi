@@ -21,6 +21,7 @@ struct AppSettings {
     private static let previousSoundSelectionKey = "previousNotificationSoundSelection"
     private static let isUsageEnabledKey = "isUsageEnabled"
     private static let claudeExtraUsageObservationKey = "claudeExtraUsageObservation"
+    private static let emotionAnalysisEnabledKey = "emotionAnalysisEnabled"
     private static let emotionAnalysisProviderKey = "emotionAnalysisProvider"
     private static let emotionAnalysisClaudeModelKey = "emotionAnalysisClaudeModel"
     private static let emotionAnalysisOpenAIModelKey = "emotionAnalysisOpenAIModel"
@@ -184,6 +185,32 @@ struct AppSettings {
     static var claudeExtraUsageObservation: ClaudeExtraUsageObservation? {
         get { decodedValue(ClaudeExtraUsageObservation.self, forKey: claudeExtraUsageObservationKey) }
         set { setEncodedValue(newValue, forKey: claudeExtraUsageObservationKey) }
+    }
+
+    /// Mood analysis sends prompts to a provider, so it stays off until the user turns it on. Someone who
+    /// saved their own key before the switch existed already chose it, so for them it stays on.
+    static func isEmotionAnalysisEnabled(in defaults: UserDefaults, hasStoredKey: @autoclosure () -> Bool) -> Bool {
+        defaults.object(forKey: emotionAnalysisEnabledKey) as? Bool ?? hasStoredKey()
+    }
+
+    static var isEmotionAnalysisEnabled: Bool {
+        isEmotionAnalysisEnabled(
+            in: .standard,
+            hasStoredKey: EmotionAnalysisCredentials.shared.apiKey(for: emotionAnalysisProvider)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty == false
+        )
+    }
+
+    static func setEmotionAnalysisEnabled(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: emotionAnalysisEnabledKey)
+    }
+
+    /// Call before saving a key or changing provider. Someone who never chose and sees the switch off keeps
+    /// it off; otherwise the new key would turn it on.
+    static func keepEmotionAnalysisOffIfUnset(isShownOn: Bool, in defaults: UserDefaults = .standard) {
+        guard !isShownOn, defaults.object(forKey: emotionAnalysisEnabledKey) == nil else { return }
+        setEmotionAnalysisEnabled(false, in: defaults)
     }
 
     static var emotionAnalysisProvider: EmotionAnalysisProvider {

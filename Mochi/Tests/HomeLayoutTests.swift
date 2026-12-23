@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Mochi
 
@@ -95,5 +96,69 @@ final class FileShelfLayoutTests: XCTestCase {
         store.setDragActive(false)
         XCTAssertNil(store.hoveredZone)
         XCTAssertEqual(store.dragItemCount, 0)
+    }
+
+    @MainActor
+    func testFilesOnAnUnpluggedDriveStayOnTheSavedShelf() throws {
+        try withShelfFile(paths: ["/Volumes/NotMounted-7F3A/a.txt", "/tmp/mochi-missing-\(UUID().uuidString).txt"]) { storeURL, present in
+            let store = FileShelfStore(storeURL: storeURL)
+            XCTAssertEqual(store.items.map(\.path), ["/Volumes/NotMounted-7F3A/a.txt"])
+            XCTAssertFalse(store.isAvailable(store.items[0]))
+
+            store.add([present])
+
+            XCTAssertTrue(store.isAvailable(store.items[0]))
+            let saved = try JSONDecoder().decode([FileShelfStore.Item].self, from: Data(contentsOf: storeURL))
+            XCTAssertEqual(saved.map(\.path), [present.path, "/Volumes/NotMounted-7F3A/a.txt"])
+            XCTAssertEqual(store.availableItems.map(\.path), [present.path])
+        }
+    }
+
+    @MainActor
+    func testFileDeletedFromAConnectedDriveIsDropped() throws {
+        try withShelfFile(paths: ["/Volumes/Backup/gone.txt"]) { storeURL, _ in
+            let store = FileShelfStore(storeURL: storeURL, isVolumeMounted: { _ in true })
+            XCTAssertTrue(store.items.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testFilesBecomeAvailableWhenTheirDriveIsConnected() throws {
+        try withShelfFile(paths: ["/Volumes/Backup/a.txt"]) { storeURL, _ in
+            let center = NotificationCenter()
+            var mounted = false
+            let store = FileShelfStore(storeURL: storeURL, isVolumeMounted: { _ in mounted }, workspaceNotifications: center)
+            XCTAssertFalse(store.isAvailable(store.items[0]))
+
+            mounted = true
+            center.post(name: NSWorkspace.didMountNotification, object: nil)
+            XCTAssertTrue(store.isAvailable(store.items[0]))
+
+            mounted = false
+            center.post(name: NSWorkspace.didUnmountNotification, object: nil)
+            XCTAssertFalse(store.isAvailable(store.items[0]))
+        }
+    }
+
+    func testVolumeNameComesOnlyFromPathsInsideAVolume() {
+        XCTAssertEqual(FileShelfStore.externalVolumePath(of: "/Volumes/My Drive/a/b.txt"), "/Volumes/My Drive")
+        XCTAssertEqual(FileShelfStore.externalVolumePath(of: "/Volumes/My Drive"), "/Volumes/My Drive")
+        XCTAssertNil(FileShelfStore.externalVolumePath(of: "/Volumes"))
+        XCTAssertNil(FileShelfStore.externalVolumePath(of: "/Users/me/Volumes/a.txt"))
+        XCTAssertNil(FileShelfStore.externalVolumePath(of: "/VolumesOther/a.txt"))
+    }
+
+    /// Runs `body` with a saved shelf of `paths` and a file that exists.
+    @MainActor
+    private func withShelfFile(paths: [String], _ body: (URL, URL) throws -> Void) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FileShelf-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let storeURL = folder.appendingPathComponent("shelf.json")
+        let items = paths.map { FileShelfStore.Item(id: UUID(), path: $0) }
+        try JSONEncoder().encode(items).write(to: storeURL)
+        let present = folder.appendingPathComponent("present.txt").standardizedFileURL
+        try Data("hi".utf8).write(to: present)
+        try body(storeURL, present)
     }
 }

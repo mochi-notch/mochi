@@ -81,7 +81,7 @@ final class ModelCatalogService {
         }
 
         guard let url = provider.modelsEndpointURL(fromBaseURL: baseURL) else {
-            throw EmotionAnalysisRequestError.invalidBaseURL
+            throw EmotionAnalysisProvider.baseURLError(for: baseURL) ?? .invalidBaseURL
         }
 
         var request = URLRequest(url: url)

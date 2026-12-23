@@ -7,6 +7,19 @@ final class ApprovalCardPolicyTests: XCTestCase {
     private let broker = HookInteractionResponseBroker.shared
     private let shownAt = Date(timeIntervalSince1970: 0)
 
+    override func setUp() async throws {
+        try await super.setUp()
+        // Keep session tests away from the real Claude config folders and last-used mascot preference.
+        store.setClaudeAccountObserverForTesting { _, _ in }
+        store.setLastUsedProviderRecorderForTesting { _ in }
+    }
+
+    override func tearDown() async throws {
+        Array(store.sessions.keys).forEach { store.dismissSession($0) }
+        store.resetTestingHooks()
+        try await super.tearDown()
+    }
+
     private func ask(_ sessionId: String, command: String, requestId: String) -> SessionData {
         broker.registerRequest(requestId)
         return store.process(HookEvent(

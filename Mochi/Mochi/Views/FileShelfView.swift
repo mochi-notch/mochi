@@ -62,8 +62,9 @@ struct FileShelfView: View {
                             .panelFont(.caption, weight: .semibold)
                         Spacer()
                         textButton(String(localized: "AirDrop all"), emphasized: true) {
-                            store.airDrop(store.items.map(\.url))
+                            store.airDrop(store.availableItems.map(\.url))
                         }
+                        .disabled(store.availableItems.isEmpty)
                         textButton(String(localized: "Clear"), emphasized: false) { store.clear() }
                     }
                     .frame(height: Self.shelfHeaderHeight)
@@ -124,9 +125,13 @@ struct FileShelfView: View {
         case .activate:
             if let current { store.open(items[current]) }
         case .quickLook:
-            let index = current ?? 0
-            selectedItemId = items[index].id
-            ShelfQuickLook.shared.toggle(urls: items.map(\.url), index: index)
+            let item = items[current ?? 0]
+            selectedItemId = item.id
+            let previewable = store.availableItems
+            ShelfQuickLook.shared.toggle(
+                urls: previewable.map(\.url),
+                index: previewable.firstIndex { $0.id == item.id } ?? previewable.count
+            )
         case .selectTab, .toggleLyrics:
             break
         }
@@ -134,7 +139,7 @@ struct FileShelfView: View {
 
     /// Keeps an open Quick Look panel on the selected file.
     private func updateQuickLook() {
-        let items = store.items
+        let items = store.availableItems
         guard let id = selectedItemId, let index = items.firstIndex(where: { $0.id == id }) else { return }
         ShelfQuickLook.shared.update(urls: items.map(\.url), index: index)
     }
@@ -211,6 +216,13 @@ private struct ShelfTile: View {
     var onSelect: () -> Void = {}
     @State private var isHovered = false
 
+    private var isAvailable: Bool { store.isAvailable(item) }
+
+    private var unavailableHelp: String? {
+        guard !isAvailable, let volume = FileShelfStore.externalVolumePath(of: item.path) else { return nil }
+        return String(localized: "Connect “\((volume as NSString).lastPathComponent)” to use this file")
+    }
+
     var body: some View {
         VStack(spacing: 5) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
@@ -223,6 +235,7 @@ private struct ShelfTile: View {
                 .truncationMode(.middle)
                 .panelFont(.caption, weight: .medium)
         }
+        .opacity(isAvailable ? 1 : 0.4)
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity)
         .frame(height: FileShelfView.tileHeight)
@@ -253,14 +266,18 @@ private struct ShelfTile: View {
         .onTapGesture(count: 2) { store.open(item) }
         .simultaneousGesture(TapGesture().onEnded { onSelect() })
         // Drag back out into any app; the file itself never moves.
-        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
+        .onDrag { (isAvailable ? NSItemProvider(contentsOf: item.url) : nil) ?? NSItemProvider() }
         .contextMenu {
-            Button("Open") { store.open(item) }
-            Button("Show in Finder") { store.revealInFinder(item) }
-            Button("AirDrop") { store.airDrop([item.url]) }
+            Group {
+                Button("Open") { store.open(item) }
+                Button("Show in Finder") { store.revealInFinder(item) }
+                Button("AirDrop") { store.airDrop([item.url]) }
+            }
+            .disabled(!isAvailable)
             Divider()
             Button("Remove from Shelf") { store.remove(item) }
         }
-        .help(item.name)
+        .help(unavailableHelp ?? item.name)
+        .accessibilityHint(unavailableHelp ?? "")
     }
 }
