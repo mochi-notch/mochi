@@ -884,7 +884,7 @@ struct NotchContentView: View {
                         sessionStore: sessionStore,
                         usageService: usageService,
                         codexUsageService: CodexUsageService.shared,
-                        usageDetailProvider: usageDetailProvider,
+                        usageDetailProvider: $usageDetailProvider,
                         usageDetailClaudeAccountId: usageDetailClaudeAccountId,
                         showingSessionActivity: $showingSessionActivity,
                         showingUsageDetail: $showingUsageDetail,

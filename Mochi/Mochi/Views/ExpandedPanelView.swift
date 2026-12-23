@@ -24,7 +24,8 @@ struct ExpandedPanelView: View {
     let usageService: ClaudeUsageService
     private var antigravityUsage: AntigravityUsageService { .shared }
     let codexUsageService: CodexUsageService
-    let usageDetailProvider: AgentProvider?
+    /// The provider whose ring or usage bar opened the usage page; nil follows the session in view.
+    @Binding var usageDetailProvider: AgentProvider?
     /// The Claude account whose ring opened the usage page, which can differ from the session in view.
     let usageDetailClaudeAccountId: String?
     @Binding var showingSessionActivity: Bool
@@ -76,7 +77,7 @@ struct ExpandedPanelView: View {
         sessionStore: SessionStore,
         usageService: ClaudeUsageService,
         codexUsageService: CodexUsageService,
-        usageDetailProvider: AgentProvider?,
+        usageDetailProvider: Binding<AgentProvider?>,
         usageDetailClaudeAccountId: String? = nil,
         showingSessionActivity: Binding<Bool>,
         showingUsageDetail: Binding<Bool>,
@@ -108,7 +109,7 @@ struct ExpandedPanelView: View {
         self.sessionStore = sessionStore
         self.usageService = usageService
         self.codexUsageService = codexUsageService
-        self.usageDetailProvider = usageDetailProvider
+        _usageDetailProvider = usageDetailProvider
         self.usageDetailClaudeAccountId = usageDetailClaudeAccountId
         _showingSessionActivity = showingSessionActivity
         _showingUsageDetail = showingUsageDetail
@@ -625,6 +626,7 @@ struct ExpandedPanelView: View {
                 onOpenDetail: hasUsageDetailData ? {
                     withAnimation(MochiMotion.panel) {
                         isActivityCollapsed = false
+                        usageDetailProvider = state.provider
                         showingUsageDetail = true
                     }
                 } : nil,
