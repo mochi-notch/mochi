@@ -43,6 +43,8 @@ output = {
     'tool_input': input_data.get('tool_input') if isinstance(input_data.get('tool_input'), dict) else None,
     'tool_use_id': input_data.get('tool_use_id'),
     'interactive': True,
+    # Which login this session uses: each Codex account has its own home.
+    'codex_home': os.environ.get('CODEX_HOME') or os.path.expanduser('~/.codex'),
 }
 
 def process_table():

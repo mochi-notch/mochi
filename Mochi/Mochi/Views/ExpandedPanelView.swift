@@ -141,6 +141,27 @@ struct ExpandedPanelView: View {
         ClaudeUsageServices.shared.service(forSession: usageContextSession) ?? usageService
     }
 
+    /// The Codex usage for the account being looked at, else the most recently active one.
+    private var activeCodexUsage: CodexUsageService {
+        let accounts = CodexAccountStore.shared
+        guard let account = accounts.account(forSession: usageContextSession), !account.isDefault else {
+            return codexUsageService
+        }
+        return accounts.service(for: account)
+    }
+
+    private var codexAccountUsages: [UsageDetailView.CodexAccountUsage] {
+        let accounts = CodexAccountStore.shared
+        return accounts.accounts.map { account in
+            UsageDetailView.CodexAccountUsage(
+                id: account.id,
+                name: account.name,
+                color: account.color.color,
+                usage: account.isDefault ? codexUsageService : accounts.service(for: account)
+            )
+        }
+    }
+
     private var claudeAccountUsages: [UsageDetailView.ClaudeAccountUsage] {
         let accounts = ClaudeAccountStore.shared
         return accounts.accounts.filter(\.isMochiEnabled).map { account in
@@ -177,7 +198,7 @@ struct ExpandedPanelView: View {
 
     private var hasUsageDetailData: Bool {
         usageService.hasUsageData || claudeUsageService.hasUsageData
-            || codexUsageService.hasUsageData || antigravityUsage.hasData
+            || codexUsageService.hasUsageData || CodexAccountStore.shared.hasUsageData || antigravityUsage.hasData
             || hasClaudeCostData || !CostHistoryStore.sharedCodex.buckets.isEmpty
     }
 
@@ -273,23 +294,24 @@ struct ExpandedPanelView: View {
 
         let codexPeriod = Self.effectiveMainUsagePeriod(
             for: period,
-            sessionUsage: codexUsageService.currentUsage,
-            weeklyUsage: codexUsageService.currentWeeklyUsage
+            sessionUsage: activeCodexUsage.currentUsage,
+            weeklyUsage: activeCodexUsage.currentWeeklyUsage
         )
         let codex = includesCodex ? SharedUsageBarState(
             provider: .codex,
             usage: Self.mainUsage(
                 for: codexPeriod,
-                sessionUsage: codexUsageService.currentUsage,
-                weeklyUsage: codexUsageService.currentWeeklyUsage
+                sessionUsage: activeCodexUsage.currentUsage,
+                weeklyUsage: activeCodexUsage.currentWeeklyUsage
             ),
             isUsingExtraUsage: false,
             isLoading: false,
             error: nil,
-            statusMessage: codexUsageService.hasUnlimitedCredits && codexUsageService.displayUsage == nil
+            statusMessage: activeCodexUsage.hasUnlimitedCredits && activeCodexUsage.displayUsage == nil
                 ? String(localized: "No spending cap") : nil,
-            isStale: codexUsageService.isUsageStale,
+            isStale: activeCodexUsage.isUsageStale,
             recoveryAction: .none,
+            accountName: CodexAccountStore.shared.accountName(forSession: usageContextSession),
             period: codexPeriod
         ) : nil
 
@@ -428,7 +450,9 @@ struct ExpandedPanelView: View {
                 claudeAccounts: claudeAccountUsages,
                 // Opens on the account whose ring or usage bar led here.
                 initialClaudeAccountId: usageDetailClaudeAccountId
-                    ?? ClaudeUsageServices.shared.account(forSession: usageContextSession)?.id
+                    ?? ClaudeUsageServices.shared.account(forSession: usageContextSession)?.id,
+                codexAccounts: codexAccountUsages,
+                initialCodexAccountId: CodexAccountStore.shared.account(forSession: usageContextSession)?.id
             )
             .padding(.horizontal, 12)
             .padding(.top, 8)
@@ -474,7 +498,7 @@ struct ExpandedPanelView: View {
 
     private func hasUnlimitedUsage(provider: AgentProvider) -> Bool {
         switch provider {
-        case .codex: codexUsageService.hasUnlimitedCredits
+        case .codex: activeCodexUsage.hasUnlimitedCredits
         case .claude, .gemini: false
         }
     }
@@ -511,24 +535,25 @@ struct ExpandedPanelView: View {
     private var pinnedChatGPTUsageState: SharedUsageBarState {
         let period = Self.effectiveMainUsagePeriod(
             for: mainUsageBarPeriod,
-            sessionUsage: codexUsageService.currentUsage,
-            weeklyUsage: codexUsageService.currentWeeklyUsage
+            sessionUsage: activeCodexUsage.currentUsage,
+            weeklyUsage: activeCodexUsage.currentWeeklyUsage
         )
         return SharedUsageBarState(
             provider: .codex,
             usage: Self.mainUsage(
                 for: period,
-                sessionUsage: codexUsageService.currentUsage,
-                weeklyUsage: codexUsageService.currentWeeklyUsage
+                sessionUsage: activeCodexUsage.currentUsage,
+                weeklyUsage: activeCodexUsage.currentWeeklyUsage
             ),
             isUsingExtraUsage: false,
             isLoading: false,
             error: nil,
-            statusMessage: codexUsageService.hasUnlimitedCredits && codexUsageService.displayUsage == nil
+            statusMessage: activeCodexUsage.hasUnlimitedCredits && activeCodexUsage.displayUsage == nil
                 ? String(localized: "No spending cap") : nil,
-            isStale: codexUsageService.isUsageStale,
+            isStale: activeCodexUsage.isUsageStale,
             recoveryAction: .none,
             labelOverride: String(localized: "ChatGPT"),
+            accountName: CodexAccountStore.shared.accountName(forSession: usageContextSession),
             period: period
         )
     }

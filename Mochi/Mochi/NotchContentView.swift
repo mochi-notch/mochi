@@ -368,10 +368,17 @@ struct NotchContentView: View {
         ClaudeUsageServices.shared.service(forSession: collapsedSpriteSession ?? activeSession) ?? usageService
     }
 
+    private var ringCodexUsageService: CodexUsageService {
+        let session = collapsedSpriteSession ?? activeSession
+        let accounts = CodexAccountStore.shared
+        guard let account = accounts.account(forSession: session), !account.isDefault else { return codexUsageService }
+        return accounts.service(for: account)
+    }
+
     private var ringIsStale: Bool {
         switch ringProvider {
         case .claude: ringClaudeUsageService.isUsageStale
-        case .codex: codexUsageService.isUsageStale
+        case .codex: ringCodexUsageService.isUsageStale
         case .gemini: AntigravityUsageService.shared.isStale
         }
     }
@@ -381,9 +388,9 @@ struct NotchContentView: View {
             isUsageEnabled: AppSettings.isUsageEnabled,
             provider: ringProvider,
             claudeUsage: ringClaudeUsageService.currentUsage,
-            codexSessionUsage: codexUsageService.currentUsage,
-            codexWeeklyUsage: codexUsageService.currentWeeklyUsage,
-            codexHasUnlimitedCredits: codexUsageService.hasUnlimitedCredits,
+            codexSessionUsage: ringCodexUsageService.currentUsage,
+            codexWeeklyUsage: ringCodexUsageService.currentWeeklyUsage,
+            codexHasUnlimitedCredits: ringCodexUsageService.hasUnlimitedCredits,
             geminiUsage: AntigravityUsageService.shared.sessionUsage ?? AntigravityUsageService.shared.primaryUsage
         )
     }

@@ -1,0 +1,92 @@
+import XCTest
+@testable import Mochi
+
+@MainActor
+final class CodexAccountStoreTests: XCTestCase {
+    private var home: URL!
+
+    override func setUpWithError() throws {
+        home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CodexAccountStoreTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: home)
+    }
+
+    @discardableResult
+    private func signIn(_ folder: String, account: String) throws -> URL {
+        let directory = home.appendingPathComponent(folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(#"{"tokens":{"access_token":"token-\#(account)","account_id":"\#(account)"}}"#.utf8)
+            .write(to: directory.appendingPathComponent("auth.json"))
+        return directory
+    }
+
+    private func makeStore() -> CodexAccountStore {
+        func signedOutService() -> CodexUsageService {
+            CodexUsageService(dependencies: CodexUsageServiceDependencies(
+                loadAuth: { .signedOut }, fetchAPIUsage: { _ in nil }, now: { Date() }
+            ))
+        }
+        return CodexAccountStore(
+            home: home,
+            defaultHome: home.appendingPathComponent(".codex", isDirectory: true),
+            defaultService: signedOutService(),
+            makeService: { _ in signedOutService() }
+        )
+    }
+
+    private func writeT3Settings(_ json: String) throws {
+        let directory = home.appendingPathComponent(".t3/userdata", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: directory.appendingPathComponent("settings.json"))
+    }
+
+    func testFindsEachLoginOnceAndNamesItAsT3Does() throws {
+        try signIn(".codex", account: "personal")
+        try signIn(".codex_business", account: "business")
+        try signIn(".codex-copy", account: "personal")
+        try writeT3Settings(#"""
+        {"providerInstances":{"codex_business":{"driver":"codex","displayName":"Codex Work Team",
+        "config":{"homePath":"~/.codex","shadowHomePath":"~/.codex_business"}}}}
+        """#)
+        let store = makeStore()
+
+        store.refreshAccounts()
+
+        XCTAssertEqual(store.accounts.map(\.id), ["personal", "business"])
+        XCTAssertEqual(store.accounts.map(\.name), ["Default", "Work Team"])
+        XCTAssertEqual(store.accounts.map(\.isDefault), [true, false])
+        XCTAssertNotEqual(store.accounts[0].color, store.accounts[1].color)
+    }
+
+    func testSessionHomePicksTheAccountAndBecomesTheFallback() throws {
+        let personal = try signIn(".codex", account: "personal")
+        let business = try signIn(".codex_business", account: "business")
+        let store = makeStore()
+        store.refreshAccounts()
+        XCTAssertEqual(store.account(forSession: nil)?.id, "personal")
+
+        store.noteSession(home: business.path)
+        XCTAssertEqual(store.account(forSession: nil)?.name, "Business")
+
+        let session = SessionData(sessionId: "s", provider: .codex, cwd: "/tmp")
+        session.updateCodexAccount(home: personal.path)
+        XCTAssertEqual(store.account(forSession: session)?.id, "personal")
+    }
+
+    func testAHomeFoundThroughASessionIsAdded() throws {
+        try signIn(".codex", account: "personal")
+        let store = makeStore()
+        store.refreshAccounts()
+        XCTAssertFalse(store.showsAccountNames)
+
+        let elsewhere = try signIn("work-codex", account: "work")
+        store.noteSession(home: elsewhere.path)
+
+        XCTAssertEqual(store.accounts.map(\.id), ["personal", "work"])
+        XCTAssertEqual(store.account(forSession: nil)?.id, "work")
+    }
+}

@@ -148,8 +148,8 @@ final class NotchPanelManager {
                 isUsageEnabled: AppSettings.isUsageEnabled,
                 provider: AppSettings.lastUsedAgentProvider,
                 claudeUsage: (ClaudeUsageServices.shared.service(forSession: nil) ?? ClaudeUsageService.shared).currentUsage,
-                codexSessionUsage: CodexUsageService.shared.currentUsage,
-                codexWeeklyUsage: CodexUsageService.shared.currentWeeklyUsage
+                codexSessionUsage: CodexAccountStore.shared.service(forSession: nil).currentUsage,
+                codexWeeklyUsage: CodexAccountStore.shared.service(forSession: nil).currentWeeklyUsage
             ) != nil
         },
         mouseLocationProvider: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },

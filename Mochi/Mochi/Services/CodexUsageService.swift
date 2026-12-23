@@ -63,6 +63,13 @@ struct CodexUsageServiceDependencies {
         fetchAPIUsage: { await CodexUsageAPIClient.fetchLive(auth: $0) },
         now: { Date() }
     )
+
+    /// Another account's login, read from its own home.
+    static func live(authFile: URL) -> CodexUsageServiceDependencies {
+        var dependencies = live
+        dependencies.loadAuth = { CodexUsageAPI.loadAuth(from: authFile) }
+        return dependencies
+    }
 }
 
 nonisolated enum CodexUsageAPIClient {

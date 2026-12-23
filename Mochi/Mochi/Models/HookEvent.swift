@@ -58,6 +58,7 @@ struct AgentHookEnvelope: Decodable, Sendable {
     let claudeConfigDir: String?
     let codexProcessId: Int?
     let codexOrigin: CodexOrigin?
+    let codexHome: String?
     let hasAttachments: Bool?
     let antigravityStatus: AntigravityStatus?
     let lastAssistantMessage: String?
@@ -77,6 +78,7 @@ struct AgentHookEnvelope: Decodable, Sendable {
         case claudeConfigDir = "claude_config_dir"
         case codexProcessId = "codex_process_id"
         case codexOrigin = "codex_origin"
+        case codexHome = "codex_home"
         case hasAttachments = "has_attachments"
         case antigravityStatus = "antigravity_status"
         case lastAssistantMessage = "last_assistant_message"
@@ -102,6 +104,7 @@ struct AgentHookEnvelope: Decodable, Sendable {
         claudeConfigDir = try container.decodeIfPresent(String.self, forKey: .claudeConfigDir)
         codexProcessId = try container.decodeIfPresent(Int.self, forKey: .codexProcessId)
         codexOrigin = try container.decodeIfPresent(CodexOrigin.self, forKey: .codexOrigin)
+        codexHome = try container.decodeIfPresent(String.self, forKey: .codexHome)
         hasAttachments = try container.decodeIfPresent(Bool.self, forKey: .hasAttachments)
         antigravityStatus = try container.decodeIfPresent(AntigravityStatus.self, forKey: .antigravityStatus)
         lastAssistantMessage = try container.decodeIfPresent(String.self, forKey: .lastAssistantMessage)
@@ -130,6 +133,7 @@ struct HookEvent: Sendable {
     let claudeConfigDir: String?
     let codexProcessId: Int?
     let codexOrigin: CodexOrigin?
+    let codexHome: String?
     let antigravityStatus: AntigravityStatus?
     let lastAssistantMessage: String?
     let interactionRequestId: String?
@@ -168,6 +172,7 @@ struct HookEvent: Sendable {
         claudeConfigDir: String? = nil,
         codexProcessId: Int? = nil,
         codexOrigin: CodexOrigin? = nil,
+        codexHome: String? = nil,
         lastAssistantMessage: String? = nil,
         interactionRequestId: String? = nil,
         antigravityStatus: AntigravityStatus? = nil,
@@ -197,6 +202,7 @@ struct HookEvent: Sendable {
         self.claudeConfigDir = claudeConfigDir
         self.codexProcessId = codexProcessId
         self.codexOrigin = codexOrigin
+        self.codexHome = codexHome
         self.antigravityStatus = antigravityStatus
         self.lastAssistantMessage = lastAssistantMessage
         self.interactionRequestId = interactionRequestId

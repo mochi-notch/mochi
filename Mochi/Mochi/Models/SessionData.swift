@@ -65,6 +65,8 @@ final class SessionData: Identifiable {
     private(set) var claudeProcessId: Int?
     /// Raw `CLAUDE_CONFIG_DIR` the session ran with; nil for the default Claude account.
     private(set) var claudeConfigDir: String?
+    /// The `CODEX_HOME` the session reported, which names the account it runs under.
+    private(set) var codexHome: String?
     /// The session's Claude config directory on disk; nil when unknown.
     private(set) var claudeConfigDirectory: URL?
     private(set) var codexProcessId: Int?
@@ -369,6 +371,11 @@ final class SessionData: Identifiable {
 
     func updateGitPullRequest(_ pullRequest: GitPullRequest?) {
         gitPullRequest = pullRequest
+    }
+
+    func updateCodexAccount(home: String?) {
+        guard provider == .codex, let home else { return }
+        codexHome = home
     }
 
     func updateClaudeAccount(configDir: String?, transcriptPath: String?) {

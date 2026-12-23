@@ -44,6 +44,9 @@ final class SessionStore {
     private var noteClaudeAccountSession: @MainActor (URL?, String?) -> Void = { directory, configDir in
         ClaudeAccountStore.shared.noteSession(directory: directory, rawConfigDir: configDir)
     }
+    private var noteCodexAccountSession: @MainActor (String) -> Void = { home in
+        CodexAccountStore.shared.noteSession(home: home)
+    }
     private var recordLastUsedProvider: @MainActor (AgentProvider) -> Void = SessionStore.persistLastUsedProvider
     // T3 Code names a thread about a second after its first reply; reading again after a reply catches that.
     private static let defaultClaudeSessionNameRecheckDelay: Duration = .seconds(3)
@@ -241,6 +244,10 @@ final class SessionStore {
             noteClaudeAccountSession(session.claudeConfigDirectory, session.claudeConfigDir)
         }
         session.updateCodexRuntime(processId: event.codexProcessId, origin: event.codexOrigin)
+        session.updateCodexAccount(home: event.codexHome)
+        if event.provider == .codex, let codexHome = event.codexHome {
+            noteCodexAccountSession(codexHome)
+        }
         if event.claudeProcessId != nil, let processId = session.claudeProcessId {
             refreshClaudeSessionName(for: session, sessionKey: event.sessionKey, processId: processId)
         } else if event.event == .stop, let processId = session.claudeProcessId {
@@ -978,6 +985,9 @@ final class SessionStore {
         claudeSessionNameRecheckDelay = Self.defaultClaudeSessionNameRecheckDelay
         noteClaudeAccountSession = { directory, configDir in
             ClaudeAccountStore.shared.noteSession(directory: directory, rawConfigDir: configDir)
+        }
+        noteCodexAccountSession = { home in
+            CodexAccountStore.shared.noteSession(home: home)
         }
         recordLastUsedProvider = Self.persistLastUsedProvider
     }

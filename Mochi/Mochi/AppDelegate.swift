@@ -74,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await ClaudeUsageService.shared.startPolling()
             // Builds the account list after the hooks install, which also starts each other account's usage.
             await ClaudeAccountStore.shared.refreshInBackground()
-            await CodexUsageService.shared.startPolling()
+            await CodexAccountStore.shared.startPolling()
             await AntigravityUsageService.shared.startPolling()
             await CostHistoryStore.shared.start()
             await CostHistoryStore.sharedCodex.start()
@@ -92,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         T3CodeSessionMonitor.shared.stop()
         ClaudeUsageService.shared.stopPolling()
         ClaudeUsageServices.shared.stopPolling()
-        CodexUsageService.shared.stopPolling()
+        CodexAccountStore.shared.stopPolling()
         AntigravityUsageService.shared.stopPolling()
     }
 

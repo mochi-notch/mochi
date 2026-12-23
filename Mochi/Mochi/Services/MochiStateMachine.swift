@@ -47,7 +47,7 @@ final class MochiStateMachine {
         await EmotionAnalyzer.shared.analyze(prompt)
     }
     var onCodexSessionsEnded: () -> Void = {
-        Task { await CodexUsageService.shared.refreshFromAPI() }
+        Task { await CodexAccountStore.shared.refreshUsage() }
     }
     var onExternalHookEvent: ((HookEvent) -> Void)?
 
@@ -686,7 +686,7 @@ final class MochiStateMachine {
             }
             async let metadataUpdates = self.sessionStore.resolveCodexThreadMetadata(requests)
             async let compactionUpdates = self.sessionStore.resolveCodexCompactionSignals(compactionRequests)
-            async let usageRefresh: Void = CodexUsageService.shared.refreshFromAPI()
+            async let usageRefresh: Void = CodexAccountStore.shared.refreshUsage()
             let updates = await metadataUpdates
             let signals = await compactionUpdates
             _ = await usageRefresh
@@ -788,7 +788,7 @@ final class MochiStateMachine {
         sleepRetirementTimer = nil
         emotionDecayInterval = EmotionState.decayInterval
         onCodexSessionsEnded = {
-            Task { await CodexUsageService.shared.refreshFromAPI() }
+            Task { await CodexAccountStore.shared.refreshUsage() }
         }
         onExternalHookEvent = nil
         processMonitorTask?.cancel()

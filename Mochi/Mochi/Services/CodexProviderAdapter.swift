@@ -71,6 +71,7 @@ struct CodexProviderAdapter: AgentProviderAdapter {
             interactive: envelope.interactive ?? true,
             codexProcessId: envelope.codexProcessId,
             codexOrigin: envelope.codexOrigin,
+            codexHome: envelope.codexHome,
             interactionRequestId: MochiPreferences.bool(MochiPreferences.showApprovalInNotchKey, default: true)
                 ? HookInteractionRequest.id(for: envelope) : nil
         )

@@ -51,8 +51,8 @@ nonisolated enum CodexUsageAPI {
         return home.appendingPathComponent("auth.json")
     }
 
-    static func loadAuth() -> CodexAuthRead {
-        guard let data = try? Data(contentsOf: authFileURL()) else { return .unavailable }
+    static func loadAuth(from file: URL = authFileURL()) -> CodexAuthRead {
+        guard let data = try? Data(contentsOf: file) else { return .unavailable }
         return authRead(from: data)
     }
 
