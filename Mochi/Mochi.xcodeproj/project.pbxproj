@@ -343,7 +343,7 @@
 				CODE_SIGN_ENTITLEMENTS = Mochi/Mochi.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = AT5J462NBF;
 				ENABLE_APP_SANDBOX = NO;
@@ -359,8 +359,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.5;
-				INFOPLIST_KEY_MochiReleaseTag = "v1.8.5";
+				MARKETING_VERSION = 1.8.6;
+				INFOPLIST_KEY_MochiReleaseTag = "v1.8.6";
 				PRODUCT_BUNDLE_IDENTIFIER = com.mktaher.mochi;
 				PRODUCT_NAME = Mochi;
 				REGISTER_APP_GROUPS = YES;
@@ -382,7 +382,7 @@
 				CODE_SIGN_ENTITLEMENTS = Mochi/Mochi.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = AT5J462NBF;
 				ENABLE_APP_SANDBOX = NO;
@@ -398,8 +398,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.5;
-				INFOPLIST_KEY_MochiReleaseTag = "v1.8.5";
+				MARKETING_VERSION = 1.8.6;
+				INFOPLIST_KEY_MochiReleaseTag = "v1.8.6";
 				PRODUCT_BUNDLE_IDENTIFIER = com.mktaher.mochi;
 				PRODUCT_NAME = Mochi;
 				REGISTER_APP_GROUPS = YES;
@@ -418,7 +418,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				DEVELOPMENT_TEAM = AT5J462NBF;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -446,7 +446,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				DEVELOPMENT_TEAM = AT5J462NBF;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (

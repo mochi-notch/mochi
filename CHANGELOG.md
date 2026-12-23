@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.8.5 — 2026-12-23
+## 1.8.6 — 2026-12-23
 
 ### Added
 - Usage limits for more than one Codex account. Pick an account on the Codex usage tab; the notch usage bar and ring follow the account your session is using. Accounts set up in T3 Code keep their names.
@@ -11,6 +11,7 @@
 
 ### Fixed
 - Claude sessions in T3 Code no longer show a second mascot.
+- Clicking a usage bar opens that provider's usage instead of another one's.
 - Codex session and weekly limits are no longer mixed up, and usage follows a custom Codex home folder.
 - Claude Code's locally saved usage appears only for the default account.
 - Files on the shelf stay there when their drive is disconnected, and saved tasks that can't be read are backed up.
