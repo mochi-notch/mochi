@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.8.5 — 2026-12-23
+
+### Added
+- Usage limits for more than one Codex account. Pick an account on the Codex usage tab; the notch usage bar and ring follow the account your session is using. Accounts set up in T3 Code keep their names.
+
+### Changed
+- Mood analysis now sends prompts only when you switch it on. It stays on if you already saved a key for your selected provider, and Claude Code's key is used only if you choose it.
+- Provider addresses must use https, except for servers on this Mac.
+
+### Fixed
+- Claude sessions in T3 Code no longer show a second mascot.
+- Codex session and weekly limits are no longer mixed up, and usage follows a custom Codex home folder.
+- Claude Code's locally saved usage appears only for the default account.
+- Files on the shelf stay there when their drive is disconnected, and saved tasks that can't be read are backed up.
+
 ## 1.8.4 — 2026-12-22
 
 ### Changed
