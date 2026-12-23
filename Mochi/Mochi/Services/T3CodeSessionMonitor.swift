@@ -77,11 +77,12 @@ nonisolated enum T3CodeProviderMapper {
         provider: AgentProvider,
         activeProviderThreadId: String?,
         runProviderThreadId: String?,
-        resumeCursorJSON: String?
+        resumeCursorJSON: String?,
+        resolveOpaqueId: (String) -> String? = { _ in nil }
     ) -> String? {
         guard provider == .codex || provider == .claude else { return nil }
-        for candidate in [runProviderThreadId, activeProviderThreadId] {
-            if let extracted = extractNativeThreadId(from: candidate) {
+        for case let candidate? in [runProviderThreadId, activeProviderThreadId] {
+            if let extracted = extractNativeThreadId(from: candidate) ?? resolveOpaqueId(candidate) {
                 return extracted
             }
         }
@@ -172,6 +173,15 @@ nonisolated enum T3CodeSQLiteReader {
           OR lr.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
           OR pr.runtime_request_id IS NOT NULL
       );
+    """
+
+    // Recent T3 builds keep the hook session ID separately from the opaque
+    // provider thread ID. A separate lookup keeps older databases readable.
+    private static let nativeThreadQuery = """
+    SELECT NULLIF(json_extract(payload_json, '$.nativeThreadRef.nativeId'), '')
+    FROM orchestration_v2_projection_provider_threads
+    WHERE provider_thread_id = ? AND thread_id = ?
+      AND json_extract(payload_json, '$.nativeThreadRef.strength') = 'strong';
     """
 
     private static let runToolItemsQuery = """
@@ -283,7 +293,9 @@ nonisolated enum T3CodeSQLiteReader {
             activeProviderThreadId: activeProviderThreadId,
             runProviderThreadId: runProviderThreadId,
             resumeCursorJSON: resumeCursorJSON
-        )
+        ) { providerThreadId in
+            readSingleText(query: nativeThreadQuery, bindings: [providerThreadId, threadId], db: db)
+        }
 
         let toolItems = runId.map { readToolItems(runId: $0, db: db) } ?? []
         let userPrompt = readUserPrompt(threadId: threadId, runId: runId, db: db)

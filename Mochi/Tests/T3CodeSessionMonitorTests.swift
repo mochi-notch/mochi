@@ -147,6 +147,58 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertEqual(codex.pendingRequestKind, "command")
     }
 
+    func testOpaqueClaudeThreadStaysDeduplicatedAcrossTurns() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.createFixtureDatabase(at: url)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        let setup = """
+        CREATE TABLE orchestration_v2_projection_provider_threads (
+            provider_thread_id TEXT PRIMARY KEY, thread_id TEXT, payload_json TEXT
+        );
+        INSERT INTO orchestration_v2_projection_provider_threads VALUES (
+            'provider-thread:opaque', 'thread-agy',
+            '{"nativeThreadRef":{"driver":"claudeAgent","nativeId":"claude-parent","strength":"strong"}}'
+        );
+        UPDATE orchestration_v2_projection_threads SET active_provider_thread_id = 'provider-thread:opaque',
+            default_provider = 'claudeAgent' WHERE thread_id = 'thread-agy';
+        UPDATE orchestration_v2_projection_runs SET provider = 'claudeAgent',
+            provider_thread_id = 'provider-thread:opaque' WHERE run_id = 'run-agy';
+        """
+        XCTAssertEqual(sqlite3_exec(db, setup, nil, nil, nil), SQLITE_OK)
+        var events: [HookEvent] = []
+        var hooked = Set<String>()
+        let monitor = T3CodeSessionMonitor(
+            isServerRunning: { true },
+            hooksEnabled: { $0 == .claude },
+            activeHookSessionIDs: { [.claude: hooked] },
+            sleepRetirementAge: { 120 },
+            hasSessionInStore: { _ in true },
+            now: { Date() },
+            emitEvent: { events.append($0) },
+            updateSessionDetails: { _, _, _, _ in },
+            readSnapshots: { _ in nil }
+        )
+        let first = try XCTUnwrap(T3CodeSQLiteReader.readActiveSnapshots(databaseURL: url))
+        monitor.reconcile(snapshots: first)
+        XCTAssertFalse(events.isEmpty)
+        hooked.insert("claude-parent")
+        monitor.reconcile(snapshots: first)
+        XCTAssertEqual(events.last?.event, .sessionEnded)
+        events.removeAll()
+        let next = """
+        INSERT INTO orchestration_v2_projection_runs VALUES
+            ('next', 'thread-agy', 2, 'claudeAgent', NULL, 'running', '2026-12-07T14:40:00Z', NULL, '{}');
+        """
+        XCTAssertEqual(sqlite3_exec(db, next, nil, nil, nil), SQLITE_OK)
+        let second = try XCTUnwrap(T3CodeSQLiteReader.readActiveSnapshots(databaseURL: url))
+        XCTAssertEqual(second.first { $0.runId == "next" }?.nativeThreadId, "claude-parent")
+        monitor.reconcile(snapshots: second)
+        XCTAssertTrue(events.isEmpty)
+    }
+
     func testMonitorDeduplicatesHookClaimedSessionsAndHandlesLifecycle() {
         let now = Date()
         var emittedEvents: [HookEvent] = []
