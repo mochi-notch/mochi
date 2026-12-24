@@ -23,11 +23,6 @@ nonisolated struct GhSetup: Equatable, Sendable {
     let hostsFileModifiedAt: Date?
 }
 
-nonisolated struct ProcessResult: Equatable, Sendable {
-    let status: Int32
-    let output: Data
-}
-
 nonisolated final class GitPullRequestResolver: @unchecked Sendable {
     static let shared = GitPullRequestResolver()
 
@@ -36,8 +31,6 @@ nonisolated final class GitPullRequestResolver: @unchecked Sendable {
     private static let missCacheMaxLifetime: TimeInterval = 300
     private static let maxFetchAttempts = 3
     private static let ghTimeout: TimeInterval = 10
-    private static let killGrace: TimeInterval = 2
-    private static let eofGrace: TimeInterval = 1
     private static let ghCandidatePaths = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
     private static let ghAuthRequiredExitStatus: Int32 = 4
     // Repositories without a remote HEAD usually still default to one of these.
@@ -232,68 +225,5 @@ nonisolated final class GitPullRequestResolver: @unchecked Sendable {
         default:
             return .noPullRequest
         }
-    }
-
-    /// Returns nil when the process can't launch, runs past `timeout` or is killed by a signal.
-    static func runProcess(executable: String, arguments: [String], cwd: String, timeout: TimeInterval) -> ProcessResult? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        process.currentDirectoryURL = URL(fileURLWithPath: cwd, isDirectory: true)
-
-        let stdoutPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = FileHandle.nullDevice
-
-        let output = LockedDataBuffer()
-        let sawEOF = DispatchSemaphore(value: 0)
-        let exited = DispatchSemaphore(value: 0)
-        stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            if chunk.isEmpty {
-                handle.readabilityHandler = nil
-                sawEOF.signal()
-            } else {
-                output.append(chunk)
-            }
-        }
-        process.terminationHandler = { _ in exited.signal() }
-
-        do {
-            try process.run()
-        } catch {
-            stdoutPipe.fileHandleForReading.readabilityHandler = nil
-            return nil
-        }
-
-        var timedOut = false
-        if exited.wait(timeout: .now() + timeout) == .timedOut {
-            timedOut = true
-            process.terminate()
-            if exited.wait(timeout: .now() + killGrace) == .timedOut {
-                kill(process.processIdentifier, SIGKILL)
-                _ = exited.wait(timeout: .now() + killGrace)
-            }
-        }
-
-        // A child that inherited the pipe can hold the write end open after
-        // the main process exits, so EOF gets a grace period, not a blocking wait.
-        _ = sawEOF.wait(timeout: .now() + eofGrace)
-        stdoutPipe.fileHandleForReading.readabilityHandler = nil
-
-        // A signal's number would otherwise read as an exit status, and signal 4 as gh's auth-required status.
-        guard !timedOut, process.terminationReason == .exit else { return nil }
-        return ProcessResult(status: process.terminationStatus, output: output.data)
-    }
-}
-
-private nonisolated final class LockedDataBuffer: @unchecked Sendable {
-    private let lock = NSLock()
-    private var buffer = Data()
-
-    var data: Data { lock.withLock { buffer } }
-
-    func append(_ chunk: Data) {
-        lock.withLock { buffer.append(chunk) }
     }
 }

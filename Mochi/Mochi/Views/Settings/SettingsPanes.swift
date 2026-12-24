@@ -525,6 +525,8 @@ struct MusicSettingsPane: View {
                     SettingsRowLabel(title: "Lyrics from LRCLIB", symbol: "quote.bubble.fill", tint: Color(nsColor: .systemPurple))
                 }
                 .onChange(of: showLyrics) { _, _ in LyricsService.shared.settingChanged() }
+            } footer: {
+                Text("Lyrics lookups send the song title, artist, album, and length to LRCLIB.")
             }
         }
         .formStyle(.grouped)

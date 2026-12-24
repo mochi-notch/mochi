@@ -72,4 +72,20 @@ final class LyricsServiceTests: XCTestCase {
     func testAppleMusicCacheKeyIsASafeFileName() {
         XCTAssertEqual(LyricsService.cacheKey(for: "applemusic:0123456789ABCDEF"), "applemusic_0123456789ABCDEF")
     }
+
+    func testDiskCacheDropsTheOldestLyricsPastItsLimit() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-lyrics-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (index, name) in ["oldest", "middle", "newest"].enumerated() {
+            let file = folder.appendingPathComponent("\(name).json")
+            try Data(count: 1000).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(index + 1) * 1000)], ofItemAtPath: file.path)
+        }
+        try Data(count: 9000).write(to: folder.appendingPathComponent("not-lyrics.txt"))
+
+        LyricsService.pruneDiskCache(in: folder, toBytes: 2500)
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["middle.json", "newest.json", "not-lyrics.txt"])
+    }
 }

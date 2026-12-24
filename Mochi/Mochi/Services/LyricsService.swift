@@ -112,7 +112,8 @@ final class LyricsService: ObservableObject {
     private let music: MusicService
     private let session: URLSession
     private let cacheDirectory: URL
-    private var memoryCache: [String: CachedLyrics] = [:]
+    private static let diskCacheLimit = 20 * 1024 * 1024
+    private var memoryCache = BoundedCache<String, CachedLyrics>(capacity: 100)
     private var fetchTask: Task<Void, Never>?
     private var trackID: String?
     private var cancellables: Set<AnyCancellable> = []
@@ -298,10 +299,29 @@ final class LyricsService: ObservableObject {
         return try? JSONDecoder().decode(CachedLyrics.self, from: data)
     }
 
+    /// Deletes the lyrics saved longest ago until the rest fit in `limit`.
+    nonisolated static func pruneDiskCache(in directory: URL, toBytes limit: Int) {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))) ?? []
+        let saved = files.filter { $0.pathExtension == "json" }.compactMap { url -> (url: URL, size: Int, date: Date)? in
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
+                  let size = values.fileSize, let date = values.contentModificationDate else { return nil }
+            return (url, size, date)
+        }
+        var total = saved.reduce(0) { $0 + $1.size }
+        for file in saved.sorted(by: { $0.date < $1.date }) where total > limit {
+            guard (try? FileManager.default.removeItem(at: file.url)) != nil else { continue }
+            total -= file.size
+        }
+    }
+
     private func writeDisk(_ cached: CachedLyrics, key: String) {
         do {
             try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
             try JSONEncoder().encode(cached).write(to: fileURL(key: key), options: .atomic)
+            Task.detached(priority: .utility) { [cacheDirectory] in
+                Self.pruneDiskCache(in: cacheDirectory, toBytes: Self.diskCacheLimit)
+            }
         } catch {
             logger.info("Couldn't cache lyrics: \(error.localizedDescription, privacy: .public)")
         }

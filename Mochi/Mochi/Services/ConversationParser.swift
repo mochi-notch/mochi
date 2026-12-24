@@ -137,9 +137,8 @@ actor ConversationParser {
             return Self.emptyResult
         }
         let completeData = newData[newData.startIndex...lastNewline]
-        guard let newContent = String(data: completeData, encoding: .utf8) else {
-            return Self.emptyResult
-        }
+        // One damaged byte must not stop every later line from being read; its own line just fails to parse.
+        let newContent = String(decoding: completeData, as: UTF8.self)
 
         var messages: [AssistantMessage] = []
         var events: [ParsedSessionEvent] = []
@@ -257,7 +256,8 @@ actor ConversationParser {
         defer { try? fileHandle.close() }
 
         let fileSize = (try? fileHandle.seekToEnd()) ?? 0
-        lastFileOffset[stateKey] = fileSize
+        // A line still being written is left for the next read, which would otherwise start in its middle.
+        lastFileOffset[stateKey] = Self.offsetAfterLastNewline(in: fileHandle, upTo: fileSize)
         seenMessageIds[stateKey] = []
         seenEventIds[stateKey] = []
         codexToolCallsById[stateKey] = [:]
@@ -265,12 +265,12 @@ actor ConversationParser {
         guard sessionKey.provider == .claude else { return Self.emptyResult }
         let tailStart = fileSize > Self.positionMarkTailBytes ? fileSize - Self.positionMarkTailBytes : 0
         guard (try? fileHandle.seek(toOffset: tailStart)) != nil,
-              let tail = try? fileHandle.readToEnd(),
-              let tailContent = String(data: tail, encoding: .utf8) else {
+              let tail = try? fileHandle.readToEnd() else {
             return Self.emptyResult
         }
 
-        // A cut-off first line fails to parse and is skipped.
+        // The tail can start inside a line, or inside a character; that first line fails to parse and is skipped.
+        let tailContent = String(decoding: tail, as: UTF8.self)
         var isFastMode: Bool?
         var contextTokens: Int?
         var peakContextTokens: Int?
@@ -300,6 +300,20 @@ actor ConversationParser {
             contextTokens: contextTokens,
             peakContextTokens: peakContextTokens
         )
+    }
+
+    private static func offsetAfterLastNewline(in fileHandle: FileHandle, upTo fileSize: UInt64) -> UInt64 {
+        var end = fileSize
+        while end > 0 {
+            let start = end > positionMarkTailBytes ? end - positionMarkTailBytes : 0
+            guard (try? fileHandle.seek(toOffset: start)) != nil,
+                  let chunk = try? fileHandle.read(upToCount: Int(end - start)), !chunk.isEmpty else { return fileSize }
+            if let newline = chunk.lastIndex(of: newline) {
+                return start + UInt64(newline - chunk.startIndex) + 1
+            }
+            end = start
+        }
+        return 0
     }
 
     /// Streams the transcript from the start and stops at the first main-thread reply above `threshold`.
@@ -558,8 +572,18 @@ actor ConversationParser {
     }
 
     private static func derivedClaudeTranscriptPath(sessionId: String, cwd: String) -> String {
-        let projectDir = cwd.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: "-")
+        // Claude Code names the folder by replacing each UTF-16 unit outside A-Z, a-z and 0-9.
+        let projectDir = String(cwd.utf16.map { unit in
+            UInt8(exactly: unit).map { isASCIILetterOrDigit($0) ? Character(UnicodeScalar($0)) : "-" } ?? "-"
+        })
         return "\(claudeProjectsRootPath)/\(projectDir)/\(sessionId).jsonl"
+    }
+
+    private static func isASCIILetterOrDigit(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "0")...UInt8(ascii: "9"): true
+        default: false
+        }
     }
 
     private static func stateKey(for sessionKey: ProviderSessionKey) -> String {

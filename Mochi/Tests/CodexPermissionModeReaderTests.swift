@@ -220,6 +220,16 @@ final class CodexPermissionModeReaderTests: XCTestCase {
         XCTAssertFalse(reader.requiresManualApproval(forTranscriptAt: rollout.path))
     }
 
+    func testRemembersOnlyTheMostRecentTranscripts() throws {
+        for index in 0..<210 {
+            let file = directory.appendingPathComponent("rollout-\(index).jsonl")
+            try Data((Self.readOnlyTurn + "\n").utf8).write(to: file)
+            XCTAssertEqual(reader.mode(forTranscriptAt: file.path), CodexPermissionMode.readOnly)
+        }
+
+        XCTAssertEqual(reader.cachedEntryCountForTesting, 200)
+    }
+
     private func write(_ lines: [String]) throws {
         try (lines.joined(separator: "\n") + "\n").write(to: rollout, atomically: true, encoding: .utf8)
     }

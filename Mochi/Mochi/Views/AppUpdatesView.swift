@@ -40,7 +40,7 @@ struct AppUpdatesView: View {
                         .buttonStyle(.bordered)
                 }
                 Link("View Release on GitHub", destination: release.html_url)
-                Text("Mochi checks the checksum, app signature, version, and architecture before installing. Certificate-signed apps require the same signing identity. Updates need startup confirmation support or they will roll back automatically.")
+                Text("Mochi checks the checksum, app signature, version, and architecture before installing. Updates must be signed by Mochi’s publisher. Updates need startup confirmation support or they will roll back automatically.")
                     .panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
             }
         }.foregroundStyle(TerminalColors.primaryText)

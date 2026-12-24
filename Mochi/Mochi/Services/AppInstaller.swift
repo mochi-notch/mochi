@@ -7,6 +7,8 @@ nonisolated enum AppInstaller {
         var errorDescription: String? { if case .invalid(let reason) = self { return reason }; return nil }
     }
 
+    static let rollbackPathKey = "updateRollbackPath"
+
     static var updatesDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Mochi/Updates")
     }
@@ -17,21 +19,64 @@ nonisolated enum AppInstaller {
         return current.pathExtension == "app" && folders.contains(current.standardizedFileURL.deletingLastPathComponent())
     }
 
-    static func run(_ executable: String, _ arguments: [String]) throws -> Data {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw Failure.invalid("App verification or staging failed. The installed app was not changed.") }
-        return data
+    private static let copyTimeout: TimeInterval = 120
+
+    static func run(_ executable: String, _ arguments: [String], timeout: TimeInterval = 60) throws -> Data {
+        guard let result = runProcess(executable: executable, arguments: arguments, timeout: timeout),
+              result.status == 0, result.isOutputComplete else {
+            throw Failure.invalid("App verification or staging failed. The installed app was not changed.")
+        }
+        return result.output
     }
 
-    static func validate(_ app: URL, current: URL, expectedVersion: String? = nil) throws {
+    /// What every release is signed with, so an update must be too, even for an installed app that isn't.
+    static let publisherRequirement =
+        #"identifier "com.mktaher.mochi" and anchor apple generic and certificate leaf[subject.OU] = "AT5J462NBF""#
+
+    private static let cleanUpDelay: Duration = .seconds(30)
+
+    /// Clears what earlier updates left behind, after the helper that may have launched this copy is done with it.
+    static func cleanUpAfterLaunch() {
+        let current = Bundle.main.bundleURL
+        guard isApplicationDestination(current) else { return }
+        let launch = Date()
+        Task.detached(priority: .background) {
+            try? await Task.sleep(for: cleanUpDelay)
+            let rollback = UserDefaults.standard.string(forKey: rollbackPathKey).map { URL(fileURLWithPath: $0) }
+            cleanUp(applications: current.deletingLastPathComponent(), updates: updatesDirectory, keeping: rollback, addedBefore: launch)
+        }
+    }
+
+    /// Removes only what the updater names itself. Copies to go back to stay unless `rollback` is there to replace them.
+    static func cleanUp(applications: URL, updates: URL, keeping rollback: URL?, addedBefore cutoff: Date = .distantFuture) {
+        let hasRollback = rollback.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        removeFolders(in: applications, addedBefore: cutoff) { name in
+            if let id = name.between(".Mochi-rollback-", ".app"), isUpdateID(id) {
+                return hasRollback && name != rollback?.lastPathComponent
+            }
+            return [".app", ".app.failed.app"].contains { name.between(".Mochi-", $0).map(isUpdateID) == true }
+        }
+        removeFolders(in: updates, addedBefore: cutoff, where: isUpdateID)
+    }
+
+    private static func removeFolders(in parent: URL, addedBefore cutoff: Date, where isLeftover: (String) -> Bool) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
+        for url in names.filter(isLeftover).map({ parent.appendingPathComponent($0) }) {
+            // The date added, because a copied app keeps the creation date of the one it was copied from.
+            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .addedToDirectoryDateKey]),
+                  values.isDirectory == true, values.isSymbolicLink != true,
+                  let added = values.addedToDirectoryDate, added < cutoff else { continue }
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private static func isUpdateID(_ text: String) -> Bool {
+        UUID(uuidString: text)?.uuidString == text
+    }
+
+    static func validate(
+        _ app: URL, current: URL, expectedVersion: String? = nil, publisher: String = publisherRequirement
+    ) throws {
         guard try app.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true,
               let bundle = Bundle(url: app), bundle.bundleIdentifier == "com.mktaher.mochi",
               let executable = bundle.executableURL, FileManager.default.isExecutableFile(atPath: executable.path) else {
@@ -55,7 +100,17 @@ nonisolated enum AppInstaller {
         let architecture = "x86_64"
         #endif
         _ = try run("/usr/bin/lipo", ["-verify_arch", architecture, executable.path])
-        // A certificate-signed installation must only accept updates satisfying its existing identity.
+        if expectedVersion != nil {
+            var requirement: SecRequirement?
+            var candidate: SecStaticCode?
+            guard SecRequirementCreateWithString(publisher as CFString, [], &requirement) == errSecSuccess,
+                  SecStaticCodeCreateWithPath(app as CFURL, [], &candidate) == errSecSuccess,
+                  let candidate, let requirement,
+                  SecStaticCodeCheckValidity(candidate, [], requirement) == errSecSuccess else {
+                throw Failure.invalid("The update is not signed by Mochi’s publisher. Install it manually only after checking its source.")
+            }
+        }
+        // A certificate-signed installation must only accept copies satisfying its existing identity.
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(current as CFURL, [], &code) == errSecSuccess, let code else { throw Failure.invalid("Could not verify the installed app identity.") }
         var information: CFDictionary?
@@ -98,7 +153,7 @@ nonisolated enum AppInstaller {
             }
             let unpacked = work.appendingPathComponent("Unpacked")
             try fm.createDirectory(at: unpacked, withIntermediateDirectories: true)
-            _ = try run("/usr/bin/ditto", ["-x", "-k", archive.path, unpacked.path])
+            _ = try run("/usr/bin/ditto", ["-x", "-k", archive.path, unpacked.path], timeout: copyTimeout)
             source = unpacked.appendingPathComponent("Mochi.app")
             // Reject links in release archives before using any extracted executable.
             let enumerator = fm.enumerator(at: unpacked, includingPropertiesForKeys: [.isSymbolicLinkKey])
@@ -111,7 +166,7 @@ nonisolated enum AppInstaller {
         else { throw Failure.invalid("Download an update first.") }
         try validate(source, current: current, expectedVersion: expectedVersion)
         let stage = current.deletingLastPathComponent().appendingPathComponent(".Mochi-\(UUID().uuidString).app")
-        _ = try run("/usr/bin/ditto", [source.path, stage.path])
+        _ = try run("/usr/bin/ditto", [source.path, stage.path], timeout: copyTimeout)
         try validate(stage, current: current, expectedVersion: expectedVersion)
         // Backup stays on the same volume so both renames are atomic.
         let backup = current.deletingLastPathComponent().appendingPathComponent(".Mochi-rollback-\(UUID().uuidString).app")
@@ -122,5 +177,13 @@ nonisolated enum AppInstaller {
         guard let path = ProcessInfo.processInfo.environment["MOCHI_UPDATE_RECEIPT"],
               path.hasPrefix(updatesDirectory.path + "/"), URL(fileURLWithPath: path).lastPathComponent == "ready" else { return }
         try? Data("ready".utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+    }
+}
+
+private nonisolated extension String {
+    /// The text between `prefix` and `suffix`, or nil when this isn't all three.
+    func between(_ prefix: String, _ suffix: String) -> String? {
+        guard hasPrefix(prefix), hasSuffix(suffix), count >= prefix.count + suffix.count else { return nil }
+        return String(dropFirst(prefix.count).dropLast(suffix.count))
     }
 }

@@ -115,6 +115,40 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertTrue(monitor.isPollingForTesting)
     }
 
+    func testChangesAreStillNoticedAfterTheDatabaseLogIsReplaced() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-wal-\(UUID().uuidString)")
+        let userdata = home.appendingPathComponent(".t3/userdata")
+        try FileManager.default.createDirectory(at: userdata, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let log = userdata.appendingPathComponent("statev2.sqlite-wal")
+        try Data("old".utf8).write(to: log)
+
+        let checks = OSAllocatedUnfairLock(initialState: 0)
+        let monitor = T3CodeSessionMonitor(
+            homeURL: home,
+            isServerRunning: { checks.withLock { $0 += 1 }; return true },
+            hooksEnabled: { _ in false },
+            readSnapshots: { _ in nil }
+        )
+        monitor.start()
+        defer { monitor.stop() }
+        try await Task.sleep(for: .milliseconds(400))
+
+        let replacement = home.appendingPathComponent("replacement")
+        try Data("new".utf8).write(to: replacement)
+        XCTAssertEqual(rename(replacement.path, log.path), 0)
+        try await Task.sleep(for: .milliseconds(600))
+        let before = checks.withLock { $0 }
+
+        // Writing to the file doesn't touch its folder, so only a watcher on the new file can see it.
+        let handle = try FileHandle(forWritingTo: log)
+        try handle.write(contentsOf: Data("more".utf8))
+        try handle.close()
+        try await Task.sleep(for: .milliseconds(600))
+
+        XCTAssertGreaterThan(checks.withLock { $0 }, before)
+    }
+
     func testSQLiteReaderReadsActiveThreadsToolsAndRequests() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)

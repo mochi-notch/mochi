@@ -82,7 +82,7 @@ struct SetupGuideView: View {
                     .font(.callout).foregroundStyle(.secondary)
                 Toggle("Look Up Lyrics on LRCLIB", isOn: $lyricsEnabled)
                     .onChange(of: lyricsEnabled) { _, _ in LyricsService.shared.settingChanged() }
-                Text("Lyrics lookups send the song title, artist, and album to LRCLIB.").font(.callout).foregroundStyle(.secondary)
+                Text("Lyrics lookups send the song title, artist, album, and length to LRCLIB.").font(.callout).foregroundStyle(.secondary)
             }
         case 3:
             Text("Replace the macOS volume and brightness pop-ups with an indicator inside the notch.")

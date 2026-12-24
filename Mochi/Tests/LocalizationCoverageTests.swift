@@ -20,6 +20,8 @@ final class LocalizationCoverageTests: XCTestCase {
         "Pin panel", "Unpin panel", "Settings",
         "Remove session", "Rename", "Delete", "Save API key", "Use custom model",
         "Previous question", "Next question", "Submit answer",
+        // What a setting sends to an online service:
+        "Lyrics lookups send the song title, artist, album, and length to LRCLIB.",
     ]
     private let targetLocales = ["ja", "zh-Hans", "zh-Hant", "ko", "vi"]
 

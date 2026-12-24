@@ -79,6 +79,64 @@ final class ConversationParserTests: XCTestCase {
         XCTAssertEqual(afterFlush.messages.map(\.text), ["Second reply"])
     }
 
+    func testParseIncrementalReadsLinesAfterAnInvalidByte() async throws {
+        let sessionId = "bad-byte-\(UUID().uuidString)"
+        let reply = assistantLine(uuid: "assistant-1", text: "Still here", model: "claude-opus-4-6")
+        let transcriptPath = try writeTranscript(Data([0xFF, 0x0A]) + Data((reply + "\n").utf8))
+
+        let result = await ConversationParser.shared.parseIncremental(sessionId: sessionId, transcriptPath: transcriptPath)
+        await ConversationParser.shared.resetState(for: sessionId)
+
+        XCTAssertEqual(result.messages.map(\.text), ["Still here"])
+    }
+
+    func testMarkCurrentPositionReadsATailThatStartsInsideACharacter() async throws {
+        let reply = #"{"type":"assistant","uuid":"a","message":{"model":"claude-opus-4-6","usage":{"speed":"fast"},"content":[]}}"# + "\n"
+        // "é" is two bytes, so one of these two lengths puts the start of the 256 KB tail inside one.
+        for padding in ["", "x"] {
+            let sessionId = "split-character-\(UUID().uuidString)"
+            let line = padding + String(repeating: "é", count: 200_000) + "\n"
+            let transcriptPath = try writeTranscript(Data((line + reply).utf8))
+
+            let marked = await ConversationParser.shared.markCurrentPosition(sessionId: sessionId, transcriptPath: transcriptPath)
+            await ConversationParser.shared.resetState(for: sessionId)
+
+            XCTAssertEqual(marked.isFastMode, true, "padding \"\(padding)\"")
+        }
+    }
+
+    func testALineHalfWrittenWhenThePositionIsMarkedIsDeliveredOnceComplete() async throws {
+        let first = assistantLine(uuid: "assistant-first", text: "First reply", model: "claude-opus-4-6")
+        // Longer than the tail that marking reads, so the last line break is further back than that.
+        let second = assistantLine(uuid: "assistant-second", text: String(repeating: "b", count: 600_000), model: "claude-opus-4-6")
+        for writtenBeforeMark in [40, 500_000] {
+            let sessionId = "marked-mid-line-\(UUID().uuidString)"
+            let transcriptPath = try writeTranscript(Data((first + "\n" + second.prefix(writtenBeforeMark)).utf8))
+
+            _ = await ConversationParser.shared.markCurrentPosition(sessionId: sessionId, transcriptPath: transcriptPath)
+            let handle = try XCTUnwrap(FileHandle(forWritingAtPath: transcriptPath))
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data((second.dropFirst(writtenBeforeMark) + "\n").utf8))
+            try handle.close()
+            let result = await ConversationParser.shared.parseIncremental(sessionId: sessionId, transcriptPath: transcriptPath)
+            await ConversationParser.shared.resetState(for: sessionId)
+
+            XCTAssertEqual(result.messages.map(\.id), ["assistant-second"], "\(writtenBeforeMark) bytes written before the mark")
+        }
+    }
+
+    func testDerivedTranscriptPathReplacesEveryCharacterClaudeDoes() {
+        let path = ConversationParser.resolvedTranscriptPath(for: .claude, sessionId: "s", cwd: "/a_b c.d", transcriptPath: nil)
+
+        XCTAssertEqual(path, "\(tempDirectoryURL.path)/-a-b-c-d/s.jsonl")
+    }
+
+    private func writeTranscript(_ data: Data) throws -> String {
+        let url = tempDirectoryURL.appendingPathComponent("\(UUID().uuidString).jsonl")
+        try data.write(to: url)
+        return url.path
+    }
+
     func testParseIncrementalReadsAssistantMessagesFromExplicitTranscriptPath() async throws {
         let sessionId = "transcript-\(UUID().uuidString)"
         let transcriptPath = tempDirectoryURL

@@ -109,6 +109,8 @@ final class AppUpdateServiceTests: XCTestCase {
         }]
         """.utf8)
         var cliCalls: [String] = []
+        let updates = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-updates-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: updates) }
 
         for statusCode in [403, 429] {
             cliCalls.removeAll()
@@ -127,21 +129,24 @@ final class AppUpdateServiceTests: XCTestCase {
                         if endpoint == "repos/mochi-notch/mochi/releases/assets/101" { return archiveBytes }
                         return nil
                     }
-                )
+                ),
+                updatesDirectory: updates
             )
             await service.check()
             XCTAssertEqual(service.release?.tag_name, "v1.8.0")
             XCTAssertTrue(service.isNewer)
             await service.download()
-            XCTAssertNotNil(service.downloadedArchive)
+            let archive = try XCTUnwrap(service.downloadedArchive)
+            addTeardownBlock { try? FileManager.default.removeItem(at: archive.deletingLastPathComponent()) }
+            // Beside the other update files, where the clean-up finds it, and never in Downloads.
+            let folder = archive.deletingLastPathComponent()
+            XCTAssertEqual(folder.deletingLastPathComponent().path, updates.path)
+            XCTAssertNotNil(UUID(uuidString: folder.lastPathComponent))
             XCTAssertEqual(cliCalls, [
                 "repos/mochi-notch/mochi/releases?per_page=100",
                 "repos/mochi-notch/mochi/releases/assets/102",
                 "repos/mochi-notch/mochi/releases/assets/101"
             ])
-            if let archive = service.downloadedArchive {
-                try? FileManager.default.removeItem(at: archive.deletingLastPathComponent())
-            }
         }
     }
 

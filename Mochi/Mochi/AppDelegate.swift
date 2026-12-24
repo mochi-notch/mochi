@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BatteryIndicator.shared.start()
         VolumeKeyInterceptor.shared.applySetting()
         AppInstaller.acknowledgeLaunch()
+        AppInstaller.cleanUpAfterLaunch()
         if setup.shouldPresent { SetupGuideController.shared.show() }
         // Personal build: never contact the original project's update server.
     }

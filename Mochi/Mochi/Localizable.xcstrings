@@ -6733,6 +6733,41 @@
         }
       }
     },
+    "Lyrics lookups send the song title, artist, album, and length to LRCLIB.": {
+      "comment": "Shown under the lyrics setting. LRCLIB is a proper name.",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌詞を検索するとき、曲名、アーティスト、アルバム、曲の長さを LRCLIB に送信します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가사를 찾을 때 곡 제목, 아티스트, 앨범, 곡 길이를 LRCLIB로 보냅니다."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi tìm lời bài hát, Mochi gửi tên bài hát, nghệ sĩ, album và thời lượng đến LRCLIB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找歌词时，会将歌曲名称、艺人、专辑和时长发送给 LRCLIB。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查詢歌詞時，會將歌曲名稱、藝人、專輯和長度傳送給 LRCLIB。"
+          }
+        }
+      }
+    },
     "Main": {
       "comment": "Marks the main display in the screen picker.",
       "localizations": {

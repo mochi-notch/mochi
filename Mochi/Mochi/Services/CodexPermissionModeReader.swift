@@ -45,7 +45,7 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private var cache: [String: CacheEntry] = [:]
+    private var cache = BoundedCache<String, CacheEntry>(capacity: 200)
     private var bytesRead = 0
 
     func mode(forTranscriptAt path: String) -> String? {
@@ -83,6 +83,8 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
         lock.withLock { cache[path] = entry }
         return entry
     }
+
+    var cachedEntryCountForTesting: Int { lock.withLock { cache.count } }
 
     func bytesReadForTesting() -> Int {
         lock.withLock { bytesRead }

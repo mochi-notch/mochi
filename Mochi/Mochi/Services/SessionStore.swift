@@ -794,6 +794,7 @@ final class SessionStore {
                 decision: decision,
                 hookEventName: context.hookEventName,
                 toolInput: context.toolInput,
+                toolInputJSON: context.toolInputJSON,
                 permissionSuggestions: context.permissionSuggestions,
                 provider: context.provider
               ) else {
@@ -861,6 +862,7 @@ final class SessionStore {
                 decision: .deny,
                 hookEventName: context.hookEventName,
                 toolInput: context.toolInput,
+                toolInputJSON: context.toolInputJSON,
                 permissionSuggestions: context.permissionSuggestions,
                 provider: context.provider
             )
@@ -1069,6 +1071,7 @@ final class SessionStore {
             requestId: requestId,
             hookEventName: event.event.rawValue,
             toolInput: event.toolInput,
+            toolInputJSON: event.toolInputJSON,
             permissionSuggestions: event.permissionSuggestions,
             kind: kind,
             tool: event.tool,
@@ -1258,35 +1261,24 @@ nonisolated enum CodexFileSystem {
         .url
     }
 
-    static func runSQLite(query: String, databasePath: String, readOnly: Bool = false) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
-        process.arguments = (readOnly ? ["-readonly"] : [])
-            + ["-batch", "-noheader", "-separator", sqliteSeparator, databasePath, query]
+    private static let sqliteTimeout: TimeInterval = 5
 
-        let stdoutPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = FileHandle.nullDevice
-
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-
-        // Drain stdout before waiting so sqlite3 cannot block on a full pipe
-        // while Mochi waits for the process to exit.
-        let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-
-        guard process.terminationStatus == 0 else {
-            return nil
-        }
-
-        let output = String(data: data, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return output?.isEmpty == false ? output : nil
+    /// Queries one of Codex's databases without being able to change it. Codex may be writing to it.
+    static func runSQLite(query: String, databasePath: String) -> String? {
+        // SQLite can't open these (WAL) databases read-only once Codex has quit and its shared-memory file is
+        // gone. Nothing is writing then, so the file is read as it stands, which also leaves no files behind.
+        let isInUse = FileManager.default.fileExists(atPath: databasePath + "-shm")
+        let database = isInUse ? databasePath : URL(fileURLWithPath: databasePath).absoluteString + "?immutable=1"
+        let output = runProcessWithTimeout(
+            executablePath: "/usr/bin/sqlite3",
+            // -init keeps the user's own ~/.sqliterc from changing the output.
+            arguments: [
+                "-readonly", "-init", "/dev/null", "-batch", "-noheader", "-separator", sqliteSeparator, database, query,
+            ],
+            commandTimeout: sqliteTimeout
+        )
+        let text = output.flatMap { String(data: $0, encoding: .utf8) }?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text?.isEmpty == false ? text : nil
     }
 }
 
@@ -1495,6 +1487,7 @@ nonisolated enum HookInteractionResponse {
         decision: PermissionRequestDecision,
         hookEventName: String,
         toolInput: [String: AnyCodable]?,
+        toolInputJSON: Data? = nil,
         permissionSuggestions: [AnyCodable]?,
         provider: AgentProvider = .claude
     ) -> Data? {
@@ -1510,12 +1503,16 @@ nonisolated enum HookInteractionResponse {
                 "hookSpecificOutput": ["hookEventName": hookEventName, "decision": decisionBody],
             ])
         }
+        // Reading and rewriting the input would turn 1.0 into 1, so the original text is put in afterwards.
+        let placeholder = UUID().uuidString
+        let originalInput = toolInputJSON?.first == UInt8(ascii: "{") ? toolInputJSON : nil
+        let updatedInput: Any = originalInput == nil ? recursivelyUnwrapped(toolInput) as? [String: Any] ?? [:] : placeholder
         let hookDecision: [String: Any]
         switch decision {
         case .allowOnce:
             hookDecision = [
                 "behavior": "allow",
-                "updatedInput": recursivelyUnwrapped(toolInput) as? [String: Any] ?? [:],
+                "updatedInput": updatedInput,
             ]
         case .allowAndRemember:
             guard let permissionUpdate = preferredPermissionUpdate(from: permissionSuggestions) else {
@@ -1523,7 +1520,7 @@ nonisolated enum HookInteractionResponse {
             }
             hookDecision = [
                 "behavior": "allow",
-                "updatedInput": recursivelyUnwrapped(toolInput) as? [String: Any] ?? [:],
+                "updatedInput": updatedInput,
                 "updatedPermissions": [permissionUpdate],
             ]
         case .deny:
@@ -1541,7 +1538,11 @@ nonisolated enum HookInteractionResponse {
             ],
         ]
 
-        return try? JSONSerialization.data(withJSONObject: output)
+        guard var response = try? JSONSerialization.data(withJSONObject: output) else { return nil }
+        if let originalInput, let range = response.range(of: Data("\"\(placeholder)\"".utf8)) {
+            response.replaceSubrange(range, with: originalInput)
+        }
+        return response
     }
 
     static func hasRememberablePermissionSuggestion(_ suggestions: [AnyCodable]?) -> Bool {

@@ -41,7 +41,8 @@ import Foundation
             let text = try String(contentsOf: result, encoding: .utf8)
             let info = NSDictionary(contentsOf: target.appendingPathComponent("Contents/Info.plist"))!
             precondition(info["CFBundleVersion"] as? String == (fails ? "1" : "2"))
-            precondition(fm.fileExists(atPath: backup.path))
+            // A failed update moves the copy back, so nothing is left over.
+            precondition(fm.fileExists(atPath: backup.path) == !fails)
             precondition(fails ? text.contains("restored") : text.contains("successfully"))
             print(fails ? "Startup failure rollback passed" : "Install, startup confirmation, and retained backup passed", status)
             _ = try run("/usr/bin/pkill", ["-f", target.path + "/Contents/MacOS/Mochi"])

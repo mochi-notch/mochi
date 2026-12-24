@@ -140,7 +140,7 @@ final class GitPullRequestResolverTests: XCTestCase {
 
     func testRunProcessTerminatesStalledProcessAtTimeout() {
         let start = Date()
-        let output = GitPullRequestResolver.runProcess(
+        let output = runProcess(
             executable: "/bin/sleep",
             arguments: ["30"],
             cwd: "/tmp",
@@ -154,7 +154,7 @@ final class GitPullRequestResolverTests: XCTestCase {
     func testRunProcessKillsProcessThatIgnoresSigterm() throws {
         let childPIDFile = try makeChildPIDFile()
         let start = Date()
-        let output = GitPullRequestResolver.runProcess(
+        let output = runProcess(
             executable: "/bin/sh",
             arguments: ["-c", "trap \'\' TERM; sleep 30 & echo $! > \(childPIDFile.path); wait $!"],
             cwd: "/tmp",
@@ -168,7 +168,7 @@ final class GitPullRequestResolverTests: XCTestCase {
     func testRunProcessReturnsOutputWhenChildHoldsPipeOpen() throws {
         let childPIDFile = try makeChildPIDFile()
         let start = Date()
-        let output = GitPullRequestResolver.runProcess(
+        let output = runProcess(
             executable: "/bin/sh",
             arguments: ["-c", "sleep 30 & echo $! > \(childPIDFile.path); echo captured"],
             cwd: "/tmp",
@@ -348,7 +348,7 @@ final class GitPullRequestResolverTests: XCTestCase {
     }
 
     func testGhKilledBySignalFourCountsAsAMiss() {
-        let output = GitPullRequestResolver.runProcess(
+        let output = runProcess(
             executable: "/bin/sh",
             arguments: ["-c", "kill -ILL $$"],
             cwd: "/tmp",

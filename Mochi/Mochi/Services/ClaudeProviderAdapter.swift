@@ -44,6 +44,7 @@ struct ClaudeProviderAdapter: AgentProviderAdapter {
             status: envelope.status,
             tool: envelope.tool,
             toolInput: envelope.toolInput,
+            toolInputJSON: envelope.toolInputJSON,
             toolUseId: envelope.toolUseId,
             userPrompt: prompt.text,
             userPromptHasAttachments: prompt.hasAttachments,

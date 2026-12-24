@@ -221,6 +221,8 @@ if hook_event == 'UserPromptSubmit':
 
 try:
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    # A Mochi that is stuck must not hold up Codex.
+    sock.settimeout(2)
     sock.connect(os.environ['MOCHI_SOCKET_PATH'])
     sock.sendall(json.dumps(output).encode())
     if hook_event == 'PermissionRequest':

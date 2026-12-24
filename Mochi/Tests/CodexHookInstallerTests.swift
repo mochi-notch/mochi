@@ -430,4 +430,25 @@ final class CodexHookInstallerTests: XCTestCase {
 
         XCTAssertNil(CodexHookInstaller.removeManagedHooksJSON(from: existing))
     }
+
+    func testHookCommandQuotesOnlyAPathTheShellWouldSplit() throws {
+        // Unchanged for ordinary homes: a new command would make Codex ask everyone to approve the hook again.
+        XCTAssertEqual(
+            CodexHookInstaller.hookCommand(forScriptAt: "/Users/jo.doe-1/.codex/hooks/mochi-codex-hook.sh"),
+            "/Users/jo.doe-1/.codex/hooks/mochi-codex-hook.sh"
+        )
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("it's $HOME \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = folder.appendingPathComponent("mochi-codex-hook.sh")
+        try Data("#!/bin/sh\necho ran".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let command = CodexHookInstaller.hookCommand(forScriptAt: script.path)
+
+        XCTAssertEqual(runProcess(executable: "/bin/sh", arguments: ["-c", command], timeout: 5), ProcessResult(status: 0, output: Data("ran\n".utf8)))
+        let unquoted = try XCTUnwrap(CodexHookInstaller.upsertHooksJSON(from: nil, command: script.path))
+        let updated = try XCTUnwrap(CodexHookInstaller.upsertHooksJSON(from: unquoted, command: command))
+        XCTAssertEqual(updated, CodexHookInstaller.upsertHooksJSON(from: nil, command: command), "the unquoted hook is replaced")
+    }
 }

@@ -48,14 +48,17 @@ final class AppUpdateService {
     private(set) var message = "Check GitHub for a newer release."
     private(set) var installError: String?
     private(set) var downloadedArchive: URL?
-    private(set) var rollbackApp: URL? = UserDefaults.standard.string(forKey: "updateRollbackPath").map { URL(fileURLWithPath: $0) }
+    /// Read each time, because the update helper records it after this app has launched.
+    var rollbackApp: URL? { UserDefaults.standard.string(forKey: AppInstaller.rollbackPathKey).map { URL(fileURLWithPath: $0) } }
     private var downloadedChecksum: String?
     private var installerProcess: Process?
     private(set) var lastChecked: Date?
     let currentVersion: String
     private let transport: Transport?
+    private let updatesDirectory: URL
 
-    init(currentVersion: String? = nil, transport: Transport? = nil) {
+    init(currentVersion: String? = nil, transport: Transport? = nil, updatesDirectory: URL = AppInstaller.updatesDirectory) {
+        self.updatesDirectory = updatesDirectory
         self.currentVersion = currentVersion ?? AppVersion.display(in: Bundle.main.infoDictionary ?? [:])
         self.transport = transport
     }
@@ -81,8 +84,7 @@ final class AppUpdateService {
             try await Task.detached {
                 try FileManager.default.copyItem(at: source, to: destination)
             }.value
-            rollbackApp = destination
-            UserDefaults.standard.set(destination.path, forKey: "updateRollbackPath")
+            UserDefaults.standard.set(destination.path, forKey: AppInstaller.rollbackPathKey)
             message = "Backup saved. To roll back, quit Mochi and copy this app back to Applications."
             NSWorkspace.shared.activateFileViewerSelecting([destination])
         } catch { message = "Backup failed: " + error.localizedDescription }
@@ -163,8 +165,7 @@ final class AppUpdateService {
             let data = try await fetch(archive)
             let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             guard actual == expected.lowercased() else { throw UpdateError.message("Download verification failed. Try downloading again.") }
-            let folder = try FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-                .appendingPathComponent("Mochi-" + UUID().uuidString, isDirectory: true)
+            let folder = updatesDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let url = folder.appendingPathComponent(archive.name)
             try data.write(to: url, options: .atomic)
@@ -218,7 +219,6 @@ final class AppUpdateService {
                 process.terminate()
                 throw UpdateError.message("The update helper did not respond. Your app was left unchanged. Try again or install the verified download manually.")
             }
-            UserDefaults.standard.set(prepared.backup.path, forKey: "updateRollbackPath")
             NSApplication.shared.terminate(nil)
         } catch {
             installerProcess = nil

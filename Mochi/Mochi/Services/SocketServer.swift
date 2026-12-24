@@ -37,6 +37,8 @@ nonisolated final class SocketServer: AgentHookEventSource, @unchecked Sendable 
 
     private let socketPath: String
     private let clientReadTimeout: TimeInterval
+    private let payloadDeadline: TimeInterval
+    private let maxPayloadBytes: Int
     private var serverSocket: Int32 = -1
     private var ownsSocketPath = false
     private var acceptSource: DispatchSourceRead?
@@ -45,9 +47,16 @@ nonisolated final class SocketServer: AgentHookEventSource, @unchecked Sendable 
     private let serverQueue = DispatchQueue(label: "com.mktaher.mochi.socket.server", qos: .userInitiated)
     private let clientQueue = DispatchQueue(label: "com.mktaher.mochi.socket.client", qos: .userInitiated, attributes: .concurrent)
 
-    init(socketPath: String = SocketServer.socketPath, clientReadTimeout: TimeInterval = 0.5) {
+    init(
+        socketPath: String = SocketServer.socketPath,
+        clientReadTimeout: TimeInterval = 0.5,
+        payloadDeadline: TimeInterval = 10,
+        maxPayloadBytes: Int = 16 * 1024 * 1024
+    ) {
         self.socketPath = socketPath
         self.clientReadTimeout = clientReadTimeout
+        self.payloadDeadline = payloadDeadline
+        self.maxPayloadBytes = maxPayloadBytes
     }
 
     func start(onEvent: @escaping AgentHookEnvelopeHandler) {
@@ -152,15 +161,14 @@ nonisolated final class SocketServer: AgentHookEventSource, @unchecked Sendable 
 
         logger.info("Listening on \(self.socketPath, privacy: .public)")
 
-        acceptSource = DispatchSource.makeReadSource(fileDescriptor: serverSocket, queue: serverQueue)
+        let listener = serverSocket
+        acceptSource = DispatchSource.makeReadSource(fileDescriptor: listener, queue: serverQueue)
         acceptSource?.setEventHandler { [weak self] in
             self?.acceptConnections()
         }
-        acceptSource?.setCancelHandler { [weak self] in
-            if let fd = self?.serverSocket, fd >= 0 {
-                close(fd)
-                self?.serverSocket = -1
-            }
+        // Closes the socket it was made for: by the time this runs, a new start may have opened another.
+        acceptSource?.setCancelHandler {
+            close(listener)
         }
         acceptSource?.resume()
     }
@@ -265,8 +273,8 @@ nonisolated final class SocketServer: AgentHookEventSource, @unchecked Sendable 
             self.acceptSource = nil
         } else if serverSocket >= 0 {
             close(serverSocket)
-            serverSocket = -1
         }
+        serverSocket = -1
 
         // A copy that never bound must not delete the path another mochi is listening on.
         guard ownsSocketPath else { return }
@@ -317,9 +325,12 @@ nonisolated final class SocketServer: AgentHookEventSource, @unchecked Sendable 
 
         guard let allData = readClientPayload(from: clientSocket), !allData.isEmpty else { return }
 
-        guard let event = try? JSONDecoder().decode(AgentHookEnvelope.self, from: allData) else {
+        guard var event = try? JSONDecoder().decode(AgentHookEnvelope.self, from: allData) else {
             logger.warning("Failed to parse event")
             return
+        }
+        if event.event == NormalizedAgentEvent.permissionRequest.rawValue {
+            event.toolInputJSON = RawJSONMember.value(forKey: AgentHookEnvelope.CodingKeys.toolInput.rawValue, in: allData)
         }
 
         let connection = HookConnection(clientSocket: clientSocket)
@@ -332,9 +343,15 @@ nonisolated final class SocketServer: AgentHookEventSource, @unchecked Sendable 
     private func readClientPayload(from clientSocket: Int32) -> Data? {
         var allData = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
-        let timeoutMilliseconds = Self.timeoutMilliseconds(for: clientReadTimeout)
+        let deadline = ContinuousClock.now + .seconds(payloadDeadline)
 
         while true {
+            let timeLeft = (deadline - ContinuousClock.now) / .seconds(1)
+            guard timeLeft > 0 else {
+                logger.warning("Dropped a client that was still sending at the deadline")
+                return nil
+            }
+            let timeoutMilliseconds = Self.timeoutMilliseconds(for: min(clientReadTimeout, timeLeft))
             switch waitForReadableClientSocket(clientSocket, timeoutMilliseconds: timeoutMilliseconds) {
             case .ready:
                 break
@@ -349,6 +366,10 @@ nonisolated final class SocketServer: AgentHookEventSource, @unchecked Sendable 
             let bytesRead = read(clientSocket, &buffer, buffer.count)
 
             if bytesRead > 0 {
+                guard allData.count + bytesRead <= maxPayloadBytes else {
+                    logger.warning("Dropped a client payload over the size limit")
+                    return nil
+                }
                 allData.append(contentsOf: buffer[0..<bytesRead])
                 continue
             }

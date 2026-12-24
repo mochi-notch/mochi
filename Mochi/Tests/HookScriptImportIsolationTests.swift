@@ -442,6 +442,45 @@ final class HookScriptImportIsolationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(elapsed, Self.codexTranscriptPollingDelay)
     }
 
+    /// A Mochi that is stuck must cost the agent a moment, not its whole hook timeout.
+    func testHooksGiveUpOnAMochiThatNeverReads() throws {
+        try skipUnlessStdlibPythonRuns()
+        let socketPath = uniqueSocketPath()
+        try FileManager.default.createDirectory(
+            atPath: (socketPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(atPath: (socketPath as NSString).deletingLastPathComponent) }
+        let listener = try listenWithoutAccepting(at: socketPath)
+        defer { close(listener) }
+        let workspace = try makeShadowedWorkspace()
+        // More than a socket buffers, so sending blocks until someone reads.
+        let prompt = String(repeating: "x", count: 1_000_000)
+
+        for name in Self.bundledHookNames {
+            let start = Date()
+            _ = try runHook(
+                script: try stageScript(named: name, socketPath: socketPath),
+                workingDirectory: workspace.directory,
+                payload: #"{"hook_event_name":"UserPromptSubmit","session_id":"stuck","prompt":"\#(prompt)"}"#
+            )
+            XCTAssertLessThan(Date().timeIntervalSince(start), 4, name)
+        }
+    }
+
+    private func listenWithoutAccepting(at path: String) throws -> Int32 {
+        let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        _ = withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+            path.utf8CString.withUnsafeBytes { buffer.copyMemory(from: $0) }
+        }
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        guard descriptor >= 0, bound == 0, listen(descriptor, 5) == 0 else { throw ServerDidNotBind(path: path) }
+        return descriptor
+    }
+
     func testBundledHooksRunPythonInIsolatedMode() throws {
         for name in Self.bundledHookNames {
             let script = try String(contentsOf: bundledScriptURL(named: name), encoding: .utf8)

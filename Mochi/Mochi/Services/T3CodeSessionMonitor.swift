@@ -1150,8 +1150,10 @@ final class T3CodeSessionMonitor {
             eventMask: [.write, .rename, .delete],
             queue: .main
         )
-        source.setEventHandler { [weak self] in
+        source.setEventHandler { [weak self, weak source] in
             guard let self else { return }
+            // The watcher follows the old folder, not whatever took its place at this path.
+            let wasReplaced = source?.data.isDisjoint(with: [.delete, .rename]) == false
             let dataDirectoryExists = FileManager.default.fileExists(atPath: self.stateDirectoryURL.path)
             if watchedURL == self.stateDirectoryURL {
                 // The data directory itself was deleted: stop polling and fall back to watching its parent.
@@ -1162,10 +1164,11 @@ final class T3CodeSessionMonitor {
                     self.scheduleRefresh()
                     return
                 }
+                if wasReplaced { self.installWatchers() }
             } else {
                 // WHY: Watching an ancestor reports every change to its other children (dotfiles, history);
                 // only the data directory, or a closer ancestor, appearing matters.
-                guard self.nearestExistingAncestor(of: self.stateDirectoryURL) != watchedURL else { return }
+                guard wasReplaced || self.nearestExistingAncestor(of: self.stateDirectoryURL) != watchedURL else { return }
                 self.installWatchers()
                 self.startPollLoopIfDataDirectoryExists()
             }
@@ -1188,7 +1191,9 @@ final class T3CodeSessionMonitor {
             eventMask: [.write, .extend, .delete, .rename],
             queue: .main
         )
-        source.setEventHandler { [weak self] in
+        source.setEventHandler { [weak self, weak source] in
+            // SQLite can replace the file, and this watcher would stay with the old one.
+            if source?.data.isDisjoint(with: [.delete, .rename]) == false { self?.installWALWatcher() }
             self?.scheduleRefresh()
         }
         source.setCancelHandler {

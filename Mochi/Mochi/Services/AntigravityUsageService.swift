@@ -97,33 +97,16 @@ nonisolated enum AntigravityUsageCLI {
         return AntigravityStatus(state: "", quota: quota, observedAt: observedAt)
     }
 
-    static func fetchStatus(now: @escaping @Sendable () -> Date = { Date() }) async -> AntigravityStatus? {
-        guard let executableURL = resolveExecutableURL() else { return nil }
+    static func fetchStatus(
+        executableURL: URL? = resolveExecutableURL(),
+        timeout: TimeInterval = 8,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) async -> AntigravityStatus? {
+        guard let executableURL else { return nil }
         return await Task.detached(priority: .utility) {
-            let process = Process()
-            process.executableURL = executableURL
-            process.arguments = ["usage", "--json"]
-            let stdoutPipe = Pipe()
-            process.standardOutput = stdoutPipe
-            process.standardError = FileHandle.nullDevice
-
-            do {
-                try process.run()
-            } catch {
-                return nil
-            }
-
-            let timeoutTask = Task.detached {
-                try? await Task.sleep(for: .seconds(8))
-                if process.isRunning {
-                    process.terminate()
-                }
-            }
-            defer { timeoutTask.cancel() }
-
-            let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
+            guard let data = runProcessWithTimeout(
+                executablePath: executableURL.path, arguments: ["usage", "--json"], commandTimeout: timeout
+            ) else { return nil }
             return parseStatus(from: data, observedAt: now().timeIntervalSince1970)
         }.value
     }

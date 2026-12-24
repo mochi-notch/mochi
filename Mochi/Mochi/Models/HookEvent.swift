@@ -62,6 +62,8 @@ struct AgentHookEnvelope: Decodable, Sendable {
     let hasAttachments: Bool?
     let antigravityStatus: AntigravityStatus?
     let lastAssistantMessage: String?
+    /// The request's `tool_input` exactly as the hook sent it, set by the socket server for permission requests.
+    var toolInputJSON: Data?
 
     enum CodingKeys: String, CodingKey {
         case provider
@@ -120,6 +122,8 @@ struct HookEvent: Sendable {
     let status: String
     let tool: String?
     let toolInput: [String: AnyCodable]?
+    /// `toolInput` exactly as Claude sent it, so an approval hands back what was approved, unchanged.
+    let toolInputJSON: Data?
     let toolUseId: String?
     let userPrompt: String?
     let userPromptHasAttachments: Bool
@@ -160,6 +164,7 @@ struct HookEvent: Sendable {
         status: String,
         tool: String? = nil,
         toolInput: [String: AnyCodable]? = nil,
+        toolInputJSON: Data? = nil,
         toolUseId: String? = nil,
         userPrompt: String? = nil,
         userPromptHasAttachments: Bool = false,
@@ -190,6 +195,7 @@ struct HookEvent: Sendable {
         self.status = status
         self.tool = tool
         self.toolInput = toolInput
+        self.toolInputJSON = toolInputJSON
         self.toolUseId = toolUseId
         self.userPrompt = userPrompt
         self.userPromptHasAttachments = userPromptHasAttachments

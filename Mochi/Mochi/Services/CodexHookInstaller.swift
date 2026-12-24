@@ -28,8 +28,17 @@ struct CodexHookInstaller {
     }
 
     nonisolated static var hookCommand: String {
-        hookScriptURL.path
+        hookCommand(forScriptAt: hookScriptURL.path)
     }
+
+    /// Codex runs this through a shell. An ordinary path stays as it is, because Codex asks the user to approve
+    /// the hook again whenever the command changes.
+    nonisolated static func hookCommand(forScriptAt path: String) -> String {
+        let isPlain = path.unicodeScalars.allSatisfy { !$0.isASCII || plainPathCharacters.contains($0) }
+        return isPlain ? path : HookFile.shellQuote(path)
+    }
+
+    private nonisolated static let plainPathCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/._-+@%:,="))
 
     @discardableResult
     nonisolated static func installIfNeeded() -> Bool {

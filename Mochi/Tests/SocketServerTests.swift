@@ -310,6 +310,74 @@ final class SocketServerTests: XCTestCase {
         XCTAssertEqual(try socketPermissions(at: path), 0o600)
     }
 
+    func testAStartRightAfterAStopListensAgain() async throws {
+        let recorder = EventRecorder()
+        let (server, path) = try await makeServer(clientReadTimeout: 0.5, recorder: recorder)
+
+        server.stop()
+        server.start { event, _ in
+            Task { await recorder.record(event) }
+            return nil
+        }
+        try await Task.sleep(for: .milliseconds(200))
+
+        let client = try connectClient(to: path)
+        try client.send(makeEventPayload(sessionId: "after-restart"))
+        client.closeConnection()
+        let delivered = await waitUntil(timeout: 1) { await recorder.snapshot().map(\.sessionId) == ["after-restart"] }
+        XCTAssertTrue(delivered)
+    }
+
+    func testAPayloadOverTheSizeLimitIsDropped() async throws {
+        let recorder = EventRecorder()
+        let (_, path) = try await makeServer(clientReadTimeout: 0.5, maxPayloadBytes: 4096, recorder: recorder)
+
+        let large = try connectClient(to: path)
+        try? large.send(makeEventPayload(sessionId: String(repeating: "x", count: 5000)))
+        large.closeConnection()
+        let small = try connectClient(to: path)
+        try small.send(makeEventPayload(sessionId: "small"))
+        small.closeConnection()
+
+        try await Task.sleep(for: .milliseconds(400))
+        let delivered = await recorder.snapshot().map(\.sessionId)
+        XCTAssertEqual(delivered, ["small"])
+    }
+
+    func testAClientThatDripsBytesIsDroppedAtTheDeadline() async throws {
+        let recorder = EventRecorder()
+        let (_, path) = try await makeServer(clientReadTimeout: 1, payloadDeadline: 0.4, recorder: recorder)
+        let client = try connectClient(to: path)
+        let payload = try makeEventPayload(sessionId: "drip")
+
+        // Each piece arrives well inside the idle timeout, but the whole takes longer than the deadline.
+        let pieceLength = payload.count / 8 + 1
+        for start in stride(from: 0, to: payload.count, by: pieceLength) {
+            try? client.send(payload[start..<min(start + pieceLength, payload.count)])
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        client.closeConnection()
+
+        try await Task.sleep(for: .milliseconds(200))
+        let delivered = await recorder.snapshot()
+        XCTAssertTrue(delivered.isEmpty)
+    }
+
+    func testAPermissionRequestKeepsItsInputExactlyAsSent() async throws {
+        let recorder = EventRecorder()
+        let (_, path) = try await makeServer(clientReadTimeout: 0.5, recorder: recorder)
+        let input = #"{"limit": 1.0, "note": null, "id": 9223372036854775809}"#
+        let client = try connectClient(to: path)
+
+        try client.send(Data(#"{"session_id":"s","cwd":"/tmp","event":"PermissionRequest","status":"x","tool_input": \#(input)}"#.utf8))
+        client.closeConnection()
+
+        let delivered = await waitUntil(timeout: 1) { await !recorder.snapshot().isEmpty }
+        XCTAssertTrue(delivered)
+        let kept = await recorder.snapshot().first?.toolInputJSON
+        XCTAssertEqual(kept.map { String(decoding: $0, as: UTF8.self) }, input)
+    }
+
     func testPayloadWithTranscriptPathDecodesAndPreservesField() async throws {
         let recorder = EventRecorder()
         let (_, path) = try await makeServer(clientReadTimeout: 0.5, recorder: recorder)
@@ -468,10 +536,17 @@ final class SocketServerTests: XCTestCase {
     private func makeServer(
         at path: String? = nil,
         clientReadTimeout: TimeInterval,
+        payloadDeadline: TimeInterval = 10,
+        maxPayloadBytes: Int = 1_000_000,
         recorder: EventRecorder
     ) async throws -> (SocketServer, String) {
         let path = path ?? uniqueSocketPath()
-        let server = SocketServer(socketPath: path, clientReadTimeout: clientReadTimeout)
+        let server = SocketServer(
+            socketPath: path,
+            clientReadTimeout: clientReadTimeout,
+            payloadDeadline: payloadDeadline,
+            maxPayloadBytes: maxPayloadBytes
+        )
         activeServers.append((server, path))
 
         server.start { event, _ in

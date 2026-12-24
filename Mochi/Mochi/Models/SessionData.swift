@@ -630,6 +630,7 @@ nonisolated struct PendingQuestionResponseContext: Sendable {
     let requestId: String
     let hookEventName: String
     let toolInput: [String: AnyCodable]?
+    var toolInputJSON: Data? = nil
     let permissionSuggestions: [AnyCodable]?
     let kind: Kind
     /// The tool being approved ("Bash", "Edit", …), shown above the exact input.

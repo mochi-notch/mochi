@@ -745,24 +745,13 @@ final class MusicService: ObservableObject {
     // MARK: - AppleScript
 
     /// Runs a script with osascript off the main thread so a permission prompt never freezes the UI.
-    nonisolated static func runAppleScript(_ source: String) async -> String? {
+    /// The first script waits for the answer to that prompt, so the timeout only catches a stuck osascript.
+    nonisolated static func runAppleScript(_ source: String, timeout: TimeInterval = 150) async -> String? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-                process.arguments = ["-e", source]
-                let output = Pipe()
-                process.standardOutput = output
-                process.standardError = Pipe()
-                do {
-                    try process.run()
-                } catch {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                let data = output.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                guard process.terminationStatus == 0 else {
+                guard let data = runProcessWithTimeout(
+                    executablePath: "/usr/bin/osascript", arguments: ["-e", source], commandTimeout: timeout
+                ) else {
                     continuation.resume(returning: nil)
                     return
                 }
