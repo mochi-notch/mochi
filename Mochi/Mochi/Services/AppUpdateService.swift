@@ -282,4 +282,7 @@ final class AppUpdateService {
         case message(String)
         var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
     }
+
+    // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
+    nonisolated deinit {}
 }

@@ -808,4 +808,7 @@ private final class PendingRead: @unchecked Sendable {
         guard semaphore.wait(timeout: .now() + remaining) == .success else { return nil }
         return data
     }
+
+    // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
+    nonisolated deinit {}
 }

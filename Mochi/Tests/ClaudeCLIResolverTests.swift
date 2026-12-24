@@ -213,6 +213,8 @@ final class ClaudeCLIResolverTests: XCTestCase {
     func testLiveUserAgentResolutionRunsOffMainThread() async {
         final class ThreadRecorder: @unchecked Sendable {
             var sawMainThread: Bool?
+
+            nonisolated deinit {}
         }
 
         ClaudeConfigDirectoryResolver.testHooks = .init(

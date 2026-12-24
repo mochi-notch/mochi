@@ -11,6 +11,8 @@ final class PollSchedulerEntry {
         self.interval = interval
         self.handler = handler
     }
+
+    nonisolated deinit {}
 }
 
 struct TestPollTimer: UsagePollTimer {
@@ -45,6 +47,8 @@ final class PollSchedulerSpy {
         guard !entry.isInvalidated else { return }
         entry.handler()
     }
+
+    nonisolated deinit {}
 }
 
 final class RequestRecorder {
@@ -80,6 +84,8 @@ final class RequestRecorder {
     ) {
         XCTAssertEqual(paths, expected, file: file, line: line)
     }
+
+    nonisolated deinit {}
 }
 
 /// Stands in for the usage switch and the extra-usage observation. The live dependencies keep them

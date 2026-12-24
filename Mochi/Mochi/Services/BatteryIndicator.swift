@@ -54,4 +54,7 @@ final class BatteryIndicator: ObservableObject {
             self?.isShowing = false
         }
     }
+
+    // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
+    nonisolated deinit {}
 }

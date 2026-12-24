@@ -23,6 +23,8 @@ private final class ScriptLog: @unchecked Sendable {
         defer { lock.unlock() }
         return scripts
     }
+
+    nonisolated deinit {}
 }
 
 final class MusicParsingTests: XCTestCase {

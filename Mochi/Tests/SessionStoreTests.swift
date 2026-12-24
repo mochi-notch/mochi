@@ -2057,6 +2057,8 @@ final class SessionStoreTests: XCTestCase {
     func testRefreshCodexThreadMetadataResolvesAllSessionsInOneBatch() {
         final class BatchRecorder: @unchecked Sendable {
             var batches: [[String]] = []
+
+            nonisolated deinit {}
         }
 
         let store = SessionStore.shared

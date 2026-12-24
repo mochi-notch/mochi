@@ -546,6 +546,8 @@ private final class MutableFetchState: @unchecked Sendable {
     var auth: CodexAPIAuth?
     var missingAuth: CodexAuthRead = .unavailable
     init(now: Date) { self.now = now }
+
+    nonisolated deinit {}
 }
 
 private actor UsageResponseGate {
@@ -569,4 +571,6 @@ private actor UsageResponseGate {
 private final class TestCodexUsagePollTimer: UsagePollTimer {
     var invalidated = false
     func invalidate() { invalidated = true }
+
+    nonisolated deinit {}
 }
