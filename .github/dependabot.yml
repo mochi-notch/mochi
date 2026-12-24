@@ -8,13 +8,3 @@ updates:
       github-actions:
         patterns:
           - "*"
-
-  - package-ecosystem: npm
-    directory: /website
-    schedule:
-      interval: weekly
-    groups:
-      website-minor-and-patch:
-        update-types:
-          - minor
-          - patch
