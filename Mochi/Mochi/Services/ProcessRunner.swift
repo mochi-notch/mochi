@@ -21,7 +21,10 @@ nonisolated func runProcess(
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = arguments
-    process.environment = environment
+    // Setting nil would start the command with no environment at all, not with this app's own.
+    if let environment {
+        process.environment = environment
+    }
     if let cwd {
         process.currentDirectoryURL = URL(fileURLWithPath: cwd, isDirectory: true)
     }

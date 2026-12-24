@@ -84,6 +84,16 @@ final class ProcessRunnerTests: XCTestCase {
         XCTAssertEqual(result, ProcessResult(status: 7, output: Data("hello /usr/bin".utf8)))
     }
 
+    /// gh and agy find their sign-in through HOME, and other tools through PATH.
+    func testACommandGetsMochisOwnEnvironmentUnlessGivenAnother() throws {
+        let home = try XCTUnwrap(ProcessInfo.processInfo.environment["HOME"])
+        let result = runProcess(executable: "/usr/bin/env", arguments: [], timeout: Self.commandTimeout)
+
+        let variables = String(decoding: try XCTUnwrap(result?.output), as: UTF8.self).split(separator: "\n")
+        XCTAssertTrue(variables.contains("HOME=\(home)"))
+        XCTAssertTrue(variables.contains { $0.hasPrefix("PATH=") })
+    }
+
     func testOneMegabyteArrivesWhole() {
         let result = runProcess(executable: "/usr/bin/head", arguments: ["-c", "1048576", "/dev/zero"], timeout: 5)
 
