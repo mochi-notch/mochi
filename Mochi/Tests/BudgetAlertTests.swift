@@ -111,4 +111,23 @@ final class BudgetAlertTests: XCTestCase {
         ))
         XCTAssertEqual(center.alert?.kind, .spend(budgetUSD: 10), "usage warnings are off; the budget still counts")
     }
+
+    @MainActor
+    func testEachCodexAccountWarnsForItself() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "BudgetAlertTests-\(UUID().uuidString)"))
+        let center = BudgetAlertCenter(defaults: defaults, displayDuration: .seconds(60))
+        let future = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
+        let full = QuotaPeriod(utilization: 85, resetsAt: future)
+        // The default account already warned for a window that resets at the same moment.
+        defaults.set(
+            [BudgetAlert.usageKey(provider: .codex, period: .fiveHour, threshold: 80, resetsAt: future)],
+            forKey: BudgetAlertCenter.firedKeysKey)
+        center.check(BudgetAlertCenter.Snapshot(
+            claudeFiveHour: nil, claudeWeekly: nil, codexFiveHour: full, codexWeekly: nil,
+            todaySpendUSD: 0, day: "2026-12-09", codexAccountName: "Personal",
+            otherCodexAccounts: [.init(id: "work", name: "Business", fiveHour: full, weekly: nil)]
+        ))
+        XCTAssertEqual(center.alert?.accountName, "Business")
+        XCTAssertEqual(center.alert?.title, "Business 85%")
+    }
 }

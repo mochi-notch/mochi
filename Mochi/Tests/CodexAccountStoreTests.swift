@@ -89,4 +89,31 @@ final class CodexAccountStoreTests: XCTestCase {
         XCTAssertEqual(store.accounts.map(\.id), ["personal", "work"])
         XCTAssertEqual(store.account(forSession: nil)?.id, "work")
     }
+
+    func testT3InstancesResolveToTheirOwnHomes() throws {
+        try signIn(".codex", account: "personal")
+        let business = try signIn(".codex_business", account: "business")
+        try writeT3Settings(#"""
+        {"providerInstances":{"codex":{"driver":"codex"},"codex_business":{"driver":"codex",
+        "displayName":"Codex Business","config":{"shadowHomePath":"~/.codex_business"}}}}
+        """#)
+        let store = makeStore()
+
+        XCTAssertEqual(store.home(forT3Instance: "codex_business"), business.path)
+        XCTAssertEqual(store.home(forT3Instance: "codex"), home.appendingPathComponent(".codex").path)
+        XCTAssertNil(store.home(forT3Instance: "something-else"))
+    }
+
+    func testTheMainAccountIsNamedAfterItsPlan() {
+        XCTAssertEqual(CodexAccountStore.planName("plus"), "Personal")
+        XCTAssertEqual(CodexAccountStore.planName("team"), "Business")
+        XCTAssertEqual(CodexAccountStore.planName(nil), "Default")
+    }
+
+    func testHomeAlwaysShowsTheAccountInUse() {
+        struct Item: Identifiable { let id: String }
+        let items = ["a", "b", "c"].map(Item.init)
+        XCTAssertEqual(CodexAccountBars.visible(items, activeId: "c").map(\.id), ["a", "c"])
+        XCTAssertEqual(CodexAccountBars.visible(items, activeId: "a").map(\.id), ["a", "b"])
+    }
 }

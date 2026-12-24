@@ -163,6 +163,24 @@ struct ExpandedPanelView: View {
         }
     }
 
+    private var codexAccountRows: [CodexAccountBars.Row] {
+        let activeId = CodexAccountStore.shared.account(forSession: usageContextSession)?.id
+        return CodexAccountBars.visible(codexAccountUsages, activeId: activeId).map { account in
+            let usage = account.usage
+            let period = Self.effectiveMainUsagePeriod(
+                for: mainUsageBarPeriod, sessionUsage: usage.currentUsage, weeklyUsage: usage.currentWeeklyUsage)
+            return CodexAccountBars.Row(
+                id: account.id,
+                name: account.name,
+                color: account.color,
+                usage: Self.mainUsage(
+                    for: period, sessionUsage: usage.currentUsage, weeklyUsage: usage.currentWeeklyUsage),
+                isUnlimited: usage.hasUnlimitedCredits,
+                isStale: usage.isUsageStale
+            )
+        }
+    }
+
     private var claudeAccountUsages: [UsageDetailView.ClaudeAccountUsage] {
         let accounts = ClaudeAccountStore.shared
         return accounts.accounts.filter(\.isMochiEnabled).map { account in
@@ -452,8 +470,7 @@ struct ExpandedPanelView: View {
                 // Opens on the account whose ring or usage bar led here.
                 initialClaudeAccountId: usageDetailClaudeAccountId
                     ?? ClaudeUsageServices.shared.account(forSession: usageContextSession)?.id,
-                codexAccounts: codexAccountUsages,
-                initialCodexAccountId: CodexAccountStore.shared.account(forSession: usageContextSession)?.id
+                codexAccounts: codexAccountUsages
             )
             .padding(.horizontal, 12)
             .padding(.top, 8)
@@ -623,17 +640,19 @@ struct ExpandedPanelView: View {
                     ClaudeUsageServices.shared.connectAndStartPolling()
                 } : nil,
                 onRetry: state.provider == .claude && state.isProviderSpecific ? { claudeUsageService.retryNow() } : nil,
-                onOpenDetail: hasUsageDetailData ? {
-                    withAnimation(MochiMotion.panel) {
-                        isActivityCollapsed = false
-                        usageDetailProvider = state.provider
-                        showingUsageDetail = true
-                    }
-                } : nil,
+                onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: state.provider) } : nil,
                 tint: state.provider.accentColor,
                 logo: state.provider == .codex ? .codex : (state.provider == .gemini ? .gemini : .claude)
             )
             .help(state.provider == .gemini ? "Gemini / Antigravity usage" : (state.provider == .codex ? String(localized: "ChatGPT / Codex usage") : String(localized: "Claude Code usage")))
+        }
+    }
+
+    private func openUsageDetail(for provider: AgentProvider) {
+        withAnimation(MochiMotion.panel) {
+            isActivityCollapsed = false
+            usageDetailProvider = provider
+            showingUsageDetail = true
         }
     }
 
@@ -840,7 +859,14 @@ struct ExpandedPanelView: View {
                 usageBar(for: pinnedClaudeUsageState)
             }
             if showsCodex {
-                usageBar(for: pinnedChatGPTUsageState)
+                if CodexAccountStore.shared.showsAccountNames {
+                    CodexAccountBars(
+                        rows: codexAccountRows,
+                        onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: .codex) } : nil
+                    )
+                } else {
+                    usageBar(for: pinnedChatGPTUsageState)
+                }
             }
             if antigravityUsage.hasData || sessionStore.sortedSessions.contains(where: { $0.provider == .gemini }) {
                 usageBar(for: pinnedGeminiUsageState)

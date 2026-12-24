@@ -27,6 +27,8 @@ final class CodexAccountStore {
     private let makeService: @MainActor (URL) -> CodexUsageService
     private var services: [String: CodexUsageService] = [:]
     private var sessionHomes: Set<String> = []
+    private var unknownT3Instances: Set<String> = []
+    private var homesByT3Instance: [String: URL] = [:]
     private var isPolling = false
 
     init(
@@ -90,6 +92,12 @@ final class CodexAccountStore {
         mostRecentlyActiveAccountId = id
     }
 
+    /// The home a Codex instance set up in T3 Code runs in.
+    func home(forT3Instance id: String) -> String? {
+        if homesByT3Instance[id] == nil, id != "codex", unknownT3Instances.insert(id).inserted { refreshAccounts() }
+        return (homesByT3Instance[id] ?? (id == "codex" ? defaultHome : nil))?.path
+    }
+
     func startPolling() {
         isPolling = true
         refreshAccounts()
@@ -111,7 +119,8 @@ final class CodexAccountStore {
     }
 
     func refreshAccounts() {
-        let t3Homes = Self.t3Homes(settingsFile: t3SettingsFile, userHome: home)
+        let t3Homes = Self.t3Homes(settingsFile: t3SettingsFile, userHome: home, defaultHome: defaultHome)
+        homesByT3Instance = Dictionary(t3Homes.map { ($0.instanceId, $0.home) }, uniquingKeysWith: { first, _ in first })
         let extraHomes = sessionHomes.sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
         let candidates = [defaultHome] + t3Homes.map(\.home) + Self.discoveredHomes(in: home) + extraHomes
         let names = Dictionary(
@@ -122,6 +131,7 @@ final class CodexAccountStore {
 
         var order: [String] = []
         var homes: [String: [URL]] = [:]
+        var plans: [String: String] = [:]
         for candidate in candidates {
             let authFile = candidate.appendingPathComponent("auth.json")
             guard let data = try? Data(contentsOf: authFile),
@@ -129,6 +139,7 @@ final class CodexAccountStore {
                   let id = auth.accountId else { continue }
             if homes[id] == nil { order.append(id) }
             homes[id, default: []].append(candidate)
+            plans[id] = plans[id] ?? CodexUsageAPI.planType(auth.accessToken)
         }
 
         accounts = order.enumerated().compactMap { index, id in
@@ -139,7 +150,7 @@ final class CodexAccountStore {
             return CodexAccount(
                 id: id,
                 name: keys.compactMap { names[$0] }.first
-                    ?? Self.folderName(for: first, isDefault: isDefault),
+                    ?? (isDefault ? Self.planName(plans[id]) : Self.folderName(for: first, isDefault: false)),
                 homeKeys: Set(keys),
                 authFile: first.appendingPathComponent("auth.json"),
                 isDefault: isDefault,
@@ -176,6 +187,15 @@ final class CodexAccountStore {
         return words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
 
+    /// The main login has no folder name to go by, but its plan says whose it is.
+    nonisolated static func planName(_ plan: String?) -> String {
+        switch plan {
+        case "free", "go", "plus", "pro": String(localized: "Personal")
+        case "team", "business", "enterprise", "edu": String(localized: "Business")
+        default: String(localized: "Default")
+        }
+    }
+
     nonisolated private static func discoveredHomes(in home: URL) -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
         return names.sorted()
@@ -184,7 +204,9 @@ final class CodexAccountStore {
     }
 
     /// Codex instances set up in T3 Code, which may live anywhere and carry the user's own names.
-    nonisolated static func t3Homes(settingsFile: URL, userHome: URL) -> [(home: URL, name: String?)] {
+    nonisolated static func t3Homes(
+        settingsFile: URL, userHome: URL, defaultHome: URL
+    ) -> [(instanceId: String, home: URL, name: String?)] {
         guard let data = try? Data(contentsOf: settingsFile),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let instances = root["providerInstances"] as? [String: Any] else { return [] }
@@ -205,12 +227,10 @@ final class CodexAccountStore {
                   instance["driver"] as? String == "codex" else { return nil }
             let config = instance["config"] as? [String: Any]
             // A shadow home holds the login; `homePath` is what it shares everything else with.
-            guard let home = directory(config?["shadowHomePath"]) ?? directory(config?["homePath"]) else {
-                return nil
-            }
+            let home = directory(config?["shadowHomePath"]) ?? directory(config?["homePath"]) ?? defaultHome
             var name = (instance["displayName"] as? String)?.trimmingCharacters(in: .whitespaces)
             if let prefixed = name, prefixed.hasPrefix("Codex ") { name = String(prefixed.dropFirst(6)) }
-            return (home, name?.isEmpty == false ? name : nil)
+            return (key, home, name?.isEmpty == false && name != "Codex" ? name : nil)
         }
     }
 }

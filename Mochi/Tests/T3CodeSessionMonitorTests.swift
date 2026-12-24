@@ -233,6 +233,50 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertTrue(events.isEmpty)
     }
 
+    func testAnInstanceWithACustomNameIsShownUnderItsDriverAndAccount() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.createFixtureDatabase(at: url)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        // No provider session for this instance yet, so only the provider thread names the driver.
+        let setup = """
+        CREATE TABLE orchestration_v2_projection_provider_threads (
+            provider_thread_id TEXT PRIMARY KEY, thread_id TEXT, payload_json TEXT
+        );
+        INSERT INTO orchestration_v2_projection_provider_threads VALUES (
+            'provider-thread:business', 'thread-agy',
+            '{"nativeThreadRef":{"driver":"codex","nativeId":"native-business","strength":"strong"}}'
+        );
+        UPDATE orchestration_v2_projection_runs SET provider = 'codex_business',
+            provider_thread_id = 'provider-thread:business' WHERE run_id = 'run-agy';
+        """
+        XCTAssertEqual(sqlite3_exec(db, setup, nil, nil, nil), SQLITE_OK)
+
+        let snapshots = try XCTUnwrap(T3CodeSQLiteReader.readActiveSnapshots(databaseURL: url))
+        let business = try XCTUnwrap(snapshots.first { $0.threadId == "thread-agy" })
+        XCTAssertEqual(business.provider, .codex)
+        XCTAssertEqual(business.nativeThreadId, "native-business")
+
+        var events: [HookEvent] = []
+        let monitor = T3CodeSessionMonitor(
+            isServerRunning: { true },
+            hooksEnabled: { _ in true },
+            activeHookSessionIDs: { [:] },
+            sleepRetirementAge: { 120 },
+            hasSessionInStore: { _ in true },
+            now: { Date() },
+            emitEvent: { events.append($0) },
+            updateSessionDetails: { _, _, _, _ in },
+            readSnapshots: { _ in nil },
+            codexHomeForInstance: { "/homes/\($0)" }
+        )
+        monitor.reconcile(snapshots: [business])
+        XCTAssertEqual(events.first?.provider, .codex)
+        XCTAssertEqual(events.first?.codexHome, "/homes/codex_business")
+    }
+
     func testMonitorDeduplicatesHookClaimedSessionsAndHandlesLifecycle() {
         let now = Date()
         var emittedEvents: [HookEvent] = []

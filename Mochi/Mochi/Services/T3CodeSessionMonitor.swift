@@ -35,6 +35,8 @@ nonisolated struct T3CodeThreadSnapshot: Equatable, Sendable {
     let assistantMessage: String?
     let toolItems: [T3CodeToolItemSnapshot]
     let updatedAt: Date?
+    /// T3's own ID for the configured provider, such as `codex_business`; it tells accounts apart.
+    var providerInstanceId: String? = nil
 
     var latestActivityDate: Date? {
         [runCompletedAt, runStartedAt, runRequestedAt, updatedAt].compactMap { $0 }.max()
@@ -184,6 +186,13 @@ nonisolated enum T3CodeSQLiteReader {
       AND json_extract(payload_json, '$.nativeThreadRef.strength') = 'strong';
     """
 
+    // What an instance with a custom ID actually runs.
+    private static let threadDriverQuery = """
+    SELECT COALESCE(json_extract(payload_json, '$.driver'), json_extract(payload_json, '$.nativeThreadRef.driver'))
+    FROM orchestration_v2_projection_provider_threads
+    WHERE provider_thread_id = ? AND thread_id = ?;
+    """
+
     private static let runToolItemsQuery = """
     SELECT turn_item_id, type, status, payload_json
     FROM orchestration_v2_projection_turn_items
@@ -282,9 +291,15 @@ nonisolated enum T3CodeSQLiteReader {
         let pendingRequestKind = columnText(statement, 20)
         let resumeCursorJSON = columnText(statement, 21)
 
-        guard let provider = T3CodeProviderMapper.agentProvider(
-            from: runProvider ?? psDriver ?? psProvider ?? defaultProvider
-        ) else {
+        // T3 names a run's provider after the configured instance ("codex_business"), so an unknown
+        // name needs its driver. The session's driver counts only when it is for the same instance.
+        let instanceId = runProvider ?? psProvider ?? defaultProvider
+        let sessionDriver = psProvider == instanceId ? psDriver : nil
+        guard let provider = T3CodeProviderMapper.agentProvider(from: instanceId)
+            ?? T3CodeProviderMapper.agentProvider(from: sessionDriver)
+            ?? T3CodeProviderMapper.agentProvider(from: (runProviderThreadId ?? activeProviderThreadId).flatMap {
+                readSingleText(query: threadDriverQuery, bindings: [$0, threadId], db: db)
+            }) else {
             return nil
         }
 
@@ -322,7 +337,8 @@ nonisolated enum T3CodeSQLiteReader {
             assistantMessageId: assistant?.id,
             assistantMessage: assistant?.text,
             toolItems: toolItems,
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            providerInstanceId: instanceId
         )
     }
 
@@ -546,6 +562,7 @@ final class T3CodeSessionMonitor {
     private let emitEvent: @MainActor (HookEvent) -> Void
     private let updateSessionDetails: @MainActor (ProviderSessionKey, String?, UserPromptContent?, String?) -> Void
     private let readSnapshots: @Sendable (URL) -> [T3CodeThreadSnapshot]?
+    private let codexHomeForInstance: @MainActor (String) -> String?
 
     private let ioQueue = DispatchQueue(label: "com.mktaher.mochi.t3-monitor.io", qos: .utility)
     private var trackedThreads: [String: TrackedThread] = [:]
@@ -571,7 +588,8 @@ final class T3CodeSessionMonitor {
         updateSessionDetails: @escaping @MainActor (ProviderSessionKey, String?, UserPromptContent?, String?) -> Void = { key, title, prompt, mode in
             SessionStore.shared.updateT3SessionDetails(for: key, title: title, userPrompt: prompt, permissionMode: mode)
         },
-        readSnapshots: @escaping @Sendable (URL) -> [T3CodeThreadSnapshot]? = { T3CodeSQLiteReader.readActiveSnapshots(databaseURL: $0) }
+        readSnapshots: @escaping @Sendable (URL) -> [T3CodeThreadSnapshot]? = { T3CodeSQLiteReader.readActiveSnapshots(databaseURL: $0) },
+        codexHomeForInstance: @escaping @MainActor (String) -> String? = { CodexAccountStore.shared.home(forT3Instance: $0) }
     ) {
         let stateDir = homeURL.appendingPathComponent(".t3/userdata", isDirectory: true)
         self.stateDirectoryURL = stateDir
@@ -589,6 +607,7 @@ final class T3CodeSessionMonitor {
         self.emitEvent = emitEvent
         self.updateSessionDetails = updateSessionDetails
         self.readSnapshots = readSnapshots
+        self.codexHomeForInstance = codexHomeForInstance
     }
 
     func start() {
@@ -716,7 +735,11 @@ final class T3CodeSessionMonitor {
             }
         }
 
-        for (threadId, snapshot) in eligibleByThreadId {
+        // Oldest first, so the newest thread's account ends up as the most recently active one.
+        let oldestFirst = eligibleByThreadId.sorted {
+            ($0.value.latestActivityDate ?? .distantPast) < ($1.value.latestActivityDate ?? .distantPast)
+        }
+        for (threadId, snapshot) in oldestFirst {
             let phase = Self.phase(for: snapshot)
             if let existing = trackedThreads[threadId] {
                 updateExistingThread(existing, with: snapshot, phase: phase, now: currentNow)
@@ -776,6 +799,7 @@ final class T3CodeSessionMonitor {
                 userPromptHasOtherAttachments: prompt.hasOtherAttachments,
                 permissionMode: mode,
                 interactive: true,
+                codexHome: codexHome(for: snapshot),
                 hostBundleIdentifier: Self.bundleIdentifier,
                 t3ThreadTitle: snapshot.title,
                 suppressNotificationSound: true
@@ -875,6 +899,7 @@ final class T3CodeSessionMonitor {
                     userPromptHasOtherAttachments: prompt.hasOtherAttachments,
                     permissionMode: mode,
                     interactive: true,
+                    codexHome: codexHome(for: snapshot),
                     hostBundleIdentifier: Self.bundleIdentifier,
                     t3ThreadTitle: snapshot.title,
                     suppressNotificationSound: true
@@ -968,6 +993,7 @@ final class T3CodeSessionMonitor {
                     toolUseId: item.id,
                     permissionMode: permissionMode,
                     interactive: true,
+                    codexHome: codexHome(for: snapshot),
                     hostBundleIdentifier: Self.bundleIdentifier,
                     t3ThreadTitle: snapshot.title,
                     suppressNotificationSound: suppressSound
@@ -987,6 +1013,7 @@ final class T3CodeSessionMonitor {
                         toolUseId: item.id,
                         permissionMode: permissionMode,
                         interactive: true,
+                        codexHome: codexHome(for: snapshot),
                         hostBundleIdentifier: Self.bundleIdentifier,
                         t3ThreadTitle: snapshot.title,
                         suppressNotificationSound: suppressSound
@@ -1007,6 +1034,7 @@ final class T3CodeSessionMonitor {
                     toolUseId: item.id,
                     permissionMode: permissionMode,
                     interactive: true,
+                    codexHome: codexHome(for: snapshot),
                     hostBundleIdentifier: Self.bundleIdentifier,
                     t3ThreadTitle: snapshot.title,
                     suppressNotificationSound: suppressSound
@@ -1034,6 +1062,7 @@ final class T3CodeSessionMonitor {
                 toolUseId: snapshot.pendingRequestId,
                 permissionMode: permissionMode,
                 interactive: true,
+                codexHome: codexHome(for: snapshot),
                 hostBundleIdentifier: Self.bundleIdentifier,
                 t3ThreadTitle: snapshot.title,
                 suppressNotificationSound: suppressSound,
@@ -1057,6 +1086,7 @@ final class T3CodeSessionMonitor {
                 status: "processing",
                 permissionMode: permissionMode,
                 interactive: true,
+                codexHome: codexHome(for: snapshot),
                 hostBundleIdentifier: Self.bundleIdentifier,
                 t3ThreadTitle: snapshot.title,
                 suppressNotificationSound: true
@@ -1081,6 +1111,7 @@ final class T3CodeSessionMonitor {
                 status: "waiting_for_input",
                 permissionMode: permissionMode,
                 interactive: true,
+                codexHome: codexHome(for: snapshot),
                 lastAssistantMessage: snapshot.assistantMessage,
                 hostBundleIdentifier: Self.bundleIdentifier,
                 t3ThreadTitle: snapshot.title,
@@ -1112,6 +1143,11 @@ final class T3CodeSessionMonitor {
                 suppressNotificationSound: true
             )
         )
+    }
+
+    private func codexHome(for snapshot: T3CodeThreadSnapshot) -> String? {
+        guard snapshot.provider == .codex, let instanceId = snapshot.providerInstanceId else { return nil }
+        return codexHomeForInstance(instanceId)
     }
 
     private func parsedPrompt(_ rawPrompt: String?) -> UserPromptContent {

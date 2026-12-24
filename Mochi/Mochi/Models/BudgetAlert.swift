@@ -25,6 +25,8 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
     /// Percent of the window used, for usage alerts.
     var percent: Int = 0
     var resetText: String?
+    /// Whose limit it is, when the provider has more than one account.
+    var accountName: String?
     /// Today's spend, for budget alerts.
     var spentUSD: Double = 0
 
@@ -53,26 +55,36 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
         let alsoFired: [String]
     }
 
-    static func usageKey(provider: AgentProvider, period: Period, threshold: Int, resetsAt: String?) -> String {
-        "usage|\(provider.rawValue)|\(period.rawValue)|\(threshold)|\(resetsAt ?? "-")"
+    /// What every key for one window starts with. The default account keeps the original form.
+    static func usageKeyPrefix(provider: AgentProvider, period: Period, accountId: String? = nil) -> String {
+        "usage|\(provider.rawValue)\(accountId.map { ":\($0)" } ?? "")|\(period.rawValue)|"
+    }
+
+    static func usageKey(
+        provider: AgentProvider, period: Period, threshold: Int, resetsAt: String?, accountId: String? = nil
+    ) -> String {
+        usageKeyPrefix(provider: provider, period: period, accountId: accountId) + "\(threshold)|\(resetsAt ?? "-")"
     }
 
     static func spendKey(day: String) -> String { "spend|\(day)" }
 
     /// The highest threshold this window has newly crossed, if any.
-    static func usageAlert(provider: AgentProvider, period: Period, quota: QuotaPeriod?, alreadyFired: Set<String>) -> Fired? {
+    static func usageAlert(
+        provider: AgentProvider, period: Period, quota: QuotaPeriod?,
+        accountId: String? = nil, accountName: String? = nil, alreadyFired: Set<String>
+    ) -> Fired? {
         guard let quota else { return nil }
         let percent = quota.usagePercentage
         let crossed = usageThresholds.filter { percent >= $0 }
         guard let highest = crossed.last else { return nil }
-        let key = usageKey(provider: provider, period: period, threshold: highest, resetsAt: quota.resetsAt)
+        let key = usageKey(provider: provider, period: period, threshold: highest, resetsAt: quota.resetsAt, accountId: accountId)
         guard !alreadyFired.contains(key) else { return nil }
         let skipped = crossed.dropLast()
-            .map { usageKey(provider: provider, period: period, threshold: $0, resetsAt: quota.resetsAt) }
+            .map { usageKey(provider: provider, period: period, threshold: $0, resetsAt: quota.resetsAt, accountId: accountId) }
             .filter { !alreadyFired.contains($0) }
         let resetText = quota.formattedResetTime.map { String(localized: "resets in \($0)") }
         return Fired(
-            alert: BudgetAlert(kind: .usage(provider: provider, period: period, threshold: highest), percent: percent, resetText: resetText),
+            alert: BudgetAlert(kind: .usage(provider: provider, period: period, threshold: highest), percent: percent, resetText: resetText, accountName: accountName),
             key: key,
             alsoFired: skipped
         )
@@ -102,7 +114,7 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
 
     var title: String {
         switch kind {
-        case .usage(let provider, _, _): String(localized: "\(provider.displayName) \(percent)%")
+        case .usage(let provider, _, _): String(localized: "\(accountName ?? provider.displayName) \(percent)%")
         case .spend: String(localized: "Over Budget")
         }
     }

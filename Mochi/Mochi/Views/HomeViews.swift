@@ -72,10 +72,13 @@ struct HomeSessionRow: View {
                     .frame(width: 7, height: 7)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .foregroundColor(MochiInk.primary)
-                        .lineLimit(1)
-                        .panelFont(.headline, weight: .semibold)
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .foregroundColor(MochiInk.primary)
+                            .lineLimit(1)
+                            .panelFont(.headline, weight: .semibold)
+                        SessionAccountBadge(session: session)
+                    }
                     if let preview = session.activityPreview {
                         Text(preview)
                             .foregroundColor(MochiInk.tertiary)

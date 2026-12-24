@@ -25,9 +25,7 @@ struct SessionRowView: View {
                             .lineLimit(1)
                             .layoutPriority(1)
 
-                        if let account = badgeAccount {
-                            ClaudeAccountBadge(account: account)
-                        }
+                        SessionAccountBadge(session: session)
                     }
 
                     if let preview = session.activityPreview {
@@ -83,16 +81,11 @@ struct SessionRowView: View {
     private var providerAccentColor: Color {
         session.provider.accentColor
     }
-
-    private var badgeAccount: ClaudeAccount? {
-        let accounts = ClaudeAccountStore.shared
-        guard session.provider == .claude, accounts.showsAccountBadges else { return nil }
-        return accounts.account(forSessionDirectory: session.claudeConfigDirectory)
-    }
 }
 
-private struct ClaudeAccountBadge: View {
-    let account: ClaudeAccount
+/// Which account a session runs under; empty unless its provider has more than one.
+struct SessionAccountBadge: View {
+    let session: SessionData
 
     @Environment(\.panelScale) private var panelScale
 
@@ -100,14 +93,32 @@ private struct ClaudeAccountBadge: View {
     private static let verticalPadding: CGFloat = 1
     private static let backgroundOpacity = 0.18
 
+    private var account: (name: String, color: Color)? {
+        switch session.provider {
+        case .claude:
+            let accounts = ClaudeAccountStore.shared
+            guard accounts.showsAccountBadges else { return nil }
+            return accounts.account(forSessionDirectory: session.claudeConfigDirectory).map { ($0.name, $0.color.color) }
+        case .codex:
+            let accounts = CodexAccountStore.shared
+            // Without a reported home the account would be a guess.
+            guard accounts.showsAccountNames, session.codexHome != nil else { return nil }
+            return accounts.account(forSession: session).map { ($0.name, $0.color.color) }
+        case .gemini:
+            return nil
+        }
+    }
+
     var body: some View {
-        Text(account.name)
-            .panelFont(.caption, weight: .semibold)
-            .foregroundColor(account.color.color)
-            .lineLimit(1)
-            .padding(.horizontal, Self.horizontalPadding * panelScale)
-            .padding(.vertical, Self.verticalPadding * panelScale)
-            .background(account.color.color.opacity(Self.backgroundOpacity), in: Capsule())
-            .fixedSize()
+        if let account {
+            Text(account.name)
+                .panelFont(.caption, weight: .semibold)
+                .foregroundColor(account.color)
+                .lineLimit(1)
+                .padding(.horizontal, Self.horizontalPadding * panelScale)
+                .padding(.vertical, Self.verticalPadding * panelScale)
+                .background(account.color.opacity(Self.backgroundOpacity), in: Capsule())
+                .fixedSize()
+        }
     }
 }

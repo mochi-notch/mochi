@@ -9,7 +9,7 @@ struct UsageDetailView: View {
     let defaultProvider: AgentProvider
     /// Every Claude account running mochi; with two or more, the Claude tab can switch between them.
     let claudeAccounts: [ClaudeAccountUsage]
-    /// Every Codex login; with two or more, the Codex tab can switch whose limits it shows.
+    /// Every Codex login; with two or more, the Codex tab shows their limits side by side.
     let codexAccounts: [CodexAccountUsage]
 
     struct ClaudeAccountUsage: Identifiable {
@@ -46,7 +46,6 @@ struct UsageDetailView: View {
 
     @State private var selectedTab: UsageTab
     @State private var selectedClaudeAccountId: String?
-    @State private var selectedCodexAccountId: String?
     @State private var isClaudeAccountsExpanded = false
     @AppStorage(AppSettings.showGrassIslandKey) private var showGrassIsland = true
     @Environment(\.panelScale) private var panelScale
@@ -59,8 +58,7 @@ struct UsageDetailView: View {
         defaultProvider: AgentProvider,
         claudeAccounts: [ClaudeAccountUsage] = [],
         initialClaudeAccountId: String? = nil,
-        codexAccounts: [CodexAccountUsage] = [],
-        initialCodexAccountId: String? = nil
+        codexAccounts: [CodexAccountUsage] = []
     ) {
         self.claudeUsage = claudeUsage
         self.codexUsage = codexUsage
@@ -70,7 +68,6 @@ struct UsageDetailView: View {
         self.claudeAccounts = claudeAccounts
         _selectedClaudeAccountId = State(initialValue: initialClaudeAccountId)
         self.codexAccounts = codexAccounts
-        _selectedCodexAccountId = State(initialValue: initialCodexAccountId)
         _selectedTab = State(initialValue: .provider(defaultProvider))
     }
 
@@ -164,17 +161,22 @@ struct UsageDetailView: View {
         ].compactMap { $0 }
     }
 
-    var showsCodexAccountPicker: Bool {
+    var showsCodexAccountColumns: Bool {
         codexAccounts.count > 1
     }
 
-    private var selectedCodexAccount: CodexAccountUsage? {
-        codexAccounts.first { $0.id == selectedCodexAccountId } ?? codexAccounts.first
+    /// The usage shown for a single account, which may not be the default home's.
+    private var singleCodexUsage: CodexUsageService {
+        codexAccounts.first?.usage ?? codexUsage
     }
 
-    /// The Codex usage the tab shows: the picked account's, else the one this view was given.
-    private var selectedCodexUsage: CodexUsageService {
-        selectedCodexAccount?.usage ?? codexUsage
+    static func codexPeriods(_ usage: CodexUsageService) -> [UsagePeriodDisplay] {
+        let stale = usage.isUsageStale
+        return [
+            UsageMetrics.periodDisplay(title: String(localized: "Session"), usage: usage.currentUsage, isStale: stale),
+            UsageMetrics.periodDisplay(title: String(localized: "Weekly"), usage: usage.currentWeeklyUsage, isStale: stale),
+            UsageMetrics.periodDisplay(title: String(localized: "Reviews"), usage: usage.currentReviewsUsage, isStale: stale),
+        ].compactMap { $0 }
     }
 
     var codexHasData: Bool {
@@ -260,17 +262,12 @@ struct UsageDetailView: View {
         case .claude:
             return Self.claudePeriods(selectedClaudeUsage)
         case .codex:
-            let stale = selectedCodexUsage.isUsageStale
-            return [
-                UsageMetrics.periodDisplay(title: String(localized: "Session"), usage: selectedCodexUsage.currentUsage, isStale: stale),
-                UsageMetrics.periodDisplay(title: String(localized: "Weekly"), usage: selectedCodexUsage.currentWeeklyUsage, isStale: stale),
-                UsageMetrics.periodDisplay(title: String(localized: "Reviews"), usage: selectedCodexUsage.currentReviewsUsage, isStale: stale),
-            ].compactMap { $0 }
+            return Self.codexPeriods(singleCodexUsage)
         }
     }
 
     private var codexCreditsUSD: Double? {
-        resolvedProvider == .codex && !selectedCodexUsage.hasUnlimitedCredits ? selectedCodexUsage.currentExtraCreditsUSD : nil
+        resolvedProvider == .codex && !singleCodexUsage.hasUnlimitedCredits ? singleCodexUsage.currentExtraCreditsUSD : nil
     }
 
     private var extraUsage: ExtraUsageDisplay? {
@@ -316,7 +313,10 @@ struct UsageDetailView: View {
     }
 
     @ViewBuilder private var costDashboard: some View {
+        // Account names add a line under the chart; the chart gives up the room for it.
+        let isShowingCodexColumns = resolvedTab == .provider(.codex) && showsCodexAccountColumns
         let chartHeight = Self.chartHeight(showGrassIsland: showGrassIsland)
+            - (isShowingCodexColumns ? Self.codexAccountHeaderAllowance : 0)
         switch resolvedTab {
         case .provider(.gemini):
             GeminiUsageDashboard(service: antigravityUsage, chartHeight: chartHeight)
@@ -341,11 +341,11 @@ struct UsageDetailView: View {
     }
 
     var showsUnlimitedCredits: Bool {
-        resolvedProvider == .codex && selectedCodexUsage.hasUnlimitedCredits
+        resolvedProvider == .codex && singleCodexUsage.hasUnlimitedCredits
     }
 
     var showsStaleUnlimitedCredits: Bool {
-        showsUnlimitedCredits && selectedCodexUsage.isUsageStale
+        showsUnlimitedCredits && singleCodexUsage.isUsageStale
     }
 
     private var usageRowCount: Int {
@@ -379,12 +379,6 @@ struct UsageDetailView: View {
             CodexCreditsRowView(remainingUSD: codexCreditsUSD)
         }
 
-        if resolvedProvider == .codex, showsCodexAccountPicker, usageRowCount == 0 {
-            Text("No usage data yet")
-                .panelFont(.caption)
-                .foregroundColor(TerminalColors.secondaryText)
-        }
-
     }
 
     var body: some View {
@@ -398,6 +392,8 @@ struct UsageDetailView: View {
             switch resolvedTab {
             case .provider(.claude) where isShowingAllClaudeAccounts:
                 claudeAccountBreakdown
+            case .provider(.codex) where showsCodexAccountColumns:
+                codexAccountColumns
             case .provider(.gemini):
                 LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)], spacing: 12) {
                     usageRows
@@ -435,60 +431,34 @@ struct UsageDetailView: View {
 
     /// Sits on the header line, so switching accounts never changes the page's height.
     private var claudeAccountPicker: some View {
-        accountPicker(
-            accounts: claudeAccounts.map { (id: $0.id, name: $0.name, color: $0.color) },
-            selectedId: isShowingAllClaudeAccounts ? nil : selectedClaudeAccount?.id,
-            showsAll: true,
-            select: { selectedClaudeAccountId = $0 })
-    }
-
-    /// No "All": two accounts' limits can't be added together, and Codex homes can share one spend history.
-    private var codexAccountPicker: some View {
-        accountPicker(
-            accounts: codexAccounts.map { (id: $0.id, name: $0.name, color: $0.color) },
-            selectedId: selectedCodexAccount?.id,
-            showsAll: false,
-            select: { selectedCodexAccountId = $0 })
-    }
-
-    /// `selectedId` is nil while "All" is picked.
-    private func accountPicker(
-        accounts: [(id: String, name: String, color: Color)],
-        selectedId: String?,
-        showsAll: Bool,
-        select: @escaping (String) -> Void
-    ) -> some View {
         HStack(spacing: 6) {
             // The highlighted All chip already says it, so no label then.
-            if let selected = accounts.first(where: { $0.id == selectedId }) {
+            if !isShowingAllClaudeAccounts, let selected = selectedClaudeAccount {
                 Text(selected.name)
                     .panelFont(.footnote, weight: .semibold)
                     .foregroundColor(TerminalColors.secondaryText)
                     .lineLimit(1)
             }
             HStack(spacing: 2) {
-                if showsAll {
-                    let isShowingAll = selectedId == nil
-                    Button(action: { select(Self.allClaudeAccountsId) }) {
-                        Text("All")
-                            .panelFont(.caption, weight: .semibold)
-                            .foregroundColor(isShowingAll ? TerminalColors.primaryText : TerminalColors.dimmedText)
-                            .padding(.horizontal, 4)
-                            .frame(height: Self.accountDotHitSize * panelScale)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(isShowingAll ? TerminalColors.hoverBackground : .clear)
-                            )
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(String(localized: "All accounts"))
-                    .accessibilityLabel(String(localized: "All accounts"))
-                    .accessibilityAddTraits(isShowingAll ? .isSelected : [])
+                Button(action: { selectedClaudeAccountId = Self.allClaudeAccountsId }) {
+                    Text("All")
+                        .panelFont(.caption, weight: .semibold)
+                        .foregroundColor(isShowingAllClaudeAccounts ? TerminalColors.primaryText : TerminalColors.dimmedText)
+                        .padding(.horizontal, 4)
+                        .frame(height: Self.accountDotHitSize * panelScale)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(isShowingAllClaudeAccounts ? TerminalColors.hoverBackground : .clear)
+                        )
+                        .contentShape(Rectangle())
                 }
-                ForEach(accounts, id: \.id) { account in
-                    let isSelected = account.id == selectedId
-                    Button(action: { select(account.id) }) {
+                .buttonStyle(.plain)
+                .help(String(localized: "All accounts"))
+                .accessibilityLabel(String(localized: "All accounts"))
+                .accessibilityAddTraits(isShowingAllClaudeAccounts ? .isSelected : [])
+                ForEach(claudeAccounts) { account in
+                    let isSelected = !isShowingAllClaudeAccounts && account.id == selectedClaudeAccount?.id
+                    Button(action: { selectedClaudeAccountId = account.id }) {
                         Circle()
                             .fill(account.color)
                             .frame(width: Self.accountDotSize * panelScale, height: Self.accountDotSize * panelScale)
@@ -526,12 +496,10 @@ struct UsageDetailView: View {
             if resolvedTab == .provider(.claude), showsClaudeAccountPicker {
                 claudeAccountPicker
             }
-            if resolvedTab == .provider(.codex), showsCodexAccountPicker {
-                codexAccountPicker
-            }
         }
     }
 
+    private static let codexAccountHeaderAllowance: CGFloat = 32
     private static let breakdownChevronSize: CGFloat = 9
     private static let accountRowIndent: CGFloat = 12
 
@@ -582,6 +550,54 @@ struct UsageDetailView: View {
             .padding(.top, 5)
         }
         .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// Every account at once, since the point is seeing which one has room left.
+    private var codexAccountColumns: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .topLeading), count: 2),
+                spacing: 14
+            ) {
+                ForEach(codexAccounts) { account in
+                    codexAccountColumn(account)
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func codexAccountColumn(_ account: CodexAccountUsage) -> some View {
+        let periods = Self.codexPeriods(account.usage)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Circle().fill(account.color).frame(width: 6, height: 6)
+                Text(account.name)
+                    .panelFont(.footnote, weight: .semibold)
+                    .foregroundColor(TerminalColors.secondaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if account.usage.hasUnlimitedCredits {
+                    Text("No spending cap")
+                        .panelFont(.caption)
+                        .foregroundColor(TerminalColors.secondaryText)
+                        .lineLimit(1)
+                } else if let credits = account.usage.currentExtraCreditsUSD, credits > 0 {
+                    Text(String(localized: "\(String(format: "$%.2f", credits)) remaining"))
+                        .panelFont(.caption)
+                        .foregroundColor(TerminalColors.secondaryText)
+                        .lineLimit(1)
+                }
+            }
+            ForEach(periods, id: \.title) { period in
+                UsagePeriodRowView(display: period)
+            }
+            if periods.isEmpty, !account.usage.hasUnlimitedCredits {
+                Text("No usage data yet")
+                    .panelFont(.caption)
+                    .foregroundColor(TerminalColors.secondaryText)
+            }
+        }
     }
 
     private func costReport(for provider: AgentProvider) -> DailyCostReport? {

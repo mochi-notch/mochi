@@ -144,6 +144,12 @@ struct UsageBarView: View {
             && recoveryAction == .none
     }
 
+    /// The last window ended and the next one starts with the next message, so there's no countdown.
+    var showsWindowNotStarted: Bool {
+        guard let usage, logo != nil, !isStale, statusMessage == nil else { return false }
+        return usage.isExpired && usage.formattedResetTime == nil
+    }
+
     func resetLabelText(for resetTime: String) -> String {
         if let resetLabelPrefix {
             return String(localized: "\(resetLabelPrefix) resets in \(resetTime)")
@@ -205,6 +211,11 @@ struct UsageBarView: View {
                     Text(statusMessage)
                         .panelFont(.caption)
                         .foregroundColor(TerminalColors.dimmedText)
+                } else if showsWindowNotStarted {
+                    Text("Not started")
+                        .panelFont(.footnote, weight: .medium)
+                        .foregroundColor(TerminalColors.dimmedText)
+                        .lineLimit(1)
                 } else if logo == nil {
                     Text(label)
                         .panelFont(.footnote, weight: .medium)

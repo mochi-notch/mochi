@@ -299,4 +299,18 @@ final class UsageBarViewTests: XCTestCase {
 
         XCTAssertFalse(view.shouldShowFastModeIndicator)
     }
+
+    @MainActor
+    func testAnEndedWindowSaysTheNextOneHasNotStarted() {
+        func bar(_ usage: QuotaPeriod?, isStale: Bool = false) -> UsageBarView {
+            UsageBarView(
+                usage: usage, isLoading: false, error: nil, statusMessage: nil,
+                isStale: isStale, recoveryAction: .none, logo: .claude)
+        }
+        let ended = QuotaPeriod(utilization: 0, resetDate: nil)
+        XCTAssertTrue(bar(ended).showsWindowNotStarted)
+        XCTAssertFalse(bar(ended, isStale: true).showsWindowNotStarted)
+        XCTAssertFalse(bar(QuotaPeriod(utilization: 5, resetDate: Date().addingTimeInterval(3600))).showsWindowNotStarted)
+        XCTAssertFalse(bar(nil).showsWindowNotStarted)
+    }
 }

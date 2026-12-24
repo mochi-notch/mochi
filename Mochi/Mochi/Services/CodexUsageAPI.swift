@@ -80,14 +80,18 @@ nonisolated enum CodexUsageAPI {
     }
 
     static func accessTokenExpiry(_ token: String) -> Date? {
+        (tokenClaims(token)?["exp"] as? Double).map { Date(timeIntervalSince1970: $0) }
+    }
+
+    /// The ChatGPT plan the login belongs to, such as "plus" or "team".
+    static func planType(_ token: String) -> String? {
+        (tokenClaims(token)?["https://api.openai.com/auth"] as? [String: Any])?["chatgpt_plan_type"] as? String
+    }
+
+    private static func tokenClaims(_ token: String) -> [String: Any]? {
         let segments = token.split(separator: ".")
-        guard segments.count >= 2,
-              let payload = base64URLDecode(String(segments[1])),
-              let json = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
-              let exp = json["exp"] as? Double else {
-            return nil
-        }
-        return Date(timeIntervalSince1970: exp)
+        guard segments.count >= 2, let payload = base64URLDecode(String(segments[1])) else { return nil }
+        return try? JSONSerialization.jsonObject(with: payload) as? [String: Any]
     }
 
     static func isAccessTokenExpired(_ token: String, now: Date) -> Bool {
