@@ -82,6 +82,15 @@ nonisolated enum AppInstaller {
               let executable = bundle.executableURL, FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw Failure.invalid("The download does not contain a valid Mochi app.")
         }
+        // Read by the system rather than lipo, which exists only on Macs with Apple's developer tools.
+        #if arch(arm64)
+        let processor = NSBundleExecutableArchitectureARM64
+        #else
+        let processor = NSBundleExecutableArchitectureX86_64
+        #endif
+        guard bundle.executableArchitectures?.contains(where: { $0.intValue == processor }) == true else {
+            throw Failure.invalid("This copy of Mochi is for a Mac with a different processor.")
+        }
         if let expectedVersion, bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String != expectedVersion {
             throw Failure.invalid("The downloaded app version does not match the release.")
         }
@@ -94,12 +103,6 @@ nonisolated enum AppInstaller {
             guard ProcessInfo.processInfo.isOperatingSystemAtLeast(version) else { throw Failure.invalid("This release requires a newer version of macOS.") }
         }
         _ = try run("/usr/bin/codesign", ["--verify", "--strict", app.path])
-        #if arch(arm64)
-        let architecture = "arm64"
-        #else
-        let architecture = "x86_64"
-        #endif
-        _ = try run("/usr/bin/lipo", ["-verify_arch", architecture, executable.path])
         if expectedVersion != nil {
             var requirement: SecRequirement?
             var candidate: SecStaticCode?

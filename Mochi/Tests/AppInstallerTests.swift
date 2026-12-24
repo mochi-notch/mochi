@@ -42,6 +42,33 @@ final class AppInstallerTests: XCTestCase {
         XCTAssertNoThrow(try AppInstaller.validate(earlier, current: installed))
     }
 
+    /// Many Macs don't have them, and the ones that do have different versions.
+    func testChecksWorkOnAMacWithoutDeveloperTools() throws {
+        let folder = try makeFolder()
+        let installed = try makeSignedApp(in: folder, named: "Installed.app")
+        let update = try makeSignedApp(in: folder, named: "Update.app")
+        let original = ProcessInfo.processInfo.environment["DEVELOPER_DIR"]
+        setenv("DEVELOPER_DIR", "/nonexistent", 1)
+        defer { if let original { setenv("DEVELOPER_DIR", original, 1) } else { unsetenv("DEVELOPER_DIR") } }
+
+        XCTAssertNoThrow(try AppInstaller.validate(
+            update, current: installed, expectedVersion: "9.9.9", publisher: #"identifier "com.mktaher.mochi""#
+        ))
+    }
+
+    func testAnAppForAnotherProcessorIsRefused() throws {
+        let folder = try makeFolder()
+        let installed = try makeSignedApp(in: folder, named: "Installed.app")
+        let other = try makeSignedApp(in: folder, named: "Other.app")
+        // The start of a 64-bit PowerPC program: magic number, processor, variant, kind, then no load commands.
+        let header: [UInt32] = [0xFEED_FACF, 0x0100_0012, 0, 2, 0, 0, 0, 0]
+        try header.withUnsafeBytes { Data($0) }.write(to: other.appendingPathComponent("Contents/MacOS/Mochi"))
+
+        XCTAssertThrowsError(try AppInstaller.validate(other, current: installed)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("processor"), error.localizedDescription)
+        }
+    }
+
     func testPublisherRequirementNamesTheReleaseTeam() {
         var requirement: SecRequirement?
         XCTAssertEqual(SecRequirementCreateWithString(AppInstaller.publisherRequirement as CFString, [], &requirement), errSecSuccess)
