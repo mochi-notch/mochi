@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.9 — 2026-12-24
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Changed
+- Codex sessions running in T3 Code use the thread's title from T3 Code.
+
+### Fixed
+- Claude sessions running in T3 Code show the thread's title instead of a folder name and your first message.
+
 ## 1.8.8 — 2026-12-23
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
