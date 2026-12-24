@@ -12,7 +12,7 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 - One row per session; click a row to open its live activity feed.
 - When Claude Code or Codex asks for permission, the notch drops down with the exact command and **Deny / Always allow / Allow** buttons (Claude orange, Codex blue). It shows the full request and, before you choose *Always allow*, the exact rule that would be saved and where.
 - Claude Code and ChatGPT/Codex usage bars with reset times. Claude usage is read locally from Claude Code's status line.
-- Optional emotion analysis of your prompts (Anthropic, OpenAI or Gemini) so the buddies react to your mood. It's off until you turn it on in Settings, or stays on if you had already saved an API key before 1.9.0.
+- Optional emotion analysis of your prompts (Anthropic, OpenAI or Gemini) so the buddies react to your mood. It's off until you turn it on in Settings, or stays on if you had already saved an API key before 1.8.6.
 
 **The closed notch**
 - Shows the most important thing going on, in this order: approval needed → volume → timer → agent working → music. Anything else waits as small dots.
