@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.7 — 2026-12-23
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Changed
+- Mochi installs an update only if it's signed by Mochi's own publisher.
+- Update downloads no longer go to your Downloads folder, and copies left over from earlier updates are removed. The version you can go back to is kept.
+- Music settings now say what lyrics lookups send to LRCLIB.
+
+### Fixed
+- Updating and restoring the previous version now work on Macs without the newest Apple developer tools.
+- If an update is interrupted or the new version doesn't start, your current version stays or is put back.
+- Mochi keeps following a session after a damaged character in its transcript, and no longer misses a reply that was half written.
+- Claude sessions are found in project folders with spaces, underscores or other special characters in their path.
+- Sending Claude or Codex a long prompt no longer hangs when Mochi is stuck.
+- Allowing a Claude request sends it back exactly as Claude wrote it.
+- Codex support works when your home folder's path contains a space or other special characters.
+- T3 Code sessions keep updating after T3 Code replaces its database log.
+
 ## 1.8.6 — 2026-12-23
 
 ### Added
