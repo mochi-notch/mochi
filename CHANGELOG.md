@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.8.8 — 2026-12-23
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Added
+- Codex sessions show which account they run under when you have more than one.
+- Usage warnings at 80% and 95% cover every Codex account and name the one running low.
+
+### Changed
+- With more than one Codex account, Home shows a usage bar for each, and the Codex usage tab shows their limits side by side.
+- Your main Codex account is named Personal or Business after its plan.
+- A usage bar says "Not started" when the last window has ended and the next one hasn't begun.
+
+### Fixed
+- T3 Code sessions that use an additional Codex account now appear in Mochi.
+
 ## 1.8.7 — 2026-12-23
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
