@@ -723,6 +723,9 @@ final class T3CodeSessionMonitor {
             guard hooksEnabled(snapshot.provider) else { continue }
             if let nativeId = snapshot.nativeThreadId,
                hookedByProvider[snapshot.provider]?.contains(nativeId) == true {
+                // The hook's session stays the only row, but only T3 knows the thread's title.
+                let hookedKey = ProviderSessionKey(provider: snapshot.provider, rawSessionId: nativeId)
+                updateSessionDetails(hookedKey, snapshot.title, nil, nil)
                 continue
             }
             eligibleByThreadId[snapshot.threadId] = snapshot

@@ -441,7 +441,8 @@ final class SessionData: Identifiable {
     func updateT3Title(_ title: String?) {
         guard let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty,
-              trimmed.caseInsensitiveCompare("New thread") != .orderedSame else { return }
+              trimmed.caseInsensitiveCompare("New thread") != .orderedSame,
+              trimmed != t3Title else { return }
         t3Title = trimmed
     }
 

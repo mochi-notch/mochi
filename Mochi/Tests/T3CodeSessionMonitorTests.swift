@@ -402,6 +402,50 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertEqual(emittedEvents[0].event, .sessionEnded)
     }
 
+    func testHookClaimedSessionsShowTheirT3Title() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let databaseURL = directory.appendingPathComponent("statev2.sqlite")
+        try Self.createFixtureDatabase(at: databaseURL)
+        let snapshots = try XCTUnwrap(T3CodeSQLiteReader.readActiveSnapshots(databaseURL: databaseURL))
+            .filter { $0.threadId == "thread-codex" }
+        let nativeId = try XCTUnwrap(snapshots.first?.nativeThreadId)
+
+        let store = SessionStore.shared
+        let key = ProviderSessionKey(provider: .codex, rawSessionId: nativeId)
+        defer { store.dismissSession(key) }
+        let session = store.process(
+            HookEvent(
+                provider: .codex,
+                rawSessionId: nativeId,
+                transcriptPath: nil,
+                cwd: "/Users/test/i-m-build-lead-for-a66677be",
+                event: .userPromptSubmitted,
+                status: "processing",
+                userPrompt: "I'm build lead"
+            )
+        )
+        session.updateCodexTitle("Title from Codex")
+
+        var emitted: [HookEvent] = []
+        let monitor = T3CodeSessionMonitor(
+            homeURL: directory,
+            isServerRunning: { true },
+            hooksEnabled: { _ in true },
+            activeHookSessionIDs: { [.codex: [nativeId]] },
+            sleepRetirementAge: { nil },
+            emitEvent: { emitted.append($0) },
+            readSnapshots: { _ in nil },
+            codexHomeForInstance: { _ in nil }
+        )
+        monitor.reconcile(snapshots: snapshots)
+
+        XCTAssertTrue(emitted.isEmpty)
+        XCTAssertEqual(store.displayTitle(for: session), "Codex Task")
+        XCTAssertEqual(session.lastUserPrompt, "I'm build lead")
+    }
+
     func testWaitingForProviderActionSetsWaitingWithoutFakePendingQuestions() {
         let store = SessionStore.shared
         let key = ProviderSessionKey(provider: .gemini, rawSessionId: "t3:waiting-test")

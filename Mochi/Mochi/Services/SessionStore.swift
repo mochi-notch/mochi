@@ -404,8 +404,8 @@ final class SessionStore {
     }
 
     func displayTitle(for session: SessionData) -> String {
-        if session.provider == .codex, let title = session.codexTitle { return title }
         if let title = session.t3Title { return title }
+        if session.provider == .codex, let title = session.codexTitle { return title }
         let label = displaySessionLabel(for: session)
         if let detail = session.codexTitle ?? session.lastUserPrompt {
             return "\(label) - \(detail.truncatedForPrompt())"
