@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.0 — 2026-12-25
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Added
+- See chats running on your other machines through T3 Code. Connect a server in Settings → Providers → T3 Code servers. Mochi can only read its chats.
+- Every subagent working on a connected server gets its own mascot, and leaves when it finishes.
+- The session list shows which server a chat runs on and how many subagents are working for it.
+
+### Fixed
+- The icon next to the title in Settings no longer has a gray shape behind it.
+
 ## 1.8.9 — 2026-12-24
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
