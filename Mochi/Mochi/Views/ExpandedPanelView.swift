@@ -255,7 +255,7 @@ struct ExpandedPanelView: View {
     }
 
     private var shouldShowSessionPicker: Bool {
-        sessionStore.activeSessionCount >= 2 && !showingSessionActivity
+        sessionStore.listedSessions.count >= 2 && !showingSessionActivity
     }
 
     private var mainUsageBarPeriod: MainUsageBarPeriod {
@@ -423,7 +423,7 @@ struct ExpandedPanelView: View {
                     }
 
                     SessionListView(
-                        sessions: sessionStore.sortedSessions,
+                        sessions: sessionStore.listedSessions,
                         titleForSession: { session in
                             sessionStore.displayTitle(for: session)
                         },
@@ -868,7 +868,7 @@ struct ExpandedPanelView: View {
                     usageBar(for: pinnedChatGPTUsageState)
                 }
             }
-            if antigravityUsage.hasData || sessionStore.sortedSessions.contains(where: { $0.provider == .gemini }) {
+            if antigravityUsage.hasData || sessionStore.localSessions.contains(where: { $0.provider == .gemini }) {
                 usageBar(for: pinnedGeminiUsageState)
             }
         }
@@ -965,7 +965,7 @@ struct ExpandedPanelView: View {
                 HomeTimerRow(timer: focusTimer)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            let sessions = sessionStore.sortedSessions
+            let sessions = sessionStore.listedSessions
             if sessions.isEmpty {
                 homeEmptyState
             } else {
@@ -1000,7 +1000,7 @@ struct ExpandedPanelView: View {
     private func handleHomeKeyCommand(_ command: PanelKeyCommand) {
         guard panelTab == .home, !showingSessionActivity, !showingUsageDetail,
               approvalSession == nil, !isShowingLyrics else { return }
-        let sessions = sessionStore.sortedSessions
+        let sessions = sessionStore.listedSessions
         guard !sessions.isEmpty else { return }
         let current = keyboardSessionId.flatMap { id in sessions.firstIndex { $0.id == id } }
         switch command {

@@ -191,7 +191,7 @@ final class MochiStateMachine {
                !SessionStore.isLocalSlashCommand(event.userPrompt) {
                 handleClaudeUsageResumeTrigger(.userPromptSubmit)
             }
-            if event.provider == .gemini {
+            if event.provider == .gemini, !event.sessionKey.isRemote {
                 Task { await AntigravityUsageService.shared.refreshFromCLI() }
             }
 
@@ -231,7 +231,7 @@ final class MochiStateMachine {
             if !event.suppressNotificationSound {
                 SoundService.shared.playNotificationSound(sessionKey: event.sessionKey, isInteractive: session.isInteractive)
             }
-            if event.provider == .gemini {
+            if event.provider == .gemini, !event.sessionKey.isRemote {
                 Task { await AntigravityUsageService.shared.refreshFromCLI() }
             }
             stopFileWatcher(sessionKey: event.sessionKey)

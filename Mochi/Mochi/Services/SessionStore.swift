@@ -65,11 +65,30 @@ final class SessionStore {
 
     var sortedSessions: [SessionData] {
         sessions.values.sorted { lhs, rhs in
+            if lhs.isSubagent != rhs.isSubagent {
+                return rhs.isSubagent
+            }
             if lhs.isProcessing != rhs.isProcessing {
                 return lhs.isProcessing
             }
             return lhs.lastActivity > rhs.lastActivity
         }
+    }
+
+    var localSessions: [SessionData] {
+        sortedSessions.filter { !$0.sessionKey.isRemote }
+    }
+
+    /// The sessions lists show. A subagent is counted on its chat's row, and has its own only without one.
+    var listedSessions: [SessionData] {
+        sortedSessions.filter { session in
+            guard session.isSubagent, let parent = session.remote?.parentKey else { return true }
+            return sessions[parent] == nil
+        }
+    }
+
+    func subagentCount(for session: SessionData) -> Int {
+        sessions.values.count { $0.isSubagent && $0.remote?.parentKey == session.sessionKey }
     }
 
     /// Sessions waiting for an answer, the one that has waited longest first. New requests join
@@ -89,6 +108,8 @@ final class SessionStore {
     }
 
     static let islandSessionLimit = 7
+    /// Subagents have their own limit, so a busy chat can't push other chats off the island.
+    static let islandSubagentLimit = 14
 
     /// The sessions that get a sprite on the island: the selected one, those waiting on the user, the busy ones, then the most recent.
     var islandSessions: [SessionData] {
@@ -103,7 +124,8 @@ final class SessionStore {
     static func islandSessions(
         from sessions: [SessionData],
         selected: ProviderSessionKey? = nil,
-        limit: Int = islandSessionLimit
+        limit: Int = islandSessionLimit,
+        subagentLimit: Int = islandSubagentLimit
     ) -> [SessionData] {
         func relevanceRank(_ session: SessionData) -> Int {
             if session.sessionKey == selected { return 0 }
@@ -118,7 +140,8 @@ final class SessionStore {
             }
             return lhs.lastActivity > rhs.lastActivity
         }
-        return Array(byRelevance.prefix(limit))
+        return Array(byRelevance.filter { !$0.isSubagent }.prefix(limit))
+            + byRelevance.filter(\.isSubagent).prefix(subagentLimit)
     }
 
     var activeSessionCount: Int {
@@ -194,7 +217,7 @@ final class SessionStore {
     func process(_ event: HookEvent, sessionStartTimeOverride: Date? = nil) -> SessionData {
         let isInteractive = event.interactive ?? true
         // Remember the active provider so the next launch wave uses the last mascot.
-        recordLastUsedProvider(event.provider)
+        if !event.sessionKey.isRemote { recordLastUsedProvider(event.provider) }
         let session = getOrCreateSession(
             sessionKey: event.sessionKey,
             cwd: event.cwd,
@@ -497,6 +520,7 @@ final class SessionStore {
     }
 
     private func refreshGitBranch(for session: SessionData, sessionKey: ProviderSessionKey, cwd: String) {
+        guard !sessionKey.isRemote else { return }
         let generation = (gitBranchGenerations[sessionKey] ?? 0) + 1
         gitBranchGenerations[sessionKey] = generation
         let resolvePullRequest = resolveGitPullRequest
@@ -1010,7 +1034,8 @@ final class SessionStore {
 
     private func recomputeDisplaySessionNumbers() {
         let groupedSessions = Dictionary(grouping: sessions.values) { session in
-            session.claudeSessionName.map { "name:\($0)" } ?? "project:\(session.projectName)"
+            session.claudeSessionName.map { "name:\($0)" }
+                ?? "\(session.sessionKey.isRemote ? "remote" : "project"):\(session.projectName)"
         }
         var displayNumbers: [String: Int] = [:]
 

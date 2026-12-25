@@ -169,8 +169,14 @@ private struct SettingsPaneView: View {
         content
             .navigationTitle(pane.title)
             .toolbar {
-                ToolbarItem(placement: .navigation) {
+                let icon = ToolbarItem(placement: .navigation) {
                     SettingsIconTile(symbol: pane.symbol, tint: pane.tint, size: 24)
+                }
+                // macOS 26 draws a glass button shape behind toolbar items, which shows around the tile.
+                if #available(macOS 26.0, *) {
+                    icon.sharedBackgroundVisibility(.hidden)
+                } else {
+                    icon
                 }
             }
             .id(pane)

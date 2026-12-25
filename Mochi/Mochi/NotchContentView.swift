@@ -478,7 +478,7 @@ struct NotchContentView: View {
             }
             return HomeLayout.overviewHeight(
                 forestClearance: forestClearance,
-                sessionCount: sessionStore.activeSessionCount,
+                sessionCount: sessionStore.listedSessions.count,
                 hasMusic: music.track != nil,
                 showingFullPlayer: showingFullPlayer,
                 showingLyrics: isShowingLyrics
@@ -1070,7 +1070,7 @@ struct NotchContentView: View {
             stepApprovalQueue(by: offset)
             return
         }
-        let ids = sessionStore.sortedSessions.map(\.id)
+        let ids = sessionStore.listedSessions.map(\.id)
         let current = showingSessionActivity ? sessionStore.selectedSessionId : nil
         guard let nextId = AgentShortcutAction.cycledSessionId(from: current, by: offset, in: ids) else { return }
         panelTab = .home

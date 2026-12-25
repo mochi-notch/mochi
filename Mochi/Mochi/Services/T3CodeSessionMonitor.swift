@@ -563,6 +563,8 @@ final class T3CodeSessionMonitor {
     private let updateSessionDetails: @MainActor (ProviderSessionKey, String?, UserPromptContent?, String?) -> Void
     private let readSnapshots: @Sendable (URL) -> [T3CodeThreadSnapshot]?
     private let codexHomeForInstance: @MainActor (String) -> String?
+    /// Keeps another server's threads apart from this Mac's; empty for this Mac.
+    private let sessionNamespace: String
 
     private let ioQueue = DispatchQueue(label: "com.mktaher.mochi.t3-monitor.io", qos: .utility)
     private var trackedThreads: [String: TrackedThread] = [:]
@@ -589,8 +591,10 @@ final class T3CodeSessionMonitor {
             SessionStore.shared.updateT3SessionDetails(for: key, title: title, userPrompt: prompt, permissionMode: mode)
         },
         readSnapshots: @escaping @Sendable (URL) -> [T3CodeThreadSnapshot]? = { T3CodeSQLiteReader.readActiveSnapshots(databaseURL: $0) },
-        codexHomeForInstance: @escaping @MainActor (String) -> String? = { CodexAccountStore.shared.home(forT3Instance: $0) }
+        codexHomeForInstance: @escaping @MainActor (String) -> String? = { CodexAccountStore.shared.home(forT3Instance: $0) },
+        sessionNamespace: String = ""
     ) {
+        self.sessionNamespace = sessionNamespace
         let stateDir = homeURL.appendingPathComponent(".t3/userdata", isDirectory: true)
         self.stateDirectoryURL = stateDir
         self.databaseURL = stateDir.appendingPathComponent("statev2.sqlite")
@@ -752,13 +756,17 @@ final class T3CodeSessionMonitor {
         }
     }
 
+    func sessionKey(for snapshot: T3CodeThreadSnapshot) -> ProviderSessionKey {
+        ProviderSessionKey(provider: snapshot.provider, rawSessionId: "t3:\(sessionNamespace)\(snapshot.threadId)")
+    }
+
     private func handleNewThread(
         _ snapshot: T3CodeThreadSnapshot,
         phase: RunPhase,
         idleWindow: TimeInterval,
         now: Date
     ) {
-        let sessionKey = ProviderSessionKey(provider: snapshot.provider, rawSessionId: "t3:\(snapshot.threadId)")
+        let sessionKey = sessionKey(for: snapshot)
         guard snapshot.runId != nil || snapshot.pendingRequestId != nil else {
             return
         }

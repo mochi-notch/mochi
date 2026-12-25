@@ -53,6 +53,8 @@ struct ProvidersSettingsPane: View {
                     .padding(.vertical, 4)
                 }
             }
+
+            T3RemoteSettingsSection()
         }
         .formStyle(.grouped)
         .onAppear(perform: refreshHookStatuses)
@@ -187,7 +189,7 @@ struct ProvidersSettingsPane: View {
     }
 
     private var hasCodexSession: Bool {
-        sessionStore.sortedSessions.contains { $0.provider == .codex }
+        sessionStore.localSessions.contains { $0.provider == .codex }
     }
 
     private func hooksEnabled(for provider: AgentProvider) -> Bool {
@@ -233,7 +235,7 @@ struct ProvidersSettingsPane: View {
             geminiHooksEnabled = enabled
             geminiHooksStatus = status
             if !enabled {
-                for session in sessionStore.sortedSessions where session.provider == .gemini {
+                for session in sessionStore.localSessions where session.provider == .gemini {
                     MochiStateMachine.shared.dismissSession(matchingStableId: session.id)
                 }
             }

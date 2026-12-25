@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     T3CodeSessionMonitor.shared.reconcileIfHookClaimed(event)
                 }
                 T3CodeSessionMonitor.shared.start()
+                T3RemoteStore.shared.start()
             }
             await ClaudeUsageService.shared.startPolling()
             // Builds the account list after the hooks install, which also starts each other account's usage.
@@ -91,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         globalShortcutService.stop()
         integrationCoordinator.stop()
         T3CodeSessionMonitor.shared.stop()
+        T3RemoteStore.shared.stop()
         ClaudeUsageService.shared.stopPolling()
         ClaudeUsageServices.shared.stopPolling()
         CodexAccountStore.shared.stopPolling()

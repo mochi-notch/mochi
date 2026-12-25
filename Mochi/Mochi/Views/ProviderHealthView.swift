@@ -34,7 +34,7 @@ struct ProviderHealthView: View {
                     }
                     if provider == .codex, statuses[provider] == .installed, setup?.readiness != .approved {
                         CodexHookSetupView(setup: setup, isChecking: checking,
-                            hasSession: store.sortedSessions.contains { $0.provider == .codex },
+                            hasSession: store.localSessions.contains { $0.provider == .codex },
                             recheck: { Task { await refresh() } })
                     }
                 }
@@ -58,7 +58,7 @@ struct ProviderHealthView: View {
             }
         }
         if provider == .codex, setup?.readiness != .approved { return "Setup Needed" }
-        let sessions = store.sortedSessions.filter { $0.provider == provider }
+        let sessions = store.localSessions.filter { $0.provider == provider }
         if sessions.contains(where: { !$0.pendingQuestions.isEmpty || $0.task == .waiting }) { return "Needs Attention" }
         if sessions.contains(where: \.isProcessing) { return "Working" }
         return sessions.isEmpty ? "Awaiting Session" : "Idle"

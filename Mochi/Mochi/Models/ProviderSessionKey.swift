@@ -19,6 +19,12 @@ nonisolated struct ProviderSessionKey: Hashable, Sendable {
         self.init(provider: provider, rawSessionId: rawSessionId)
     }
 
+    /// Starts the raw ID of every session on another machine's T3 Code server.
+    nonisolated static let remotePrefix = "t3:remote:"
+
+    /// Whether the session runs on another machine, so nothing on this Mac belongs to it.
+    nonisolated var isRemote: Bool { rawSessionId.hasPrefix(Self.remotePrefix) }
+
     nonisolated var stableId: String {
         "\(provider.rawValue):\(rawSessionId)"
     }

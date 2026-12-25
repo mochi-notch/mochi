@@ -82,6 +82,17 @@ nonisolated enum KeychainManager {
 
     /// Returns whether the Keychain accepted the change.
     @discardableResult
+    static func setT3RemoteServers(_ value: String?) -> Bool {
+        if let value { return saveString(value, service: mochiService, account: "t3RemoteServers") }
+        return deleteItem(service: mochiService, account: "t3RemoteServers")
+    }
+
+    static func t3RemoteServers() -> String? {
+        readString(service: mochiService, account: "t3RemoteServers", allowInteraction: false)
+    }
+
+    /// Returns whether the Keychain accepted the change.
+    @discardableResult
     static func setOpenAIApiKey(_ key: String?) -> Bool {
         if let key, !key.isEmpty {
             return saveString(key, service: mochiService, account: openAIApiKeyAccount)

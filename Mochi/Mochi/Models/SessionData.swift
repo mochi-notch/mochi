@@ -74,6 +74,8 @@ final class SessionData: Identifiable {
     private(set) var hostBundleIdentifier: String?
     private(set) var codexTitle: String?
     private(set) var t3Title: String?
+    /// Set when the session runs on another machine.
+    private(set) var remote: RemoteSessionInfo?
     private(set) var claudeSessionName: String?
     private(set) var codexTranscriptPath: String?
     private(set) var codexArchived: Bool = false
@@ -126,7 +128,17 @@ final class SessionData: Identifiable {
         }
     }
 
+    var isSubagent: Bool { remote?.isSubagent == true }
+
+    func updateRemote(_ info: RemoteSessionInfo) {
+        if isProcessing, let turnStartedAt = info.turnStartedAt, promptSubmitTime != turnStartedAt {
+            promptSubmitTime = turnStartedAt
+        }
+        if remote != info { remote = info }
+    }
+
     var activityPreview: String? {
+        if let preview = remote?.preview { return preview }
         if let lastEvent = recentEvents.last {
             return lastEvent.description ?? lastEvent.tool ?? lastEvent.type
         }

@@ -83,6 +83,8 @@ fi
 /usr/libexec/PlistBuddy -c "Add :MochiReleaseTag string $release_tag" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Delete :MochiUpdateProtocolVersion' "$app/Contents/Info.plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c 'Add :MochiUpdateProtocolVersion integer 1' "$app/Contents/Info.plist"
+# A Command Line Tools build starts from the installed app's Info.plist, which can predate this key.
+plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$app/Contents/Info.plist"
 codesign_args=(--force --sign "$sign_identity" --entitlements Mochi/Mochi/Mochi.entitlements)
 if [[ -n "${MOCHI_KEYCHAIN_PATH:-}" ]]; then
     codesign_args+=(--keychain "$MOCHI_KEYCHAIN_PATH")

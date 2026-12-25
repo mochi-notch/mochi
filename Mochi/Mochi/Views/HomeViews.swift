@@ -77,6 +77,7 @@ struct HomeSessionRow: View {
                             .foregroundColor(MochiInk.primary)
                             .lineLimit(1)
                             .panelFont(.headline, weight: .semibold)
+                            .layoutPriority(1)
                         SessionAccountBadge(session: session)
                     }
                     if let preview = session.activityPreview {

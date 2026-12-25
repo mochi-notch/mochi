@@ -6,6 +6,11 @@
 	<string>Mochi</string>
 	<key>CFBundleName</key>
 	<string>Mochi</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Mochi shows what Spotify or Apple Music is playing and lets you play, pause and skip from the notch.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

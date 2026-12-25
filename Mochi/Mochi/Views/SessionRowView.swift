@@ -110,7 +110,10 @@ struct SessionAccountBadge: View {
     }
 
     var body: some View {
-        if let account {
+        if let remote = session.remote {
+            // Its account belongs to the other machine, so the machine is what to name.
+            RemoteSessionBadge(session: session, remote: remote)
+        } else if let account {
             Text(account.name)
                 .panelFont(.caption, weight: .semibold)
                 .foregroundColor(account.color)
@@ -120,5 +123,43 @@ struct SessionAccountBadge: View {
                 .background(account.color.opacity(Self.backgroundOpacity), in: Capsule())
                 .fixedSize()
         }
+    }
+}
+
+/// The machine a session runs on, and how many subagents work for it.
+private struct RemoteSessionBadge: View {
+    let session: SessionData
+    let remote: RemoteSessionInfo
+
+    /// A long server name must not push out the session's title.
+    private static let maxNameCharacters = 16
+
+    private var shortName: String {
+        remote.serverName.count > Self.maxNameCharacters
+            ? "\(remote.serverName.prefix(Self.maxNameCharacters - 1))…" : remote.serverName
+    }
+
+    var body: some View {
+        let subagents = SessionStore.shared.subagentCount(for: session)
+        HStack(spacing: 6) {
+            HStack(spacing: 3) {
+                Image(systemName: "server.rack")
+                Text(verbatim: shortName)
+            }
+            .help(String(localized: "Running on \(remote.serverName)"))
+            if subagents > 0 {
+                HStack(spacing: 3) {
+                    Image(systemName: "person.2.fill")
+                    Text(verbatim: "\(subagents)").monospacedDigit()
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(String(localized: "Subagents: \(subagents)"))
+                .help(String(localized: "Subagents: \(subagents)"))
+            }
+        }
+        .panelFont(.caption, weight: .semibold)
+        .foregroundColor(MochiInk.secondary)
+        .lineLimit(1)
+        .fixedSize()
     }
 }
