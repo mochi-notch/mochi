@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.2 — 2026-12-25
+
+This maintenance release improves how quickly we can deliver updates. Mochi’s features and settings are unchanged.
+
 ## 1.9.1 — 2026-12-25
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
