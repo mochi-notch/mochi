@@ -1,0 +1,63 @@
+name: CI cold start
+on:
+  push:
+    branches: [ci-cold-start]
+permissions:
+  contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+jobs:
+  seed:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          git checkout -q 955b442 -- Mochi
+          git diff --name-only --diff-filter=A 955b442 HEAD -- Mochi | xargs -r rm -f
+          python3 scripts/stable-timestamps.py
+          ./scripts/test.sh all > /dev/null 2>&1 || true
+          rm -rf build/test/DerivedData/Logs build/test/DerivedData/Index.noindex; ls build/test/DerivedData
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/test/DerivedData
+          key: cold-start-seed-${{ github.sha }}
+  time:
+    needs: seed
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        try: [1, 2, 3, 4]
+        kind: [old, new, new-one-by-one, reuse]
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: xcodebuild -version
+      - if: matrix.kind == 'reuse'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/test/DerivedData
+          key: cold-start-seed-${{ github.sha }}
+      - env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          small() { bash scripts/test-tasks.sh && python3 scripts/tests/test-google-tasks-client.py && python3 scripts/tests/test-release-safety.py; }
+          case "$KIND" in
+            old) git checkout -q 27108a9; go() { ./scripts/test.sh all && small; } ;;
+            new) go() { ./scripts/ci.sh; } ;;
+            new-one-by-one) go() { ./scripts/test.sh all && small; } ;;
+            reuse) python3 scripts/stable-timestamps.py; defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES; go() { ./scripts/ci.sh; } ;;
+          esac
+          s=$(date +%s); go 2>&1 | while IFS= read -r l; do echo "$(( $(date +%s)-s )) $l"; done > o.log && r=ok || r=FAILED
+          at() { grep -m1 -E "$1" o.log | cut -d' ' -f1; }
+          echo "RESULT $KIND $r total=$(tail -1 o.log | cut -d' ' -f1) compile-from=$(at 'SwiftDriver Mochi') tests-from=$(at 'Testing started') tests-to=$(at 'TEST (SUCC|FAIL)')"
+          grep "failed on" o.log || true
+          [[ $r == ok ]]
