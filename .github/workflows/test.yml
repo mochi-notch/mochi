@@ -67,16 +67,37 @@ jobs:
           xcodebuild -version
           xcrun swift --version
 
-      - name: Build and test
-        run: ./scripts/test.sh all
+      # Tests only recompile what changed since the last build on main. Releases always build from scratch.
+      - name: Name the build cache
+        id: cache
+        run: echo "prefix=test-build-$ImageVersion-$(xcodebuild -version | tr -cd '0-9A-Za-z.')-" >> "$GITHUB_OUTPUT"
 
-      - name: Task and Google client checks
+      - name: Get the last build from main
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/test/DerivedData
+          key: ${{ steps.cache.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.cache.outputs.prefix }}
+
+      - name: Let Xcode see which files changed
         run: |
-          bash scripts/test-tasks.sh
-          python3 scripts/tests/test-google-tasks-client.py
+          python3 scripts/stable-timestamps.py
+          defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES
 
-      - name: Release safety checks
-        run: python3 scripts/tests/test-release-safety.py
+      - name: Build and test
+        run: ./scripts/ci.sh
+
+      - name: Drop what the next build doesn't need
+        if: github.ref == 'refs/heads/main'
+        run: rm -rf build/test/DerivedData/Logs build/test/DerivedData/Index.noindex
+
+      # Only main saves one: every branch can read it, and nothing from a pull request ends up in it.
+      - name: Keep this build for the next run
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/test/DerivedData
+          key: ${{ steps.cache.outputs.prefix }}${{ github.sha }}
 
       - name: Upload test result bundle
         if: failure()
