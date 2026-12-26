@@ -48,3 +48,12 @@ Use `MOCHI_RELEASE_SIGN_IDENTITY` for the `Developer ID Application` identity on
 Google Tasks sign-in is **temporarily disabled** (`GoogleTasksService.isIntegrationEnabled = false`, and `scripts/release.sh` omits `google-tasks-client.json` unless `MOCHI_INCLUDE_GOOGLE_TASKS_CLIENT=1` is explicitly set). Before re-enabling Google Tasks for public distribution, follow [the Google Tasks launch checklist](GOOGLE_TASKS_LAUNCH.md): public homepage/privacy policy, domain ownership, production audience, required Google verification, and a sign-in test with an account outside the test-user list.
 
 Before public distribution, use a full-source universal Xcode build, Developer ID signing and notarization, verify Gatekeeper acceptance on a separate Mac, and test installation/upgrade, permission recovery, and provider-hook review. Do not work around macOS security checks in the release scripts.
+
+## Which Macs GitHub Actions uses
+
+Everything runs on GitHub's free `macos-15` Macs unless one of these repository variables (Settings → Secrets and variables → Actions → Variables) names another runner, such as `blacksmith-6vcpu-macos-15`:
+
+- `MAC_RUNNER`: tests.
+- `MAC_SIGNING_RUNNER`: building, signing, and notarizing a release. That company's Mac then handles the Developer ID certificate and the notarization key, so set it only if you trust them with those.
+
+The runner needs Xcode at the path in `DEVELOPER_DIR`. Delete the variable to go back to GitHub's Macs.

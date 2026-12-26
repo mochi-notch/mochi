@@ -48,7 +48,7 @@ jobs:
   test:
     needs: release
     if: ${{ !cancelled() && needs.release.outputs.tested != 'true' }}
-    runs-on: macos-15
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
     timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
