@@ -50,6 +50,9 @@ final class SoundService {
     }
 
     private func playSound(_ selection: NotificationSoundSelection) {
+        // Hosted tests simulate real session events and can run in several app processes.
+        guard NSClassFromString("XCTestCase") == nil else { return }
+
         switch selection {
         case .system(let sound):
             guard let soundName = sound.soundName else { return }

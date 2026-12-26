@@ -1,7 +1,16 @@
+import AppKit
 import XCTest
 @testable import Mochi
 
 final class NotificationSoundTests: XCTestCase {
+    @MainActor
+    func testHostedTestsKeepNotificationPlaybackSilent() throws {
+        let sound = try XCTUnwrap(NSSound(named: NSSound.Name("Purr")))
+        // Preview goes through the same playback path without focus or cooldown filtering.
+        SoundService.shared.previewSound(.system(.purr))
+        XCTAssertFalse(sound.isPlaying)
+    }
+
     func testBuiltInDisplayOrderKeepsNoneFirstThenSortsSoundsByName() {
         let order = NotificationSound.displayOrder
 
