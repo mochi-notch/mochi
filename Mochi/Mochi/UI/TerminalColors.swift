@@ -20,6 +20,11 @@ struct TerminalColors {
         codexAccent,
         Color(red: 0.62, green: 0.66, blue: 0.98),
     ]
+    static let geminiChartShades = [
+        Color(red: 0.48, green: 0.33, blue: 0.88),
+        geminiAccent,
+        Color(red: 0.82, green: 0.74, blue: 1),
+    ]
     static let iMessageBlue = Color(red: 0, green: 0.478, blue: 1)
     static let bubbleLink = Color(red: 155.0 / 255.0, green: 240.0 / 255.0, blue: 255.0 / 255.0)
     static let planMode = Color(red: 72.0 / 255.0, green: 150.0 / 255.0, blue: 140.0 / 255.0)

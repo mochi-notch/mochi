@@ -15,6 +15,8 @@ nonisolated struct CostUsageCache: Codable, Equatable {
         var codexResume: CodexResume? = nil
         /// Dedup keys from the end of the last read, so a duplicate line written after a scan is still skipped.
         var recentDedupKeys: [String]? = nil
+        /// Per-file bucket totals for scanners that re-read whole files instead of resuming from an offset.
+        var buckets: DayModelBuckets? = nil
 
         // One reply's duplicate lines share a key and are written back to back, so a scan can only
         // split the last reply or two; a few distinct keys per file keep the cache small.

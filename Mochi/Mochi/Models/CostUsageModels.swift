@@ -3,6 +3,7 @@ import Foundation
 nonisolated enum CostProvider: String, Codable, Sendable, CaseIterable {
     case claude
     case codex
+    case gemini
 }
 
 nonisolated struct ModelTokenTotals: Equatable, Sendable, Codable {

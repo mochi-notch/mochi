@@ -39,6 +39,16 @@ nonisolated enum CostPricing {
         return s
     }
 
+    static func normalizeGeminiModel(_ raw: String) -> String {
+        var s = raw
+        if let slash = s.lastIndex(of: "/") { s = String(s[s.index(after: slash)...]) }
+        while let r = s.range(of: #"-(?:tiered|low|medium|high|xhigh|exp(?:-[a-zA-Z])?)$"#, options: .regularExpression) {
+            s.removeSubrange(r)
+        }
+        if s == "gemini-4-helium" { return "gemini-helium" }
+        return s
+    }
+
     static func claudeCostUSD(
         input: Int, cacheRead: Int, cacheCreation: Int,
         cacheCreation1h: Int, output: Int, pricing: ClaudeModelPricing) -> Double?

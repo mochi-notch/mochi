@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "models": {
+    "gemini-helium": {
+      "inputPerToken": 0.0000015,
+      "outputPerToken": 0.0000075,
+      "cacheCreationPerToken": 0,
+      "cacheReadPerToken": 0.000000075
+    },
+    "gemini-4-hydrogen": {
+      "inputPerToken": 0.0000015,
+      "outputPerToken": 0.0000075,
+      "cacheCreationPerToken": 0,
+      "cacheReadPerToken": 0.000000075
+    },
+    "gemini-4-neon": {
+      "inputPerToken": 0.000003,
+      "outputPerToken": 0.000015,
+      "cacheCreationPerToken": 0,
+      "cacheReadPerToken": 0.00000015
+    },
+    "gemini-4-carbon": {
+      "inputPerToken": 0.000004,
+      "outputPerToken": 0.00002,
+      "cacheCreationPerToken": 0,
+      "cacheReadPerToken": 0.0000002
+    },
+    "gemini-4-argon": {
+      "inputPerToken": 0.000004,
+      "outputPerToken": 0.00002,
+      "cacheCreationPerToken": 0,
+      "cacheReadPerToken": 0.0000002
+    },
+    "gemini-3.8-flash": {
+      "inputPerToken": 0.0000015,
+      "outputPerToken": 0.0000075,
+      "cacheCreationPerToken": 0,
+      "cacheReadPerToken": 0.00000015
+    },
+    "gemini-3.7-flash": {
+      "inputPerToken": 0.0000015,
+      "outputPerToken": 0.0000075,
+      "cacheCreationPerToken": 0,
+      "cacheReadPerToken": 0.00000015
+    }
+  }
+}

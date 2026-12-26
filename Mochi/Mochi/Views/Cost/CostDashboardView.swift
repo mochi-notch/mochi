@@ -195,6 +195,7 @@ struct CostDashboardView: View {
         let shades = switch provider {
         case .claude: TerminalColors.claudeChartShades
         case .codex: TerminalColors.codexChartShades
+        case .gemini: TerminalColors.geminiChartShades
         }
         return shades[min(rank, shades.count - 1)]
     }
