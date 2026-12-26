@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.10.0 — 2026-12-26
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Added
+- The Gemini tab now shows cost, tokens, your top model and a daily chart, just like Claude and Codex. It counts replies from Antigravity, including ones run through T3 Code. Costs are estimates at public API prices. Without token data, the tab keeps its quota chart.
+- The All tab includes Gemini.
+
+### Changed
+- The Session and Weekly bars look the same on the Claude, Codex and Gemini tabs, and stay in place when you switch between them.
+- Usage charts grow to fill the panel.
+- Gemini's estimated cost counts toward your daily budget alert.
+- Codex's Extra usage line is hidden when the balance is $0.00.
+
+### Fixed
+- The daily budget alert no longer counts yesterday's spend just after midnight.
+
 ## 1.9.2 — 2026-12-25
 
 This maintenance release improves how quickly we can deliver updates. Mochi’s features and settings are unchanged.
