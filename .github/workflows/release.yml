@@ -69,10 +69,14 @@ jobs:
 
       - name: Build and test
         run: |
-          ./scripts/test.sh all
-          bash scripts/test-tasks.sh
-          python3 scripts/tests/test-google-tasks-client.py
-          python3 scripts/tests/test-release-safety.py
+          if [[ -f scripts/ci.sh ]]; then
+            ./scripts/ci.sh
+          else # Tags up to v1.9.1
+            ./scripts/test.sh all
+            bash scripts/test-tasks.sh
+            python3 scripts/tests/test-google-tasks-client.py
+            python3 scripts/tests/test-release-safety.py
+          fi
 
       - name: Set up Developer ID signing & notarization credentials
         id: signing

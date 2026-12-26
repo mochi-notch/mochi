@@ -73,16 +73,20 @@ should_retry_for_known_xcode_junk() {
         "$log_file"
 }
 
+# Most tests wait on timers and small processes, so a GitHub Mac's 3 cores can run 4 groups at once.
+# With 6, tests that check timing start to fail.
+CI_ARGS=()
+if [[ -n "${CI:-}" ]]; then
+    CI_ARGS=(
+        "-parallel-testing-enabled" "YES"
+        "-parallel-testing-worker-count" "4"
+        "COMPILER_INDEX_STORE_ENABLE=NO"
+    )
+fi
+
 run_attempt() {
     local attempt="$1"
     local attempt_log="$2"
-    local resolve_cmd=(
-        xcodebuild
-        -resolvePackageDependencies
-        -project "$PROJECT_PATH"
-        -scheme "$SCHEME"
-        -derivedDataPath "$DERIVED_DATA_PATH"
-    )
     local test_cmd=(
         xcodebuild
         test
@@ -103,12 +107,12 @@ run_attempt() {
         test_cmd+=("${SIGNING_ARGS[@]}")
     fi
 
+    if [[ ${#CI_ARGS[@]} -gt 0 ]]; then
+        test_cmd+=("${CI_ARGS[@]}")
+    fi
+
     (
         set -euo pipefail
-        echo "===> Attempt ${attempt}: resolve packages"
-        "${resolve_cmd[@]}"
-
-        echo ""
         echo "===> Attempt ${attempt}: test (${preset})"
         "${test_cmd[@]}"
     ) 2>&1 | tee "$attempt_log"

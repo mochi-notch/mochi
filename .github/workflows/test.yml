@@ -40,15 +40,7 @@ jobs:
           xcrun swift --version
 
       - name: Build and test
-        run: ./scripts/test.sh all
-
-      - name: Task and Google client checks
-        run: |
-          bash scripts/test-tasks.sh
-          python3 scripts/tests/test-google-tasks-client.py
-
-      - name: Release safety checks
-        run: python3 scripts/tests/test-release-safety.py
+        run: ./scripts/ci.sh
 
       - name: Upload test result bundle
         if: failure()
