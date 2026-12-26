@@ -101,27 +101,34 @@ class ReleaseScriptTests(unittest.TestCase):
             )
 
 
-# Stands in for GitHub. Each line of `attempts` is one try: conclusion, runner id, annotation.
+# Stands in for GitHub. Each line of `attempts` is one try: conclusion, runner id, annotation, and how a second job ended.
 FAKE_GH = r"""#!/usr/bin/env python3
 import json, subprocess, sys
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 attempts = [line.split("|") for line in (root / "attempts").read_text().splitlines()]
 count = root / "count"
+if (root / "broken").exists():
+    sys.exit("HTTP 502")
 current = int(count.read_text())
 path = next(arg for arg in sys.argv[2:] if arg.startswith("repos/"))
-if path.endswith("/rerun"):
+if path.endswith("/rerun-failed-jobs"):
     count.write_text(str(current + 1))
     sys.exit()
-conclusion, runner, message = attempts[current - 1]
+conclusion, runner, message, *other = attempts[current - 1]
 if path.endswith("/jobs"):
     data = {"jobs": [{"id": 7, "conclusion": "cancelled" if runner == "0" else conclusion, "runner_id": int(runner)}]}
+    data["jobs"] += [{"id": 8, "conclusion": end, "runner_id": 5} for end in other]
 elif path.endswith("/annotations"):
     data = [{"message": message}, {"message": "Queue times may be longer."}]
 elif "/tags" in path:
     data = [{"name": name} for name in (root / "tags").read_text().split()]
+elif "/matching-refs/" in path:
+    data = [{"ref": f"refs/heads/main{end}", "object": {"sha": sha}} for end, sha in (("", (root / "head").read_text()), ("-old", "abc"))]
 else:
-    data = {"status": "completed", "conclusion": conclusion, "run_attempt": current}
+    workflow, ref = (root / "workflow").read_text().split("|")
+    data = {"name": workflow, "head_branch": ref, "head_sha": "abc"}
+    data |= {"status": "completed", "conclusion": conclusion, "run_attempt": current}
 jq = sys.argv[sys.argv.index("--jq") + 1]
 sys.stdout.write(subprocess.run(["jq", "-r", jq], input=json.dumps(data), capture_output=True, text=True, check=True).stdout)
 """
@@ -130,21 +137,24 @@ NO_MAC = "failure|0|The job was not acquired by Runner of type hosted even after
 
 @unittest.skipUnless(shutil.which("jq"), "needs jq")
 class RetryTests(unittest.TestCase):
-    def retry(self, attempts, tags="v1.9.9 v1.9.10"):
-        """Returns how many tries the release ended up with, and the script's result."""
+    def retry(self, attempts, tags="v1.9.9 v1.9.10", workflow="Release|v1.9.10", head="abc", broken=False):
+        """Returns how many tries the run ended up with, and the script's result."""
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "bin").mkdir()
             (root / "bin/gh").write_text(FAKE_GH)
             (root / "bin/gh").chmod(0o755)
-            for name, text in {"attempts": "\n".join(attempts), "tags": tags, "count": "1"}.items():
+            files = {"attempts": "\n".join(attempts), "tags": tags, "workflow": workflow, "head": head, "count": "1"}
+            if broken:
+                files["broken"] = ""
+            for name, text in files.items():
                 (root / name).write_text(text)
             env = os.environ | {
                 "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
                 "GITHUB_REPOSITORY": "example/example", "RETRY_PAUSE": "0", "RETRY_POLL": "0",
             }
             result = subprocess.run(
-                ["bash", str(ROOT / "scripts/retry-release.sh"), "1", "v1.9.10"],
+                ["bash", str(ROOT / "scripts/retry-run.sh"), "1"],
                 env=env, capture_output=True, text=True, timeout=60,
             )
             return int((root / "count").read_text()), result
@@ -163,8 +173,29 @@ class RetryTests(unittest.TestCase):
             tries, result = self.retry([attempt])
             self.assertEqual((tries, result.returncode), (1, 0), result.stderr)
 
+    def test_starts_again_when_only_one_of_the_jobs_found_no_mac(self):
+        tries, result = self.retry([NO_MAC + "|success", "success|5|"])
+        self.assertEqual((tries, result.returncode), (2, 0), result.stderr)
+
+    def test_leaves_a_release_alone_when_another_job_really_failed(self):
+        tries, result = self.retry([NO_MAC + "|failure"])
+        self.assertEqual((tries, result.returncode), (1, 0), result.stderr)
+
     def test_never_brings_back_a_version_that_was_replaced(self):
         tries, result = self.retry([NO_MAC, "success|5|"], tags="v1.9.10 v1.10.0")
+        self.assertEqual((tries, result.returncode), (1, 0), result.stderr)
+
+    def test_stops_with_an_error_when_github_does_not_answer(self):
+        tries, result = self.retry([NO_MAC], broken=True)
+        self.assertEqual((tries, result.returncode), (1, 1), result.stdout)
+
+    def test_tests_start_again_only_while_their_commit_is_the_newest(self):
+        for head, expected in (("abc", 2), ("def", 1)):
+            tries, result = self.retry([NO_MAC, "success|5|"], workflow="Build & Test|main", head=head)
+            self.assertEqual((tries, result.returncode), (expected, 0), result.stderr)
+
+    def test_leaves_a_release_from_something_other_than_a_tag_alone(self):
+        tries, result = self.retry([NO_MAC], workflow="Release|main")
         self.assertEqual((tries, result.returncode), (1, 0), result.stderr)
 
 
