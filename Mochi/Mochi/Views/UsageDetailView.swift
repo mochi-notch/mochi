@@ -199,18 +199,18 @@ struct UsageDetailView: View {
     }
 
     var showsGeminiCosts: Bool {
-        geminiCostStore.report?.entries.contains { $0.requestCount > 0 } ?? false
+        geminiCostStore.report?.hasRequests ?? false
     }
 
     var geminiHasData: Bool {
         antigravityUsage.hasData || showsGeminiCosts
     }
 
-    private var costsByProvider: [(provider: AgentProvider, buckets: DayModelBuckets, report: DailyCostReport?)] {
+    private var costsByProvider: [(provider: AgentProvider, report: DailyCostReport?)] {
         [
-            (.claude, claudeCostBuckets, claudeTotalCostReport),
-            (.codex, codexCostStore.buckets, codexCostStore.report),
-            (.gemini, geminiCostStore.buckets, geminiCostStore.report),
+            (.claude, claudeTotalCostReport),
+            (.codex, codexCostStore.report),
+            (.gemini, geminiCostStore.report),
         ]
     }
 
@@ -223,7 +223,7 @@ struct UsageDetailView: View {
     }
 
     private var showsAllTab: Bool {
-        costsByProvider.filter { !$0.buckets.isEmpty }.count > 1
+        costsByProvider.filter { $0.report?.hasRequests ?? false }.count > 1
     }
 
     var tabs: [UsageTab] {
@@ -579,7 +579,7 @@ struct UsageDetailView: View {
     @ViewBuilder private var providerBreakdown: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(costsByProvider.filter { !$0.buckets.isEmpty }, id: \.provider) { entry in
+                ForEach(costsByProvider.filter { $0.report?.hasRequests ?? false }, id: \.provider) { entry in
                     if entry.provider == .claude, canExpandClaudeAccounts {
                         Button {
                             withAnimation(MochiMotion.standard) { isClaudeAccountsExpanded.toggle() }

@@ -13,7 +13,7 @@ nonisolated enum GeminiConversationReader {
     enum Outcome: Equatable {
         /// Locked or damaged right now, so earlier totals stand.
         case unreadable
-        /// Readable, but without valid usage, which includes a format Mochi doesn't know.
+        /// Readable, but not a conversation Mochi understands, so it counts for nothing.
         case noUsage
         case complete
     }
@@ -59,21 +59,15 @@ nonisolated enum GeminiConversationReader {
         guard canPrepare(stepsQuery, in: handle), canPrepare(repliesQuery, in: handle) else { return .noUsage }
 
         guard let stepTimes = readStepTimestamps(from: handle) else { return .unreadable }
-        var hasOutput = false
-        var hasInput = false
         var models: Set<String> = []
         let didFinish = readGenMetadata(from: handle, stepTimes: stepTimes, now: now) { record in
             guard models.count <= maxModelCount else { return }
             models.insert(record.model)
             guard models.count <= maxModelCount else { return }
-            hasOutput = hasOutput || record.output > 0
-            hasInput = hasInput || record.input + record.cacheRead > 0
             if record.date >= since { onRecord(record) }
         }
         guard didFinish else { return .unreadable }
-        guard models.count <= maxModelCount else { return .noUsage }
-        // One reply can lack input or output, but a whole conversation without either means the fields moved.
-        return hasOutput && hasInput ? .complete : .noUsage
+        return models.count <= maxModelCount ? .complete : .noUsage
     }
 
     /// Neither mode can create or change a file, even if Antigravity quits before the database opens:
@@ -175,7 +169,10 @@ nonisolated enum GeminiConversationReader {
               thinking <= maxTokenCount,
               response <= maxTokenCount,
               output == thinking + response,
-              input > 0 || cacheRead > 0 || output > 0 else { return nil }
+              // A complete reply has both. One missing usually means the format changed, and counting the rest
+              // would show too little spend. This leaves out the odd reply cut short before any output.
+              input > 0 || cacheRead > 0,
+              output > 0 else { return nil }
 
         let stepIndices = outer.varints(2)
         guard let minTimestamp = stepIndices.compactMap({ stepTimes[$0] }).min(),

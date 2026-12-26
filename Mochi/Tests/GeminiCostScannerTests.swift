@@ -574,15 +574,24 @@ final class GeminiCostScannerTests: XCTestCase {
         XCTAssertTrue(scanner(roots: [dir]).scan(cache: emptyCache(), now: referenceNow()).buckets.isEmpty)
     }
 
-    func testReplyCutShortStillCountsItsInput() throws {
+    /// Antigravity can change its format partway through a conversation, so earlier complete replies
+    /// must not vouch for later ones whose output can no longer be found.
+    func testReplyWithoutInputOrOutputIsNotCountedBesideCompleteOnes() throws {
         let dir = try makeTempDir()
-        let db = try openWritableDB(at: dir.appendingPathComponent("conv-cut.db"))
-        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
-        try insertGenMetadata(db, idx: 0, data: makeGenMetadata(input: 100, output: 20, thinking: 5, response: 15, stepIndices: [1]))
-        try insertGenMetadata(db, idx: 1, data: makeGenMetadata(input: 300, output: 0, stepIndices: [1]))
+        let db = try openWritableDB(at: dir.appendingPathComponent("conv-mixed.db"))
+        try insertStep(db, idx: 1, timestamp: unix("2026-10-01T10:00:00Z"))
+        try insertStep(db, idx: 2, timestamp: unix("2026-12-25T10:00:00Z"))
+        try insertStep(db, idx: 3, timestamp: unix("2026-12-26T10:00:00Z"))
+        for step in [1, 2] as [Int64] {
+            try insertGenMetadata(db, idx: step, data: makeGenMetadata(
+                input: 100, output: 20, thinking: 5, response: 15, stepIndices: [UInt64(step)]))
+        }
+        try insertGenMetadata(db, idx: 3, data: makeGenMetadata(input: 5000, output: 0, stepIndices: [3]))
+        try insertGenMetadata(db, idx: 4, data: makeGenMetadata(input: 0, output: 20, thinking: 5, response: 15, stepIndices: [3]))
         sqlite3_close(db)
-        let totals = scanner(roots: [dir]).scan(cache: emptyCache(), now: referenceNow()).buckets["2026-12-26"]?["gemini-helium"]
-        XCTAssertEqual(totals?.input, 400)
+        let buckets = scanner(roots: [dir]).scan(cache: emptyCache(), now: referenceNow()).buckets
+        XCTAssertEqual(buckets["2026-12-25"]?["gemini-helium"]?.input, 100)
+        XCTAssertNil(buckets["2026-12-26"])
     }
 
     func testTokenFieldOfAnotherTypeIsRejected() throws {

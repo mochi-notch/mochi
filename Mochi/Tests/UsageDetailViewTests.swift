@@ -369,6 +369,13 @@ final class UsageDetailViewTests: XCTestCase {
         let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultProvider: .gemini)
 
         XCTAssertFalse(view.showsGeminiCosts)
+
+        let claude = await costStore(provider: .claude, spendingTodayNanos: 2_000_000_000, model: "claude-opus-4")
+        let codex = CostHistoryStore(provider: .codex) { _ in [:] }
+        let both = UsageDetailView(
+            claudeUsage: ClaudeUsageService(), codexUsage: CodexUsageService(), costStore: claude,
+            codexCostStore: codex, geminiCostStore: gemini, defaultProvider: .claude)
+        XCTAssertFalse(both.tabs.contains(.all))
     }
 
     func testGeminiHasATabWithCostsButNoQuota() async {

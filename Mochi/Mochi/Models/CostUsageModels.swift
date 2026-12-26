@@ -70,6 +70,8 @@ nonisolated struct DailyCostReport: Equatable, Sendable {
     let topModel: String?
     let shadedModels: [String]
 
+    /// False when every reply falls outside the report's days.
+    var hasRequests: Bool { entries.contains { $0.requestCount > 0 } }
     var windowCostUSD: Double { entries.reduce(0) { $0 + $1.costUSD } }
     var windowTokens: Int { entries.reduce(0) { .capped($0, $1.totalTokens) } }
     var todayCostUSD: Double { entries.last?.costUSD ?? 0 }
