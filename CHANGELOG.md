@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.1 — 2026-12-25
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Changed
+- With two Codex accounts, each one gets its own full usage bar on Home, with its countdown, just like Claude and Antigravity. Hover over a bar to see the account's name.
+- When four usage bars share the row, small symbols replace the Fast and Extra Usage labels.
+
 ## 1.9.0 — 2026-12-25
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
