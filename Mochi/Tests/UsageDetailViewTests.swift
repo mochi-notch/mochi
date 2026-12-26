@@ -359,6 +359,18 @@ final class UsageDetailViewTests: XCTestCase {
         XCTAssertFalse(view.showsGeminiCosts)
     }
 
+    /// A clock running ahead can date replies tomorrow, which the chart doesn't cover yet.
+    func testGeminiTabKeepsTheQuotaChartWhenCostsAreOutsideTheChart() async {
+        let tomorrow = DailyCostReport.dayKey(Date().addingTimeInterval(2 * 86_400), calendar: .autoupdatingCurrent)
+        let gemini = CostHistoryStore(provider: .gemini) { _ in
+            [tomorrow: ["gemini-helium": ModelTokenTotals(input: 10, requestCount: 1)]]
+        }
+        await gemini.refresh()
+        let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultProvider: .gemini)
+
+        XCTAssertFalse(view.showsGeminiCosts)
+    }
+
     func testGeminiHasATabWithCostsButNoQuota() async {
         XCTAssertFalse(AntigravityUsageService.shared.hasData)
         let gemini = await costStore(provider: .gemini, spendingTodayNanos: 3_000_000_000, model: "gemini-4-helium")

@@ -28,6 +28,8 @@ nonisolated enum GeminiConversationReader {
     private static let maxStepBytes = 1024 * 1024
     private static let maxStepCount = 1_000_000
     private static let maxModelNameBytes = 256
+    /// Far more models than one conversation uses; damaged data could name millions.
+    static let maxModelCount = 64
 
     /// Hands over each reply since `since` as it is read, so a long history never sits in memory.
     /// Only a `.complete` outcome makes the replies handed over valid; discard them otherwise.
@@ -36,9 +38,7 @@ nonisolated enum GeminiConversationReader {
         let isInUse = FileManager.default.fileExists(atPath: url.path + "-shm")
         // Reading the file alone would miss replies still in its log, so wait until Antigravity opens it again.
         if !isInUse, hasUnmergedLog(url) { return .unreadable }
-        // Neither mode can create or change a file, even if Antigravity quits in between:
-        // `readonly_shm` never makes a new index file, and `immutable` reads only the database itself.
-        let uri = URL(fileURLWithPath: url.path).absoluteString + (isInUse ? "?readonly_shm=1" : "?immutable=1")
+        let uri = databaseURI(for: url, isInUse: isInUse)
         var db: OpaquePointer?
         let openResult = sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil)
         defer {
@@ -47,6 +47,7 @@ nonisolated enum GeminiConversationReader {
         guard openResult == SQLITE_OK, let handle = db else { return .unreadable }
 
         sqlite3_busy_timeout(handle, busyTimeoutMs)
+        sqlite3_limit(handle, SQLITE_LIMIT_LENGTH, Int32(maxReplyBytes))
 
         // Hold a single read snapshot across steps and gen_metadata so concurrent WAL writes
         // cannot make a reply reference a step that was not yet visible.
@@ -60,18 +61,34 @@ nonisolated enum GeminiConversationReader {
         guard let stepTimes = readStepTimestamps(from: handle) else { return .unreadable }
         var hasOutput = false
         var hasInput = false
+        var models: Set<String> = []
         let didFinish = readGenMetadata(from: handle, stepTimes: stepTimes, now: now) { record in
+            guard models.count <= maxModelCount else { return }
+            models.insert(record.model)
+            guard models.count <= maxModelCount else { return }
             hasOutput = hasOutput || record.output > 0
             hasInput = hasInput || record.input + record.cacheRead > 0
             if record.date >= since { onRecord(record) }
         }
         guard didFinish else { return .unreadable }
+        guard models.count <= maxModelCount else { return .noUsage }
         // One reply can lack input or output, but a whole conversation without either means the fields moved.
         return hasOutput && hasInput ? .complete : .noUsage
     }
 
-    private static let stepsQuery = "SELECT idx, metadata FROM steps"
-    private static let repliesQuery = "SELECT data FROM gen_metadata"
+    /// Neither mode can create or change a file, even if Antigravity quits before the database opens:
+    /// `readonly_shm` never makes a new index file, and `immutable` reads only the database itself.
+    static func databaseURI(for url: URL, isInUse: Bool) -> String {
+        URL(fileURLWithPath: url.path).absoluteString + (isInUse ? "?readonly_shm=1" : "?immutable=1")
+    }
+
+    private static let stepsQuery = "SELECT idx, \(blob("metadata", upTo: maxStepBytes)) FROM steps"
+    private static let repliesQuery = "SELECT \(blob("data", upTo: maxReplyBytes)) FROM gen_metadata"
+
+    /// Null for an oversized value. SQLite knows a blob's length without loading it.
+    private static func blob(_ column: String, upTo maxBytes: Int) -> String {
+        "CASE WHEN typeof(\(column)) = 'blob' THEN CASE WHEN length(\(column)) <= \(maxBytes) THEN \(column) END END"
+    }
 
     private static func hasUnmergedLog(_ url: URL) -> Bool {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path + "-wal")

@@ -754,4 +754,106 @@ final class GeminiCostScannerTests: XCTestCase {
             windowStart: referenceNow().addingTimeInterval(-86_400), today: referenceNow(), calendar: utcCalendar())
         XCTAssertEqual(report.windowTokens, .max)
     }
+
+    /// The reader caps how long a value SQLite may load, so this is `[]` rather than nil
+    /// only when an oversized value is skipped before it reaches memory.
+    func testOversizedValuesAreNeverLoaded() throws {
+        let dir = try makeTempDir()
+        let url = dir.appendingPathComponent("conv-huge.db")
+        let db = try openWritableDB(at: url)
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        try insertGenMetadata(db, idx: 0, data: makeGenMetadata(input: 100, output: 20, thinking: 5, response: 15, stepIndices: [1]))
+        let size = GeminiConversationReader.maxReplyBytes + 1
+        try exec(db, "INSERT INTO gen_metadata(idx, data) VALUES (1, zeroblob(\(size)));")
+        try exec(db, "INSERT INTO steps(idx, metadata) VALUES (2, zeroblob(\(size)));")
+        try exec(db, "INSERT INTO gen_metadata(idx, data) VALUES (2, CAST(zeroblob(\(size)) AS TEXT));")
+        sqlite3_close(db)
+        XCTAssertEqual(records(in: url, now: referenceNow())?.count, 1)
+    }
+
+    func testConversationWithTooManyModelsIsNotCounted() throws {
+        for (count, isCounted) in [(GeminiConversationReader.maxModelCount, true), (GeminiConversationReader.maxModelCount + 1, false)] {
+            let dir = try makeTempDir()
+            let url = dir.appendingPathComponent("conv-models.db")
+            let db = try openWritableDB(at: url)
+            try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+            try exec(db, "BEGIN;")
+            for idx in 0..<count {
+                try insertGenMetadata(db, idx: Int64(idx), data: makeGenMetadata(
+                    input: 100, output: 20, thinking: 5, response: 15, model: "model-\(idx)", stepIndices: [1]))
+            }
+            try exec(db, "COMMIT;")
+            sqlite3_close(db)
+            XCTAssertEqual(records(in: url, now: referenceNow())?.count, isCounted ? count : 0)
+        }
+    }
+
+    /// The writer is another process, like Antigravity: SQLite shares one index between connections in the
+    /// same process, which would hide what Mochi's own access does. CI also runs this on macOS 15.
+    func testReadingALiveConversationChangesNoFiles() throws {
+        let dir = try makeTempDir()
+        let url = dir.appendingPathComponent("conv-live.db")
+        let db = try openWritableDB(at: url)
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        try insertGenMetadata(db, idx: 0, data: makeGenMetadata(input: 100, output: 20, thinking: 5, response: 15, stepIndices: [1]))
+        sqlite3_close(db)
+
+        let writer = Process()
+        writer.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        writer.arguments = ["-batch", "-init", "/dev/null", url.path]
+        let input = Pipe(), output = Pipe()
+        writer.standardInput = input
+        writer.standardOutput = output
+        writer.standardError = FileHandle.nullDevice
+        try writer.run()
+        defer {
+            try? input.fileHandleForWriting.close()
+            writer.waitUntilExit()
+        }
+        // The second reply stays in the write-ahead log while the writer is open.
+        try input.fileHandleForWriting.write(contentsOf: Data("""
+            PRAGMA wal_autocheckpoint=0;
+            INSERT INTO gen_metadata(idx, data) SELECT 1, data FROM gen_metadata;
+            SELECT 'ready';
+
+            """.utf8))
+        var printed = ""
+        while !printed.contains("ready") {
+            let chunk = output.fileHandleForReading.availableData
+            guard !chunk.isEmpty else { return XCTFail("The writer quit early") }
+            printed += String(decoding: chunk, as: UTF8.self)
+        }
+
+        func contents() throws -> [String: Data] {
+            try Dictionary(uniqueKeysWithValues: FileManager.default.contentsOfDirectory(atPath: dir.path).map {
+                ($0, try Data(contentsOf: dir.appendingPathComponent($0)))
+            })
+        }
+        let before = try contents()
+        XCTAssertEqual(Set(before.keys), ["conv-live.db", "conv-live.db-wal", "conv-live.db-shm"])
+        XCTAssertEqual(records(in: url, now: referenceNow())?.count, 2)
+        let after = try contents()
+        for (name, data) in before { XCTAssertTrue(after[name] == data, "\(name) changed") }
+        XCTAssertEqual(after.count, before.count)
+    }
+
+    /// Antigravity can quit between Mochi's check for its index file and Mochi opening the database.
+    func testIndexFileThatDisappearsIsNotRecreated() throws {
+        let dir = try makeTempDir()
+        let url = dir.appendingPathComponent("conv-quit.db")
+        let db = try openWritableDB(at: url)
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        try exec(db, "PRAGMA wal_checkpoint(TRUNCATE);")
+        sqlite3_close(db)
+        try? FileManager.default.removeItem(atPath: url.path + "-wal")
+        try? FileManager.default.removeItem(atPath: url.path + "-shm")
+
+        var reader: OpaquePointer?
+        let uri = GeminiConversationReader.databaseURI(for: url, isInUse: true)
+        if sqlite3_open_v2(uri, &reader, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK {
+            _ = sqlite3_exec(reader, "SELECT count(*) FROM steps;", nil, nil, nil)
+        }
+        sqlite3_close(reader)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["conv-quit.db"])
+    }
 }

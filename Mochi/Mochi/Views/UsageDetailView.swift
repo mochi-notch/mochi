@@ -199,7 +199,7 @@ struct UsageDetailView: View {
     }
 
     var showsGeminiCosts: Bool {
-        !geminiCostStore.buckets.isEmpty
+        geminiCostStore.report?.entries.contains { $0.requestCount > 0 } ?? false
     }
 
     var geminiHasData: Bool {
