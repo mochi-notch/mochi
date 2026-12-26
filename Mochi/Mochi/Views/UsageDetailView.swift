@@ -307,6 +307,11 @@ struct UsageDetailView: View {
         }.max() ?? 0
     }
 
+    /// A provider with costs but no limits gives the whole space to its chart.
+    var showsQuotaSection: Bool {
+        !periods.isEmpty || extraUsage != nil || codexCreditsUSD != nil || showsUnlimitedCredits
+    }
+
     static func quotaRowCount(periods: [UsagePeriodDisplay], extraCells: Int) -> Int {
         (UsageMetrics.quotaCells(periods).count + extraCells + 1) / 2
     }
@@ -451,7 +456,7 @@ struct UsageDetailView: View {
             case .provider(.codex) where showsCodexAccountColumns:
                 codexAccountColumns
             case .provider:
-                quotaSection
+                if showsQuotaSection { quotaSection }
             case .all:
                 providerBreakdown
             }

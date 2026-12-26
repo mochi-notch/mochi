@@ -67,6 +67,12 @@ nonisolated struct DailyCostReport: Equatable, Sendable {
     var todayCostUSD: Double { entries.last?.costUSD ?? 0 }
     var todayTokens: Int { entries.last?.totalTokens ?? 0 }
 
+    /// The spend on `date`'s day; 0 when the report was made on an earlier day and hasn't caught up yet.
+    func costUSD(on date: Date, calendar: Calendar) -> Double {
+        let key = Self.dayKey(date, calendar: calendar)
+        return entries.last { $0.day == key }?.costUSD ?? 0
+    }
+
     static func dayKey(_ date: Date, calendar: Calendar) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)

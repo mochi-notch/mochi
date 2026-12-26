@@ -728,4 +728,17 @@ final class DailyCostReportTests: XCTestCase {
         XCTAssertEqual(report.todayCostUSD, 0, accuracy: 1e-9)
         XCTAssertEqual(report.todayTokens, 0)
     }
+
+    func testSpendOnADayIgnoresAReportFromTheDayBefore() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let yesterday = Date(timeIntervalSince1970: 1_798_200_000)
+        let today = yesterday.addingTimeInterval(86_400)
+        let key = DailyCostReport.dayKey(yesterday, calendar: calendar)
+        let report = DailyCostReport.make(
+            provider: .gemini, buckets: [key: ["m": ModelTokenTotals(input: 1, costNanos: 3_000_000_000, requestCount: 1, pricedCount: 1)]],
+            windowStart: yesterday, today: yesterday, calendar: calendar)
+        XCTAssertEqual(report.costUSD(on: yesterday, calendar: calendar), 3)
+        XCTAssertEqual(report.costUSD(on: today, calendar: calendar), 0)
+    }
 }

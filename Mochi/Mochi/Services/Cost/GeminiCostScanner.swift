@@ -87,6 +87,8 @@ nonisolated enum GeminiConversationFiles {
 }
 
 nonisolated final class GeminiCostScanner {
+    private static let maxReplyCostUSD = 10_000.0
+
     let roots: @Sendable () -> [URL]
     let pricing: any ClaudePricingProviding
     let windowDays: Int
@@ -122,7 +124,7 @@ nonisolated final class GeminiCostScanner {
                 continue
             }
 
-            guard let records = GeminiConversationReader.records(in: file.url, now: now) else {
+            guard let records = GeminiConversationReader.records(in: file.url, now: now, since: windowStart) else {
                 // Keep the previous state (if any) so the file is retried on the next scan.
                 continue
             }
@@ -132,7 +134,7 @@ nonisolated final class GeminiCostScanner {
                 let dayKey = DailyCostReport.dayKey(record.date, calendar: calendar)
                 guard dayKey >= sinceKey else { continue }
                 let resolved = models.resolve(record.model)
-                let cost = resolved.pricing.flatMap {
+                let listedCost = resolved.pricing.flatMap {
                     CostPricing.claudeCostUSD(
                         input: record.input,
                         cacheRead: record.cacheRead,
@@ -142,6 +144,8 @@ nonisolated final class GeminiCostScanner {
                         pricing: $0
                     )
                 }
+                // An absurd price in the downloaded list must not overflow the totals.
+                let cost = listedCost.flatMap { (0...Self.maxReplyCostUSD).contains($0) ? $0 : nil }
                 let nanos = cost.map { Int(($0 * 1_000_000_000).rounded()) } ?? 0
                 fileBuckets[dayKey, default: [:]][resolved.model, default: ModelTokenTotals()] += ModelTokenTotals(
                     input: record.input,

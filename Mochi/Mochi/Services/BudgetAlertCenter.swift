@@ -82,9 +82,9 @@ final class BudgetAlertCenter: ObservableObject {
                 claudeWeekly: claude.isWeeklyUsageHeldOver ? nil : claude.currentWeeklyUsage,
                 codexFiveHour: codex.isUsageStale ? nil : codex.currentUsage,
                 codexWeekly: codex.isUsageStale ? nil : codex.currentWeeklyUsage,
-                todaySpendUSD: (CostHistoryStore.shared.report?.todayCostUSD ?? 0)
-                    + (CostHistoryStore.sharedCodex.report?.todayCostUSD ?? 0)
-                    + (CostHistoryStore.sharedGemini.report?.todayCostUSD ?? 0),
+                // After midnight a report still ends on the day before until its next scan.
+                todaySpendUSD: [CostHistoryStore.shared, .sharedCodex, .sharedGemini]
+                    .reduce(0) { $0 + ($1.report?.costUSD(on: now, calendar: $1.calendar) ?? 0) },
                 day: BudgetAlertCenter.dayString(now),
                 codexAccountName: codexAccounts.showsAccountNames
                     ? codexAccounts.accounts.first(where: \.isDefault)?.name : nil,

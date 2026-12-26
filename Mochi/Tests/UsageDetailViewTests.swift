@@ -393,4 +393,19 @@ final class UsageDetailViewTests: XCTestCase {
             [[CostProvider.claude.rawValue], [CostProvider.codex.rawValue], [CostProvider.gemini.rawValue]]
         )
     }
+
+    func testTabWithoutLimitsLeavesNoRoomForThem() {
+        func view(_ codex: CodexUsageService) -> UsageDetailView {
+            UsageDetailView(
+                claudeUsage: ClaudeUsageService(), codexUsage: codex,
+                costStore: CostHistoryStore { _ in [:] },
+                codexCostStore: CostHistoryStore(provider: .codex) { _ in [:] },
+                geminiCostStore: CostHistoryStore(provider: .gemini) { _ in [:] },
+                defaultProvider: .codex)
+        }
+        let codex = CodexUsageService()
+        XCTAssertFalse(view(codex).showsQuotaSection)
+        codex.currentUsage = QuotaPeriod(utilization: 5, resetDate: nil)
+        XCTAssertTrue(view(codex).showsQuotaSection)
+    }
 }

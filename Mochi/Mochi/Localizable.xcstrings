@@ -9963,6 +9963,40 @@
         }
       }
     },
+    "Quota history is saved locally while Mochi runs. AGY reports quota percentages and reset times. Token totals and dollar spend are not included in this quota response.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クォータの履歴は、Mochiの実行中にこのMacに保存されます。AGYが報告するのはクォータの使用率とリセット時刻です。トークン数や金額は含まれません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할당량 기록은 Mochi가 실행되는 동안 이 Mac에 저장됩니다. AGY는 할당량 사용률과 재설정 시간을 알려 줍니다. 토큰 합계와 지출 금액은 포함되지 않습니다."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lịch sử hạn mức được lưu trên máy này khi Mochi đang chạy. AGY báo cáo phần trăm hạn mức và thời gian đặt lại. Tổng số token và chi phí không có trong dữ liệu này."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配额历史会在 Mochi 运行时保存在本机。AGY 会报告配额百分比和重置时间，其中不包含 token 总数和花费金额。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配額歷史會在 Mochi 執行時儲存在本機。AGY 會回報配額百分比和重設時間，其中不包含 token 總數和花費金額。"
+          }
+        }
+      }
+    },
     "Rate limited, retrying in %llds": {
       "localizations": {
         "ja": {

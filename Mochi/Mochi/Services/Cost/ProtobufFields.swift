@@ -1,6 +1,10 @@
 import Foundation
 
+/// The top-level fields of one protobuf message. Nil for malformed or implausibly large data.
 nonisolated struct ProtobufFields: Sendable {
+    /// More values than any real record holds, so damaged data can't use up memory.
+    static let maxValueCount = 100_000
+
     private enum FieldValue: Sendable {
         case varint(UInt64)
         case bytes(Data)
@@ -12,7 +16,10 @@ nonisolated struct ProtobufFields: Sendable {
         var parsed: [Int: [FieldValue]] = [:]
         let valid = data.withUnsafeBytes { buffer -> Bool in
             var pos = 0
+            var valueCount = 0
             while pos < buffer.count {
+                valueCount += 1
+                guard valueCount <= Self.maxValueCount else { return false }
                 guard let tag = Self.readVarint(buffer, &pos) else { return false }
                 let fieldNumber = tag >> 3
                 let wireType = tag & 0x07
@@ -31,8 +38,9 @@ nonisolated struct ProtobufFields: Sendable {
                     let remaining = buffer.count - pos
                     guard length <= UInt64(remaining) else { return false }
                     let end = pos + Int(length)
-                    let slice = Data(buffer[pos..<end])
-                    parsed[field, default: []].append(.bytes(slice))
+                    // A slice shares the message's memory instead of copying it.
+                    let start = data.startIndex
+                    parsed[field, default: []].append(.bytes(data[(start + pos)..<(start + end)]))
                     pos = end
                 case 5:
                     guard buffer.count - pos >= 4 else { return false }
@@ -56,6 +64,11 @@ nonisolated struct ProtobufFields: Sendable {
         return nil
     }
 
+    /// A number that may be left out when zero. Nil when the field holds something other than a number.
+    func count(_ field: Int) -> UInt64? {
+        fields[field] == nil ? 0 : varint(field)
+    }
+
     func bytes(_ field: Int) -> Data? {
         guard let values = fields[field] else { return nil }
         for value in values.reversed() {
@@ -70,12 +83,14 @@ nonisolated struct ProtobufFields: Sendable {
         for value in values {
             switch value {
             case .varint(let v):
+                guard result.count < Self.maxValueCount else { return [] }
                 result.append(v)
             case .bytes(let data):
                 let ok = data.withUnsafeBytes { buffer -> Bool in
                     var pos = 0
                     while pos < buffer.count {
-                        guard let v = Self.readVarint(buffer, &pos) else { return false }
+                        guard result.count < Self.maxValueCount,
+                              let v = Self.readVarint(buffer, &pos) else { return false }
                         result.append(v)
                     }
                     return true

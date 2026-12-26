@@ -15,19 +15,22 @@ nonisolated enum GeminiConversationReader {
     private static let minUnixTimestamp: UInt64 = 1_704_067_200
     private static let maxFutureSkewSeconds: TimeInterval = 86_400
     private static let maxTokenCount: UInt64 = 100_000_000
+    /// Real replies reach about 1 MB and steps about 25 KB; anything far beyond that is skipped unread.
+    static let maxReplyBytes = 16 * 1024 * 1024
+    private static let maxStepBytes = 1024 * 1024
+    private static let maxStepCount = 1_000_000
 
-    /// Nil when the file can't be read now (locked, damaged, incompatible schema);
-    /// `[]` when the file is readable but holds no valid usage records.
-    static func records(in url: URL, now: Date) -> [GeminiUsageRecord]? {
+    /// Nil when the file can't be read now (locked or damaged), so earlier totals stand;
+    /// `[]` when it is readable but holds no valid usage records, which includes a format Mochi doesn't know.
+    static func records(in url: URL, now: Date, since: Date = .distantPast) -> [GeminiUsageRecord]? {
         let isInUse = FileManager.default.fileExists(atPath: url.path + "-shm")
+        // Reading the file alone would miss replies still in its log, so wait until Antigravity opens it again.
+        if !isInUse, hasUnmergedLog(url) { return nil }
+        // Neither mode can create or change a file, even if Antigravity quits in between:
+        // `readonly_shm` never makes a new index file, and `immutable` reads only the database itself.
+        let uri = URL(fileURLWithPath: url.path).absoluteString + (isInUse ? "?readonly_shm=1" : "?immutable=1")
         var db: OpaquePointer?
-        let openResult: Int32
-        if isInUse {
-            openResult = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil)
-        } else {
-            let uri = URL(fileURLWithPath: url.path).absoluteString + "?immutable=1"
-            openResult = sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil)
-        }
+        let openResult = sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil)
         defer {
             if let db { sqlite3_close(db) }
         }
@@ -40,13 +43,36 @@ nonisolated enum GeminiConversationReader {
         guard sqlite3_exec(handle, "BEGIN;", nil, nil, nil) == SQLITE_OK else { return nil }
         defer { _ = sqlite3_exec(handle, "ROLLBACK;", nil, nil, nil) }
 
+        // The first read of the file: fails for a damaged or locked one.
+        guard sqlite3_exec(handle, "SELECT count(*) FROM sqlite_master;", nil, nil, nil) == SQLITE_OK else { return nil }
+        guard canPrepare(stepsQuery, in: handle), canPrepare(repliesQuery, in: handle) else { return [] }
+
         guard let stepTimes = readStepTimestamps(from: handle) else { return nil }
-        return readGenMetadata(from: handle, stepTimes: stepTimes, now: now)
+        guard let records = readGenMetadata(from: handle, stepTimes: stepTimes, now: now) else { return nil }
+        // One reply can lack input or output, but a whole conversation without either means the fields moved.
+        guard records.contains(where: { $0.output > 0 }),
+              records.contains(where: { $0.input + $0.cacheRead > 0 }) else { return [] }
+        return records.filter { $0.date >= since }
+    }
+
+    private static let stepsQuery = "SELECT idx, metadata FROM steps"
+    private static let repliesQuery = "SELECT data FROM gen_metadata"
+
+    private static func hasUnmergedLog(_ url: URL) -> Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path + "-wal")
+        return (attributes?[.size] as? Int64 ?? 0) > 0
+    }
+
+    /// False when a table or column is missing.
+    private static func canPrepare(_ query: String, in db: OpaquePointer) -> Bool {
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        return sqlite3_prepare_v2(db, query, -1, &stmt, nil) != SQLITE_ERROR
     }
 
     private static func readStepTimestamps(from db: OpaquePointer) -> [UInt64: UInt64]? {
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT idx, metadata FROM steps", -1, &stmt, nil) == SQLITE_OK,
+        guard sqlite3_prepare_v2(db, stepsQuery, -1, &stmt, nil) == SQLITE_OK,
               let stmt else { return nil }
         defer { sqlite3_finalize(stmt) }
 
@@ -58,11 +84,12 @@ nonisolated enum GeminiConversationReader {
 
             let rawIdx = sqlite3_column_int64(stmt, 0)
             guard rawIdx >= 0,
-                  let blob = readBlob(stmt, column: 1),
+                  let blob = readBlob(stmt, column: 1, maxBytes: maxStepBytes),
                   let outer = ProtobufFields(blob),
                   let innerData = outer.bytes(1),
                   let inner = ProtobufFields(innerData),
                   let ts = inner.varint(1) else { continue }
+            guard timestamps.count < maxStepCount else { return [:] }
             timestamps[UInt64(rawIdx)] = ts
         }
         return timestamps
@@ -72,7 +99,7 @@ nonisolated enum GeminiConversationReader {
                                         stepTimes: [UInt64: UInt64],
                                         now: Date) -> [GeminiUsageRecord]? {
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT data FROM gen_metadata", -1, &stmt, nil) == SQLITE_OK,
+        guard sqlite3_prepare_v2(db, repliesQuery, -1, &stmt, nil) == SQLITE_OK,
               let stmt else { return nil }
         defer { sqlite3_finalize(stmt) }
 
@@ -83,7 +110,7 @@ nonisolated enum GeminiConversationReader {
             if rc == SQLITE_DONE { break }
             guard rc == SQLITE_ROW else { return nil }
 
-            guard let blob = readBlob(stmt, column: 0),
+            guard let blob = readBlob(stmt, column: 0, maxBytes: maxReplyBytes),
                   let record = parseRecord(blob, stepTimes: stepTimes, maxTimestamp: maxTimestamp) else { continue }
             results.append(record)
         }
@@ -102,13 +129,12 @@ nonisolated enum GeminiConversationReader {
               let model = String(data: modelData, encoding: .utf8),
               !model.isEmpty else { return nil }
 
-        let input = usage.varint(2) ?? 0
-        let output = usage.varint(3) ?? 0
-        let cacheRead = usage.varint(5) ?? 0
-        let thinking = usage.varint(9) ?? 0
-        let response = usage.varint(10) ?? 0
-
-        guard input <= maxTokenCount,
+        guard let input = usage.count(2),
+              let output = usage.count(3),
+              let cacheRead = usage.count(5),
+              let thinking = usage.count(9),
+              let response = usage.count(10),
+              input <= maxTokenCount,
               cacheRead <= maxTokenCount,
               output <= maxTokenCount,
               thinking <= maxTokenCount,
@@ -130,10 +156,10 @@ nonisolated enum GeminiConversationReader {
         )
     }
 
-    private static func readBlob(_ stmt: OpaquePointer, column: Int32) -> Data? {
+    private static func readBlob(_ stmt: OpaquePointer, column: Int32, maxBytes: Int) -> Data? {
         guard sqlite3_column_type(stmt, column) == SQLITE_BLOB else { return nil }
         let byteCount = sqlite3_column_bytes(stmt, column)
-        guard byteCount > 0, let pointer = sqlite3_column_blob(stmt, column) else { return nil }
+        guard byteCount > 0, Int(byteCount) <= maxBytes, let pointer = sqlite3_column_blob(stmt, column) else { return nil }
         return Data(bytes: pointer, count: Int(byteCount))
     }
 }

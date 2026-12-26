@@ -520,14 +520,148 @@ final class GeminiCostScannerTests: XCTestCase {
         XCTAssertEqual(out.buckets["2026-12-26"]?["gemini-helium"]?.input, 120)
     }
 
-    func testMissingTablesReturnNilAndKeepLastTotals() throws {
+    func testMissingTablesHoldNoRecords() throws {
         let dir = try makeTempDir()
         let dbURL = dir.appendingPathComponent("conv-schema.db")
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil), SQLITE_OK)
-        try exec(db!, "CREATE TABLE unrelated (id INTEGER PRIMARY KEY);")
+        try exec(try XCTUnwrap(db), "CREATE TABLE unrelated (id INTEGER PRIMARY KEY);")
         sqlite3_close(db)
 
-        XCTAssertNil(GeminiConversationReader.records(in: dbURL, now: referenceNow()))
+        XCTAssertEqual(GeminiConversationReader.records(in: dbURL, now: referenceNow()), [])
+    }
+
+    func testRenamedTablesDropOldTotalsInsteadOfFreezingThem() throws {
+        let dir = try makeTempDir()
+        let dbURL = dir.appendingPathComponent("conv-renamed.db")
+        let db = try openWritableDB(at: dbURL)
+        defer { sqlite3_close(db) }
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        try insertGenMetadata(db, idx: 0, data: makeGenMetadata(
+            input: 500, output: 100, thinking: 40, response: 60, stepIndices: [1]))
+        let s = scanner(roots: [dir])
+        let first = s.scan(cache: emptyCache(), now: referenceNow())
+        XCTAssertFalse(first.buckets.isEmpty)
+
+        try exec(db, "ALTER TABLE gen_metadata RENAME TO gen_metadata_v2;")
+        XCTAssertTrue(s.scan(cache: first, now: referenceNow()).buckets.isEmpty)
+    }
+
+    /// Output, thinking and response moved to other fields: input alone must not pass as a cheap reply.
+    func testConversationWithoutAnyOutputIsNotCounted() throws {
+        let dir = try makeTempDir()
+        let db = try openWritableDB(at: dir.appendingPathComponent("conv-moved.db"))
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        for idx in 0..<3 as Range<Int64> {
+            try insertGenMetadata(db, idx: idx, data: makeGenMetadata(input: 5000, output: 0, stepIndices: [1]))
+        }
+        sqlite3_close(db)
+        XCTAssertTrue(scanner(roots: [dir]).scan(cache: emptyCache(), now: referenceNow()).buckets.isEmpty)
+    }
+
+    func testReplyCutShortStillCountsItsInput() throws {
+        let dir = try makeTempDir()
+        let db = try openWritableDB(at: dir.appendingPathComponent("conv-cut.db"))
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        try insertGenMetadata(db, idx: 0, data: makeGenMetadata(input: 100, output: 20, thinking: 5, response: 15, stepIndices: [1]))
+        try insertGenMetadata(db, idx: 1, data: makeGenMetadata(input: 300, output: 0, stepIndices: [1]))
+        sqlite3_close(db)
+        let totals = scanner(roots: [dir]).scan(cache: emptyCache(), now: referenceNow()).buckets["2026-12-26"]?["gemini-helium"]
+        XCTAssertEqual(totals?.input, 400)
+    }
+
+    func testTokenFieldOfAnotherTypeIsRejected() throws {
+        let dir = try makeTempDir()
+        let url = dir.appendingPathComponent("conv-type.db")
+        let db = try openWritableDB(at: url)
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        var top = ProtoEncoder()
+        top.writeMessageField(1) { inner in
+            inner.writeMessageField(4) { usage in
+                usage.writeStringField(2, "1000")
+                usage.writeVarintField(3, 20)
+                usage.writeVarintField(10, 20)
+            }
+            inner.writeStringField(19, "gemini-4-helium")
+        }
+        top.writePackedVarints(2, [1])
+        try insertGenMetadata(db, idx: 0, data: top.data)
+        sqlite3_close(db)
+        XCTAssertEqual(GeminiConversationReader.records(in: url, now: referenceNow()), [])
+    }
+
+    func testOversizedDataIsRejected() throws {
+        var manyFields = Data()
+        for _ in 0...ProtobufFields.maxValueCount { manyFields.append(contentsOf: [0x08, 0x01]) }
+        XCTAssertNil(ProtobufFields(manyFields))
+
+        var packed = ProtoEncoder()
+        packed.writeBytesField(2, Data(repeating: 1, count: ProtobufFields.maxValueCount + 1))
+        XCTAssertEqual(ProtobufFields(packed.data)?.varints(2), [])
+
+        let dir = try makeTempDir()
+        let url = dir.appendingPathComponent("conv-big.db")
+        let db = try openWritableDB(at: url)
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        var big = makeGenMetadata(input: 100, output: 20, thinking: 5, response: 15, stepIndices: [1])
+        var padding = ProtoEncoder()
+        padding.writeBytesField(7, Data(count: GeminiConversationReader.maxReplyBytes))
+        big.append(padding.data)
+        try insertGenMetadata(db, idx: 0, data: big)
+        sqlite3_close(db)
+        XCTAssertEqual(GeminiConversationReader.records(in: url, now: referenceNow()), [])
+    }
+
+    func testRepliesBeforeTheWindowAreNotCollected() throws {
+        let dir = try makeTempDir()
+        let url = dir.appendingPathComponent("conv-old.db")
+        let db = try openWritableDB(at: url)
+        try insertStep(db, idx: 1, timestamp: unix("2026-10-01T10:00:00Z"))
+        try insertStep(db, idx: 2, timestamp: unix("2026-12-26T10:00:00Z"))
+        for (idx, step) in [(0, 1), (1, 2)] as [(Int64, UInt64)] {
+            try insertGenMetadata(db, idx: idx, data: makeGenMetadata(input: 100, output: 20, thinking: 5, response: 15, stepIndices: [step]))
+        }
+        sqlite3_close(db)
+        let since = ISO8601DateFormatter().date(from: "2026-12-01T00:00:00Z")!
+        XCTAssertEqual(GeminiConversationReader.records(in: url, now: referenceNow(), since: since)?.count, 1)
+    }
+
+    /// Without its index file, a leftover log can't be read safely, and ignoring it would miss replies.
+    func testLeftoverWriteAheadLogIsNotIgnored() throws {
+        let dir = try makeTempDir()
+        let live = dir.appendingPathComponent("live.db")
+        let db = try openWritableDB(at: live, autoCheckpoint: false)
+        defer { sqlite3_close(db) }
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        let copy = dir.appendingPathComponent("copy.db")
+        try FileManager.default.copyItem(atPath: live.path, toPath: copy.path)
+        try FileManager.default.copyItem(atPath: live.path + "-wal", toPath: copy.path + "-wal")
+
+        XCTAssertNil(GeminiConversationReader.records(in: copy, now: referenceNow()))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path + "-shm"))
+    }
+
+    func testAbsurdPricesLeaveRepliesUnpriced() throws {
+        struct Prices: ClaudePricingProviding {
+            let perToken: Double
+            func pricing(model: String) -> ClaudeModelPricing? {
+                ClaudeModelPricing(
+                    inputPerToken: perToken, outputPerToken: perToken, cacheCreationPerToken: 0, cacheReadPerToken: 0,
+                    cacheCreation1hPerToken: nil, thresholdTokens: nil, inputPerTokenAboveThreshold: nil,
+                    outputPerTokenAboveThreshold: nil, cacheCreationPerTokenAboveThreshold: nil, cacheReadPerTokenAboveThreshold: nil)
+            }
+        }
+        let dir = try makeTempDir()
+        let db = try openWritableDB(at: dir.appendingPathComponent("conv-price.db"))
+        try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+        try insertGenMetadata(db, idx: 0, data: makeGenMetadata(input: 100, output: 20, thinking: 5, response: 15, stepIndices: [1]))
+        sqlite3_close(db)
+        for price in [1e300, .infinity, .nan, -1] {
+            let totals = scanner(roots: [dir], pricing: Prices(perToken: price))
+                .scan(cache: emptyCache(), now: referenceNow()).buckets["2026-12-26"]?["gemini-helium"]
+            XCTAssertEqual(totals?.requestCount, 1)
+            XCTAssertEqual(totals?.pricedCount, 0)
+            XCTAssertEqual(totals?.costNanos, 0)
+        }
     }
 }
