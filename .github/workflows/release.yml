@@ -108,7 +108,7 @@ jobs:
   test:
     name: Test
     needs: check
-    runs-on: macos-15
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
     timeout-minutes: 25
     permissions:
       contents: read
@@ -131,7 +131,8 @@ jobs:
   package:
     name: Package
     needs: check
-    runs-on: macos-15
+    # Has its own switch because this Mac handles the signing certificate.
+    runs-on: ${{ vars.MAC_SIGNING_RUNNER || 'macos-15' }}
     timeout-minutes: 25
     environment: release
     permissions:
