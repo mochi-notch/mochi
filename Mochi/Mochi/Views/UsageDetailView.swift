@@ -6,6 +6,7 @@ struct UsageDetailView: View {
     let codexUsage: CodexUsageService
     let costStore: CostHistoryStore
     let codexCostStore: CostHistoryStore
+    let geminiCostStore: CostHistoryStore
     let defaultProvider: AgentProvider
     /// Every Claude account running mochi; with two or more, the Claude tab can switch between them.
     let claudeAccounts: [ClaudeAccountUsage]
@@ -55,6 +56,7 @@ struct UsageDetailView: View {
         codexUsage: CodexUsageService,
         costStore: CostHistoryStore,
         codexCostStore: CostHistoryStore,
+        geminiCostStore: CostHistoryStore,
         defaultProvider: AgentProvider,
         claudeAccounts: [ClaudeAccountUsage] = [],
         initialClaudeAccountId: String? = nil,
@@ -64,6 +66,7 @@ struct UsageDetailView: View {
         self.codexUsage = codexUsage
         self.costStore = costStore
         self.codexCostStore = codexCostStore
+        self.geminiCostStore = geminiCostStore
         self.defaultProvider = defaultProvider
         self.claudeAccounts = claudeAccounts
         _selectedClaudeAccountId = State(initialValue: initialClaudeAccountId)
@@ -195,15 +198,24 @@ struct UsageDetailView: View {
         codexUsage.hasUsageData || codexAccounts.contains { $0.usage.hasUsageData } || !codexCostStore.buckets.isEmpty
     }
 
+    var showsGeminiCosts: Bool {
+        !geminiCostStore.buckets.isEmpty
+    }
+
+    var geminiHasData: Bool {
+        antigravityUsage.hasData || showsGeminiCosts
+    }
+
     private var costsByProvider: [(provider: AgentProvider, buckets: DayModelBuckets, report: DailyCostReport?)] {
         [
             (.claude, claudeCostBuckets, claudeTotalCostReport),
             (.codex, codexCostStore.buckets, codexCostStore.report),
+            (.gemini, geminiCostStore.buckets, geminiCostStore.report),
         ]
     }
 
     private var providersWithData: [AgentProvider] {
-        Self.providersWithData(claudeHasData: claudeHasData, codexHasData: codexHasData, geminiHasData: antigravityUsage.hasData)
+        Self.providersWithData(claudeHasData: claudeHasData, codexHasData: codexHasData, geminiHasData: geminiHasData)
     }
 
     var showsToggle: Bool {
@@ -227,14 +239,14 @@ struct UsageDetailView: View {
                 selected: defaultProvider,
                 claudeHasData: claudeHasData,
                 codexHasData: codexHasData,
-                geminiHasData: antigravityUsage.hasData
+                geminiHasData: geminiHasData
             ))
         case .provider(let provider):
             return .provider(Self.resolvedProvider(
                 selected: provider,
                 claudeHasData: claudeHasData,
                 codexHasData: codexHasData,
-                geminiHasData: antigravityUsage.hasData
+                geminiHasData: geminiHasData
             ))
         }
     }
@@ -338,6 +350,7 @@ struct UsageDetailView: View {
         let window = costWindow
         let otherProviders: [(key: String, buckets: DayModelBuckets)] = [
             (CostProvider.codex.rawValue, codexCostStore.buckets),
+            (CostProvider.gemini.rawValue, geminiCostStore.buckets),
         ]
         let claude: [(key: String, buckets: DayModelBuckets)] = splittingClaudeAccounts
             ? claudeAccountsWithSpend.compactMap { account in account.cost.map { (account.id, $0.buckets) } }
@@ -367,7 +380,7 @@ struct UsageDetailView: View {
         let chartHeight = usesSharedQuotaGrid ? nil : Self.chartHeight(showGrassIsland: showGrassIsland)
             - (isShowingCodexColumns ? Self.codexAccountHeaderAllowance : 0)
         switch resolvedTab {
-        case .provider(.gemini):
+        case .provider(.gemini) where !showsGeminiCosts:
             GeminiUsageDashboard(service: antigravityUsage, chartHeight: chartHeight)
         case .provider(let provider):
             CostDashboardView(
@@ -658,7 +671,7 @@ struct UsageDetailView: View {
         switch provider {
         case .claude: claudeCostReport
         case .codex: codexCostStore.report
-        case .gemini: nil
+        case .gemini: geminiCostStore.report
         }
     }
 

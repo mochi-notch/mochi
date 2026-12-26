@@ -206,6 +206,7 @@ struct ExpandedPanelView: View {
         usageService.hasUsageData || claudeUsageService.hasUsageData
             || codexUsageService.hasUsageData || CodexAccountStore.shared.hasUsageData || antigravityUsage.hasData
             || hasClaudeCostData || !CostHistoryStore.sharedCodex.buckets.isEmpty
+            || !CostHistoryStore.sharedGemini.buckets.isEmpty
     }
 
     private var state: MochiState {
@@ -452,6 +453,7 @@ struct ExpandedPanelView: View {
                 codexUsage: codexUsageService,
                 costStore: CostHistoryStore.shared,
                 codexCostStore: CostHistoryStore.sharedCodex,
+                geminiCostStore: CostHistoryStore.sharedGemini,
                 defaultProvider: usageDetailDefaultProvider,
                 claudeAccounts: claudeAccountUsages,
                 // Opens on the account whose ring or usage bar led here.

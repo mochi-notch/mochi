@@ -36,6 +36,11 @@ enum CostStatFormatter {
             return String(named.dropFirst(gptPrefix.count))
         }
         if s.hasPrefix("claude-") { s.removeFirst("claude-".count) }
+        if s.lowercased().hasPrefix("gemini-") {
+            let parts = s.dropFirst("gemini-".count).split(separator: "-")
+            guard !parts.isEmpty else { return raw }
+            return parts.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        }
         if s.lowercased().hasPrefix("swe-") {
             return sweModelName(s.split(separator: "-").dropFirst().map(String.init))
         }
@@ -379,5 +384,6 @@ struct CostSeries: Equatable {
     static let providers: [CostSeries] = [
         CostSeries(key: CostProvider.claude.rawValue, name: AgentProvider.claude.displayName, color: TerminalColors.claudeOrangeDeep),
         CostSeries(key: CostProvider.codex.rawValue, name: AgentProvider.codex.displayName, color: TerminalColors.codexAccent),
+        CostSeries(key: CostProvider.gemini.rawValue, name: AgentProvider.gemini.displayName, color: TerminalColors.geminiAccent),
     ]
 }

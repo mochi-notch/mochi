@@ -80,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await AntigravityUsageService.shared.startPolling()
             await CostHistoryStore.shared.start()
             await CostHistoryStore.sharedCodex.start()
+            await CostHistoryStore.sharedGemini.start()
         }
     }
 

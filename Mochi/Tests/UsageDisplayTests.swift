@@ -154,6 +154,12 @@ final class UsageDisplayTests: XCTestCase {
         XCTAssertEqual(CostStatFormatter.modelName("claude-fable-5"), "Fable 5")
     }
 
+    func testGeminiNamesStripPrefixAndCapitalizeWords() {
+        XCTAssertEqual(CostStatFormatter.modelName("gemini-3.8-flash"), "3.8 Flash")
+        XCTAssertEqual(CostStatFormatter.modelName("gemini-4-hydrogen"), "4 Hydrogen")
+        XCTAssertEqual(CostStatFormatter.modelName("gemini-helium"), "Helium")
+    }
+
     private func period(_ id: String, _ title: String) -> UsagePeriodDisplay {
         UsagePeriodDisplay(id: id, title: title, percentUsed: 5, resetText: nil)
     }

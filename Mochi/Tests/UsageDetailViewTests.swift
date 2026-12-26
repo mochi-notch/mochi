@@ -52,14 +52,19 @@ final class UsageDetailViewTests: XCTestCase {
 
     private func usageView(
         claude: ClaudeUsageService,
-        accounts: [UsageDetailView.ClaudeAccountUsage],
+        codex: CodexUsageService = CodexUsageService(),
+        codexCostStore: CostHistoryStore = CostHistoryStore(provider: .codex) { _ in [:] },
+        geminiCostStore: CostHistoryStore = CostHistoryStore(provider: .gemini) { _ in [:] },
+        defaultProvider: AgentProvider = .claude,
+        accounts: [UsageDetailView.ClaudeAccountUsage] = [],
         initialAccountId: String? = nil
     ) -> UsageDetailView {
         UsageDetailView(
-            claudeUsage: claude, codexUsage: CodexUsageService(),
+            claudeUsage: claude, codexUsage: codex,
             costStore: CostHistoryStore { _ in [:] },
-            codexCostStore: CostHistoryStore(provider: .codex) { _ in [:] },
-            defaultProvider: .claude,
+            codexCostStore: codexCostStore,
+            geminiCostStore: geminiCostStore,
+            defaultProvider: defaultProvider,
             claudeAccounts: accounts,
             initialClaudeAccountId: initialAccountId
         )
@@ -322,9 +327,70 @@ final class UsageDetailViewTests: XCTestCase {
             claudeUsage: claude, codexUsage: codex,
             costStore: CostHistoryStore { _ in [:] },
             codexCostStore: CostHistoryStore(provider: .codex) { _ in [:] },
+            geminiCostStore: CostHistoryStore(provider: .gemini) { _ in [:] },
             defaultProvider: .claude)
         XCTAssertEqual(view.reservedQuotaRows, 1)
         codex.currentExtraCreditsUSD = 12
         XCTAssertEqual(view.reservedQuotaRows, 2)
+    }
+
+    // MARK: - Gemini costs
+
+    private func costStore(provider: CostProvider, spendingTodayNanos nanos: Int, model: String) async -> CostHistoryStore {
+        let today = DailyCostReport.dayKey(Date(), calendar: .autoupdatingCurrent)
+        let store = CostHistoryStore(provider: provider) { _ in
+            [today: [model: ModelTokenTotals(input: 10, costNanos: nanos, requestCount: 1, pricedCount: 1)]]
+        }
+        await store.refresh()
+        return store
+    }
+
+    func testGeminiTabShowsCostsOnceThereAreSome() async {
+        let gemini = await costStore(provider: .gemini, spendingTodayNanos: 3_000_000_000, model: "gemini-4-helium")
+        let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultProvider: .gemini)
+
+        XCTAssertTrue(view.showsGeminiCosts)
+        XCTAssertTrue(view.geminiHasData)
+    }
+
+    func testGeminiTabKeepsTheQuotaChartWithoutCosts() {
+        let view = usageView(claude: ClaudeUsageService(), defaultProvider: .gemini)
+
+        XCTAssertFalse(view.showsGeminiCosts)
+    }
+
+    func testGeminiHasATabWithCostsButNoQuota() async {
+        XCTAssertFalse(AntigravityUsageService.shared.hasData)
+        let gemini = await costStore(provider: .gemini, spendingTodayNanos: 3_000_000_000, model: "gemini-4-helium")
+        let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultProvider: .claude)
+
+        XCTAssertTrue(view.geminiHasData)
+        XCTAssertEqual(view.tabs, [.provider(.gemini)])
+    }
+
+    func testAllTabIncludesGemini() async throws {
+        let claude = await costStore(provider: .claude, spendingTodayNanos: 2_000_000_000, model: "claude-opus-4")
+        let codex = await costStore(provider: .codex, spendingTodayNanos: 4_000_000_000, model: "gpt-5.5")
+        let gemini = await costStore(provider: .gemini, spendingTodayNanos: 3_000_000_000, model: "gemini-4-helium")
+        let view = UsageDetailView(
+            claudeUsage: ClaudeUsageService(),
+            codexUsage: CodexUsageService(),
+            costStore: claude,
+            codexCostStore: codex,
+            geminiCostStore: gemini,
+            defaultProvider: .claude
+        )
+
+        XCTAssertEqual(view.tabs, [.provider(.claude), .provider(.codex), .provider(.gemini), .all])
+        XCTAssertEqual(CostSeries.providers.map(\.key), [CostProvider.claude.rawValue, CostProvider.codex.rawValue, CostProvider.gemini.rawValue])
+        XCTAssertEqual(CostSeries.providers.last?.color, TerminalColors.geminiAccent)
+
+        let report = try XCTUnwrap(view.allTabCostReport(splittingClaudeAccounts: false))
+        XCTAssertEqual(report.windowCostUSD, 9.0, accuracy: 1e-9)
+        let today = try XCTUnwrap(report.entries.last)
+        XCTAssertEqual(
+            today.segments.map(\.models),
+            [[CostProvider.claude.rawValue], [CostProvider.codex.rawValue], [CostProvider.gemini.rawValue]]
+        )
     }
 }

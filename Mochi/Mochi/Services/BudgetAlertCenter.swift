@@ -83,7 +83,8 @@ final class BudgetAlertCenter: ObservableObject {
                 codexFiveHour: codex.isUsageStale ? nil : codex.currentUsage,
                 codexWeekly: codex.isUsageStale ? nil : codex.currentWeeklyUsage,
                 todaySpendUSD: (CostHistoryStore.shared.report?.todayCostUSD ?? 0)
-                    + (CostHistoryStore.sharedCodex.report?.todayCostUSD ?? 0),
+                    + (CostHistoryStore.sharedCodex.report?.todayCostUSD ?? 0)
+                    + (CostHistoryStore.sharedGemini.report?.todayCostUSD ?? 0),
                 day: BudgetAlertCenter.dayString(now),
                 codexAccountName: codexAccounts.showsAccountNames
                     ? codexAccounts.accounts.first(where: \.isDefault)?.name : nil,
