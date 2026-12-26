@@ -27,6 +27,11 @@ final class GeminiCostScannerTests: XCTestCase {
             writeVarint(value)
         }
 
+        mutating func writeFixedField(_ field: Int, _ value: UInt64, byteCount: Int) {
+            writeTag(field: field, wireType: byteCount == 8 ? 1 : 5)
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0.prefix(byteCount)) }
+        }
+
         mutating func writeBytesField(_ field: Int, _ payload: Data) {
             writeTag(field: field, wireType: 2)
             writeVarint(UInt64(payload.count))
@@ -175,6 +180,16 @@ final class GeminiCostScannerTests: XCTestCase {
         sqlite3_bind_int64(stmt, 3, Int64(data.count))
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw NSError(domain: "GeminiCostScannerTests", code: 2, userInfo: [NSLocalizedDescriptionKey: "insert gen_metadata failed"])
+        }
+    }
+
+    /// Every reply read, `[]` without valid usage, or nil when unreadable.
+    private func records(in url: URL, now: Date, since: Date = .distantPast) -> [GeminiUsageRecord]? {
+        var result: [GeminiUsageRecord] = []
+        switch GeminiConversationReader.read(url, now: now, since: since, onRecord: { result.append($0) }) {
+        case .unreadable: return nil
+        case .noUsage: return []
+        case .complete: return result
         }
     }
 
@@ -528,7 +543,7 @@ final class GeminiCostScannerTests: XCTestCase {
         try exec(try XCTUnwrap(db), "CREATE TABLE unrelated (id INTEGER PRIMARY KEY);")
         sqlite3_close(db)
 
-        XCTAssertEqual(GeminiConversationReader.records(in: dbURL, now: referenceNow()), [])
+        XCTAssertEqual(records(in: dbURL, now: referenceNow()), [])
     }
 
     func testRenamedTablesDropOldTotalsInsteadOfFreezingThem() throws {
@@ -587,7 +602,7 @@ final class GeminiCostScannerTests: XCTestCase {
         top.writePackedVarints(2, [1])
         try insertGenMetadata(db, idx: 0, data: top.data)
         sqlite3_close(db)
-        XCTAssertEqual(GeminiConversationReader.records(in: url, now: referenceNow()), [])
+        XCTAssertEqual(records(in: url, now: referenceNow()), [])
     }
 
     func testOversizedDataIsRejected() throws {
@@ -609,7 +624,7 @@ final class GeminiCostScannerTests: XCTestCase {
         big.append(padding.data)
         try insertGenMetadata(db, idx: 0, data: big)
         sqlite3_close(db)
-        XCTAssertEqual(GeminiConversationReader.records(in: url, now: referenceNow()), [])
+        XCTAssertEqual(records(in: url, now: referenceNow()), [])
     }
 
     func testRepliesBeforeTheWindowAreNotCollected() throws {
@@ -623,7 +638,7 @@ final class GeminiCostScannerTests: XCTestCase {
         }
         sqlite3_close(db)
         let since = ISO8601DateFormatter().date(from: "2026-12-01T00:00:00Z")!
-        XCTAssertEqual(GeminiConversationReader.records(in: url, now: referenceNow(), since: since)?.count, 1)
+        XCTAssertEqual(records(in: url, now: referenceNow(), since: since)?.count, 1)
     }
 
     /// Without its index file, a leftover log can't be read safely, and ignoring it would miss replies.
@@ -637,7 +652,7 @@ final class GeminiCostScannerTests: XCTestCase {
         try FileManager.default.copyItem(atPath: live.path, toPath: copy.path)
         try FileManager.default.copyItem(atPath: live.path + "-wal", toPath: copy.path + "-wal")
 
-        XCTAssertNil(GeminiConversationReader.records(in: copy, now: referenceNow()))
+        XCTAssertNil(records(in: copy, now: referenceNow()))
         XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path + "-shm"))
     }
 
@@ -663,5 +678,80 @@ final class GeminiCostScannerTests: XCTestCase {
             XCTAssertEqual(totals?.pricedCount, 0)
             XCTAssertEqual(totals?.costNanos, 0)
         }
+    }
+
+    /// A cached count stored as a fixed-width number must not pass as "no cached tokens",
+    /// even next to replies in the known format.
+    func testFixedWidthTokenCountsAreRejected() throws {
+        for byteCount in [4, 8] {
+            for alsoVarint in [false, true] {
+                let dir = try makeTempDir()
+                let db = try openWritableDB(at: dir.appendingPathComponent("conv-fixed.db"))
+                try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+                var top = ProtoEncoder()
+                top.writeMessageField(1) { inner in
+                    inner.writeMessageField(4) { usage in
+                        usage.writeVarintField(2, 1000)
+                        usage.writeVarintField(3, 20)
+                        if alsoVarint { usage.writeVarintField(5, 1) }
+                        usage.writeFixedField(5, 90_000, byteCount: byteCount)
+                        usage.writeVarintField(10, 20)
+                    }
+                    inner.writeStringField(19, "gemini-4-helium")
+                }
+                top.writePackedVarints(2, [1])
+                try insertGenMetadata(db, idx: 0, data: top.data)
+                try insertGenMetadata(db, idx: 1, data: makeGenMetadata(
+                    input: 100, output: 20, thinking: 5, response: 15, stepIndices: [1]))
+                sqlite3_close(db)
+                let totals = scanner(roots: [dir]).scan(cache: emptyCache(), now: referenceNow())
+                    .buckets["2026-12-26"]?["gemini-helium"]
+                XCTAssertEqual(totals?.requestCount, 1)
+                XCTAssertEqual(totals?.input, 100)
+            }
+        }
+    }
+
+    func testNewPricesKeepSpendThatCannotBeReadAgain() throws {
+        let dir = try makeTempDir()
+        for name in ["deleted", "damaged", "readable"] {
+            let db = try openWritableDB(at: dir.appendingPathComponent("\(name).db"))
+            try insertStep(db, idx: 1, timestamp: unix("2026-12-26T10:00:00Z"))
+            try insertGenMetadata(db, idx: 0, data: makeGenMetadata(
+                input: 1000, output: 20, thinking: 5, response: 15, stepIndices: [1]))
+            sqlite3_close(db)
+        }
+        struct NewPrices: ClaudePricingProviding {
+            func pricing(model: String) -> ClaudeModelPricing? {
+                ClaudeModelPricing(
+                    inputPerToken: 1, outputPerToken: 0, cacheCreationPerToken: 0, cacheReadPerToken: 0,
+                    cacheCreation1hPerToken: nil, thresholdTokens: nil, inputPerTokenAboveThreshold: nil,
+                    outputPerTokenAboveThreshold: nil, cacheCreationPerTokenAboveThreshold: nil, cacheReadPerTokenAboveThreshold: nil)
+            }
+        }
+        let first = scanner(roots: [dir]).scan(cache: emptyCache(), now: referenceNow())
+        let oldCost = try XCTUnwrap(first.files["deleted.db"]?.buckets?["2026-12-26"]?["gemini-helium"]?.costNanos)
+
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("deleted.db"))
+        try Data("not a database".utf8).write(to: dir.appendingPathComponent("damaged.db"))
+        let reset = first.reconciled(withPricingSignature: "new", timeZoneIdentifier: "UTC")
+        let second = scanner(roots: [dir], pricing: NewPrices()).scan(cache: reset, now: referenceNow())
+
+        let totals = second.buckets["2026-12-26"]?["gemini-helium"]
+        XCTAssertEqual(totals?.requestCount, 3)
+        XCTAssertEqual(totals?.costNanos, 2 * oldCost + 1000 * 1_000_000_000)
+    }
+
+    func testTotalsStopAtTheLargestNumberInsteadOfOverflowing() {
+        let huge = ModelTokenTotals(input: .max, cacheRead: .max, output: .max, costNanos: .max, requestCount: .max, pricedCount: .max)
+        let sum = huge + huge
+        XCTAssertEqual(sum.costNanos, .max)
+        XCTAssertEqual(sum.totalTokens, .max)
+        let day = DailyCostReport.dayKey(referenceNow(), calendar: utcCalendar())
+        let earlier = "2026-12-25"
+        let report = DailyCostReport.make(
+            provider: .gemini, buckets: [day: ["m": huge], earlier: ["m": huge]],
+            windowStart: referenceNow().addingTimeInterval(-86_400), today: referenceNow(), calendar: utcCalendar())
+        XCTAssertEqual(report.windowTokens, .max)
     }
 }

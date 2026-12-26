@@ -10,6 +10,14 @@ nonisolated struct GeminiUsageRecord: Equatable, Sendable {
 }
 
 nonisolated enum GeminiConversationReader {
+    enum Outcome: Equatable {
+        /// Locked or damaged right now, so earlier totals stand.
+        case unreadable
+        /// Readable, but without valid usage, which includes a format Mochi doesn't know.
+        case noUsage
+        case complete
+    }
+
     private static let busyTimeoutMs: Int32 = 1000
     /// 2024-01-01T00:00:00Z
     private static let minUnixTimestamp: UInt64 = 1_704_067_200
@@ -19,13 +27,15 @@ nonisolated enum GeminiConversationReader {
     static let maxReplyBytes = 16 * 1024 * 1024
     private static let maxStepBytes = 1024 * 1024
     private static let maxStepCount = 1_000_000
+    private static let maxModelNameBytes = 256
 
-    /// Nil when the file can't be read now (locked or damaged), so earlier totals stand;
-    /// `[]` when it is readable but holds no valid usage records, which includes a format Mochi doesn't know.
-    static func records(in url: URL, now: Date, since: Date = .distantPast) -> [GeminiUsageRecord]? {
+    /// Hands over each reply since `since` as it is read, so a long history never sits in memory.
+    /// Only a `.complete` outcome makes the replies handed over valid; discard them otherwise.
+    static func read(_ url: URL, now: Date, since: Date = .distantPast,
+                     onRecord: (GeminiUsageRecord) -> Void) -> Outcome {
         let isInUse = FileManager.default.fileExists(atPath: url.path + "-shm")
         // Reading the file alone would miss replies still in its log, so wait until Antigravity opens it again.
-        if !isInUse, hasUnmergedLog(url) { return nil }
+        if !isInUse, hasUnmergedLog(url) { return .unreadable }
         // Neither mode can create or change a file, even if Antigravity quits in between:
         // `readonly_shm` never makes a new index file, and `immutable` reads only the database itself.
         let uri = URL(fileURLWithPath: url.path).absoluteString + (isInUse ? "?readonly_shm=1" : "?immutable=1")
@@ -34,25 +44,30 @@ nonisolated enum GeminiConversationReader {
         defer {
             if let db { sqlite3_close(db) }
         }
-        guard openResult == SQLITE_OK, let handle = db else { return nil }
+        guard openResult == SQLITE_OK, let handle = db else { return .unreadable }
 
         sqlite3_busy_timeout(handle, busyTimeoutMs)
 
         // Hold a single read snapshot across steps and gen_metadata so concurrent WAL writes
         // cannot make a reply reference a step that was not yet visible.
-        guard sqlite3_exec(handle, "BEGIN;", nil, nil, nil) == SQLITE_OK else { return nil }
+        guard sqlite3_exec(handle, "BEGIN;", nil, nil, nil) == SQLITE_OK else { return .unreadable }
         defer { _ = sqlite3_exec(handle, "ROLLBACK;", nil, nil, nil) }
 
         // The first read of the file: fails for a damaged or locked one.
-        guard sqlite3_exec(handle, "SELECT count(*) FROM sqlite_master;", nil, nil, nil) == SQLITE_OK else { return nil }
-        guard canPrepare(stepsQuery, in: handle), canPrepare(repliesQuery, in: handle) else { return [] }
+        guard sqlite3_exec(handle, "SELECT count(*) FROM sqlite_master;", nil, nil, nil) == SQLITE_OK else { return .unreadable }
+        guard canPrepare(stepsQuery, in: handle), canPrepare(repliesQuery, in: handle) else { return .noUsage }
 
-        guard let stepTimes = readStepTimestamps(from: handle) else { return nil }
-        guard let records = readGenMetadata(from: handle, stepTimes: stepTimes, now: now) else { return nil }
+        guard let stepTimes = readStepTimestamps(from: handle) else { return .unreadable }
+        var hasOutput = false
+        var hasInput = false
+        let didFinish = readGenMetadata(from: handle, stepTimes: stepTimes, now: now) { record in
+            hasOutput = hasOutput || record.output > 0
+            hasInput = hasInput || record.input + record.cacheRead > 0
+            if record.date >= since { onRecord(record) }
+        }
+        guard didFinish else { return .unreadable }
         // One reply can lack input or output, but a whole conversation without either means the fields moved.
-        guard records.contains(where: { $0.output > 0 }),
-              records.contains(where: { $0.input + $0.cacheRead > 0 }) else { return [] }
-        return records.filter { $0.date >= since }
+        return hasOutput && hasInput ? .complete : .noUsage
     }
 
     private static let stepsQuery = "SELECT idx, metadata FROM steps"
@@ -95,26 +110,28 @@ nonisolated enum GeminiConversationReader {
         return timestamps
     }
 
+    /// False when reading stopped before the last reply.
     private static func readGenMetadata(from db: OpaquePointer,
                                         stepTimes: [UInt64: UInt64],
-                                        now: Date) -> [GeminiUsageRecord]? {
+                                        now: Date,
+                                        onRecord: (GeminiUsageRecord) -> Void) -> Bool {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, repliesQuery, -1, &stmt, nil) == SQLITE_OK,
-              let stmt else { return nil }
+              let stmt else { return false }
         defer { sqlite3_finalize(stmt) }
 
         let maxTimestamp = now.timeIntervalSince1970 + maxFutureSkewSeconds
-        var results: [GeminiUsageRecord] = []
         while true {
             let rc = sqlite3_step(stmt)
-            if rc == SQLITE_DONE { break }
-            guard rc == SQLITE_ROW else { return nil }
+            if rc == SQLITE_DONE { return true }
+            guard rc == SQLITE_ROW else { return false }
 
-            guard let blob = readBlob(stmt, column: 0, maxBytes: maxReplyBytes),
-                  let record = parseRecord(blob, stepTimes: stepTimes, maxTimestamp: maxTimestamp) else { continue }
-            results.append(record)
+            autoreleasepool {
+                guard let blob = readBlob(stmt, column: 0, maxBytes: maxReplyBytes),
+                      let record = parseRecord(blob, stepTimes: stepTimes, maxTimestamp: maxTimestamp) else { return }
+                onRecord(record)
+            }
         }
-        return results
     }
 
     private static func parseRecord(_ data: Data,
@@ -126,6 +143,7 @@ nonisolated enum GeminiConversationReader {
               let usageData = inner.bytes(4),
               let usage = ProtobufFields(usageData),
               let modelData = inner.bytes(19),
+              modelData.count <= maxModelNameBytes,
               let model = String(data: modelData, encoding: .utf8),
               !model.isEmpty else { return nil }
 

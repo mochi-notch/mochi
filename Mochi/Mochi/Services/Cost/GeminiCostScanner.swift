@@ -124,15 +124,10 @@ nonisolated final class GeminiCostScanner {
                 continue
             }
 
-            guard let records = GeminiConversationReader.records(in: file.url, now: now, since: windowStart) else {
-                // Keep the previous state (if any) so the file is retried on the next scan.
-                continue
-            }
-
             var fileBuckets: DayModelBuckets = [:]
-            for record in records {
+            let outcome = GeminiConversationReader.read(file.url, now: now, since: windowStart) { record in
                 let dayKey = DailyCostReport.dayKey(record.date, calendar: calendar)
-                guard dayKey >= sinceKey else { continue }
+                guard dayKey >= sinceKey else { return }
                 let resolved = models.resolve(record.model)
                 let listedCost = resolved.pricing.flatMap {
                     CostPricing.claudeCostUSD(
@@ -144,7 +139,7 @@ nonisolated final class GeminiCostScanner {
                         pricing: $0
                     )
                 }
-                // An absurd price in the downloaded list must not overflow the totals.
+                // An absurd price in the downloaded list must not become spend.
                 let cost = listedCost.flatMap { (0...Self.maxReplyCostUSD).contains($0) ? $0 : nil }
                 let nanos = cost.map { Int(($0 * 1_000_000_000).rounded()) } ?? 0
                 fileBuckets[dayKey, default: [:]][resolved.model, default: ModelTokenTotals()] += ModelTokenTotals(
@@ -157,6 +152,15 @@ nonisolated final class GeminiCostScanner {
                     requestCount: 1,
                     pricedCount: cost == nil ? 0 : 1
                 )
+            }
+            switch outcome {
+            case .unreadable:
+                // Keep the previous state (if any) so the file is retried on the next scan.
+                continue
+            case .noUsage:
+                fileBuckets = [:]
+            case .complete:
+                break
             }
 
             cache.files[name] = CostUsageCache.FileState(

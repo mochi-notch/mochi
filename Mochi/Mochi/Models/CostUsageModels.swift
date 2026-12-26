@@ -6,6 +6,14 @@ nonisolated enum CostProvider: String, Codable, Sendable, CaseIterable {
     case gemini
 }
 
+private extension Int {
+    /// Stops at the largest number instead of crashing, whatever a damaged file adds up to.
+    nonisolated static func capped(_ l: Int, _ r: Int) -> Int {
+        let (sum, overflow) = l.addingReportingOverflow(r)
+        return overflow ? (r < 0 ? .min : .max) : sum
+    }
+}
+
 nonisolated struct ModelTokenTotals: Equatable, Sendable, Codable {
     var input: Int = 0
     var cacheRead: Int = 0
@@ -16,16 +24,16 @@ nonisolated struct ModelTokenTotals: Equatable, Sendable, Codable {
     var requestCount: Int = 0
     var pricedCount: Int = 0
 
-    var totalTokens: Int { input + cacheRead + cacheCreation + output }
+    var totalTokens: Int { [cacheRead, cacheCreation, output].reduce(input, Int.capped) }
     var costUSD: Double { Double(costNanos) / 1_000_000_000 }
 
     static func + (l: ModelTokenTotals, r: ModelTokenTotals) -> ModelTokenTotals {
         ModelTokenTotals(
-            input: l.input + r.input, cacheRead: l.cacheRead + r.cacheRead,
-            cacheCreation: l.cacheCreation + r.cacheCreation,
-            cacheCreation1h: l.cacheCreation1h + r.cacheCreation1h,
-            output: l.output + r.output, costNanos: l.costNanos + r.costNanos,
-            requestCount: l.requestCount + r.requestCount, pricedCount: l.pricedCount + r.pricedCount)
+            input: .capped(l.input, r.input), cacheRead: .capped(l.cacheRead, r.cacheRead),
+            cacheCreation: .capped(l.cacheCreation, r.cacheCreation),
+            cacheCreation1h: .capped(l.cacheCreation1h, r.cacheCreation1h),
+            output: .capped(l.output, r.output), costNanos: .capped(l.costNanos, r.costNanos),
+            requestCount: .capped(l.requestCount, r.requestCount), pricedCount: .capped(l.pricedCount, r.pricedCount))
     }
 
     static func += (l: inout ModelTokenTotals, r: ModelTokenTotals) {
@@ -63,7 +71,7 @@ nonisolated struct DailyCostReport: Equatable, Sendable {
     let shadedModels: [String]
 
     var windowCostUSD: Double { entries.reduce(0) { $0 + $1.costUSD } }
-    var windowTokens: Int { entries.reduce(0) { $0 + $1.totalTokens } }
+    var windowTokens: Int { entries.reduce(0) { .capped($0, $1.totalTokens) } }
     var todayCostUSD: Double { entries.last?.costUSD ?? 0 }
     var todayTokens: Int { entries.last?.totalTokens ?? 0 }
 

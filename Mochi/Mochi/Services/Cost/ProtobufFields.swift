@@ -8,6 +8,8 @@ nonisolated struct ProtobufFields: Sendable {
     private enum FieldValue: Sendable {
         case varint(UInt64)
         case bytes(Data)
+        /// A fixed32 or fixed64 value. Kept only so a field that changed to one isn't taken as absent.
+        case fixedWidth
     }
 
     private let fields: [Int: [FieldValue]]
@@ -33,6 +35,7 @@ nonisolated struct ProtobufFields: Sendable {
                 case 1:
                     guard buffer.count - pos >= 8 else { return false }
                     pos += 8
+                    parsed[field, default: []].append(.fixedWidth)
                 case 2:
                     guard let length = Self.readVarint(buffer, &pos) else { return false }
                     let remaining = buffer.count - pos
@@ -45,6 +48,7 @@ nonisolated struct ProtobufFields: Sendable {
                 case 5:
                     guard buffer.count - pos >= 4 else { return false }
                     pos += 4
+                    parsed[field, default: []].append(.fixedWidth)
                 default:
                     // Reject deprecated groups (3, 4) and invalid wire types (6, 7).
                     return false
@@ -66,7 +70,9 @@ nonisolated struct ProtobufFields: Sendable {
 
     /// A number that may be left out when zero. Nil when the field holds something other than a number.
     func count(_ field: Int) -> UInt64? {
-        fields[field] == nil ? 0 : varint(field)
+        guard let values = fields[field] else { return 0 }
+        guard case .varint(let value) = values.last else { return nil }
+        return value
     }
 
     func bytes(_ field: Int) -> Data? {
@@ -96,6 +102,8 @@ nonisolated struct ProtobufFields: Sendable {
                     return true
                 }
                 if !ok { return [] }
+            case .fixedWidth:
+                return []
             }
         }
         return result

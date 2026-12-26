@@ -9,6 +9,9 @@ nonisolated struct CostUsageCache: Codable, Equatable {
     }
 
     nonisolated struct FileState: Codable, Equatable {
+        /// Matches no real file, so the file is read again.
+        static let needsRereadSize: Int64 = -1
+
         var size: Int64
         var mtime: Double
         var offset: Int64
@@ -40,11 +43,17 @@ nonisolated struct CostUsageCache: Codable, Equatable {
     var timeZoneIdentifier: String? = nil
 
     /// Buckets are keyed by local day, so a time zone change (e.g. travel) invalidates them.
+    /// Files with their own buckets are read again, but keep the old ones until that works:
+    /// a deleted or unreadable conversation would otherwise lose its spend.
     func reconciled(withPricingSignature signature: String, timeZoneIdentifier: String) -> CostUsageCache {
-        pricingSignature == signature && self.timeZoneIdentifier == timeZoneIdentifier
-            ? self
-            : CostUsageCache(version: Self.currentVersion, files: [:], buckets: [:],
-                             pricingSignature: signature, timeZoneIdentifier: timeZoneIdentifier)
+        if pricingSignature == signature, self.timeZoneIdentifier == timeZoneIdentifier { return self }
+        let retained = files.filter { $0.value.buckets != nil }.mapValues { state in
+            var stale = state
+            stale.size = FileState.needsRereadSize
+            return stale
+        }
+        return CostUsageCache(version: Self.currentVersion, files: retained, buckets: [:],
+                              pricingSignature: signature, timeZoneIdentifier: timeZoneIdentifier)
     }
 }
 
