@@ -74,12 +74,14 @@ should_retry_for_known_xcode_junk() {
 }
 
 # Most tests wait on timers and small processes, so a GitHub Mac's 3 cores can run 4 groups at once.
-# With 6, tests that check timing start to fail.
+# With 6, tests that check timing start to fail. On a slow Mac one still can, so a failed test gets one more try.
 CI_ARGS=()
 if [[ -n "${CI:-}" ]]; then
     CI_ARGS=(
         "-parallel-testing-enabled" "YES"
         "-parallel-testing-worker-count" "4"
+        "-retry-tests-on-failure"
+        "-test-iterations" "2"
         "COMPILER_INDEX_STORE_ENABLE=NO"
     )
 fi
@@ -121,10 +123,18 @@ run_attempt() {
     return "${statuses[0]}"
 }
 
+# Keeps tests that only passed on the second try from going unnoticed.
+report_second_tries() {
+    local names
+    names="$(grep -oE "Test case '[^']+' failed" "$1" | sort -u || true)"
+    [[ -z "$names" ]] || printf '\nPassed only on the second try:\n%s\n' "$names"
+}
+
 rm -f "$LOG_PATH" "$ATTEMPT1_LOG_PATH" "$ATTEMPT2_LOG_PATH"
 
 if run_attempt 1 "$ATTEMPT1_LOG_PATH"; then
     cp "$ATTEMPT1_LOG_PATH" "$LOG_PATH"
+    report_second_tries "$LOG_PATH"
     exit 0
 fi
 

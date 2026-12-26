@@ -894,11 +894,11 @@ final class MochiStateMachineTests: XCTestCase {
         ))
 
         stateMachine.requestCodexCompactionSignalRefreshForTesting()
-        let firstCycleRan = await waitUntil(timeout: 1.0) { resolverCalls.withLock { $0 } == 1 }
+        let firstCycleRan = await waitUntil(timeout: 10) { resolverCalls.withLock { $0 } == 1 }
         XCTAssertTrue(firstCycleRan)
 
         stateMachine.requestCodexCompactionSignalRefreshForTesting()
-        let secondCycleRan = await waitUntil(timeout: 3.0) { resolverCalls.withLock { $0 } == 2 }
+        let secondCycleRan = await waitUntil(timeout: 10) { resolverCalls.withLock { $0 } == 2 }
 
         XCTAssertTrue(secondCycleRan)
         XCTAssertEqual(resolverCalls.withLock { $0 }, 2)

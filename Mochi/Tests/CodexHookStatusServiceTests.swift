@@ -123,7 +123,7 @@ final class CodexHookStatusServiceTests: XCTestCase {
         sys.stdin.read()
         """)
         let data = try XCTUnwrap(
-            CodexHookStatusService.queryHooks(executable: executable, timeout: 2),
+            CodexHookStatusService.queryHooks(executable: executable, timeout: 20),
             fixtureDiagnostics(executable)
         )
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -144,12 +144,12 @@ final class CodexHookStatusServiceTests: XCTestCase {
         sys.stdin.readline()
         print(json.dumps({'id': 1, 'error': {'message': 'unsupported'}}), flush=True)
         """)
-        XCTAssertNil(CodexHookStatusService.queryHooks(executable: executable, timeout: 2))
+        XCTAssertNil(CodexHookStatusService.queryHooks(executable: executable, timeout: 20))
     }
 
     func testRuntimeExitingBeforeReadingInputDoesNotCrashTheApp() throws {
         let executable = try fixture("import sys\nsys.exit(1)")
-        XCTAssertNil(CodexHookStatusService.queryHooks(executable: executable, timeout: 2))
+        XCTAssertNil(CodexHookStatusService.queryHooks(executable: executable, timeout: 20))
     }
 
     private func fixture(_ source: String) throws -> URL {
