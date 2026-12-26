@@ -163,22 +163,9 @@ struct ExpandedPanelView: View {
         }
     }
 
-    private var codexAccountRows: [CodexAccountBars.Row] {
+    private var visibleCodexAccounts: [UsageDetailView.CodexAccountUsage] {
         let activeId = CodexAccountStore.shared.account(forSession: usageContextSession)?.id
-        return CodexAccountBars.visible(codexAccountUsages, activeId: activeId).map { account in
-            let usage = account.usage
-            let period = Self.effectiveMainUsagePeriod(
-                for: mainUsageBarPeriod, sessionUsage: usage.currentUsage, weeklyUsage: usage.currentWeeklyUsage)
-            return CodexAccountBars.Row(
-                id: account.id,
-                name: account.name,
-                color: account.color,
-                usage: Self.mainUsage(
-                    for: period, sessionUsage: usage.currentUsage, weeklyUsage: usage.currentWeeklyUsage),
-                isUnlimited: usage.hasUnlimitedCredits,
-                isStale: usage.isUsageStale
-            )
-        }
+        return CodexAccountBars.visible(codexAccountUsages, activeId: activeId)
     }
 
     private var claudeAccountUsages: [UsageDetailView.ClaudeAccountUsage] {
@@ -612,7 +599,7 @@ struct ExpandedPanelView: View {
     }
 
     @ViewBuilder
-    private func usageBar(for state: SharedUsageBarState) -> some View {
+    private func usageBar(for state: SharedUsageBarState, isCrowded: Bool = false) -> some View {
         let sharedUsageResetLabelPrefix = Self.sharedUsageResetLabelPrefix(
             state: state,
             activeSessions: sessionStore.sortedSessions,
@@ -642,7 +629,8 @@ struct ExpandedPanelView: View {
                 onRetry: state.provider == .claude && state.isProviderSpecific ? { claudeUsageService.retryNow() } : nil,
                 onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: state.provider) } : nil,
                 tint: state.provider.accentColor,
-                logo: state.provider == .codex ? .codex : (state.provider == .gemini ? .gemini : .claude)
+                logo: state.provider == .codex ? .codex : (state.provider == .gemini ? .gemini : .claude),
+                isCrowded: isCrowded
             )
             .help(state.provider == .gemini ? "Gemini / Antigravity usage" : (state.provider == .codex ? String(localized: "ChatGPT / Codex usage") : String(localized: "Claude Code usage")))
         }
@@ -849,29 +837,64 @@ struct ExpandedPanelView: View {
         }
     }
 
-    /// Usage for each connected agent: Claude and ChatGPT side by side, or one full width.
-    @ViewBuilder
+    /// Usage for each connected agent side by side, with a bar for each Codex account.
     private var connectedUsageBars: some View {
-        let showsClaude = ProviderVisibility.isShown(.claude)
         let showsCodex = ProviderVisibility.isShown(.codex)
-        HStack(alignment: .top, spacing: 14) {
-            if showsClaude || !showsCodex {
-                usageBar(for: pinnedClaudeUsageState)
+        let showsClaude = ProviderVisibility.isShown(.claude) || !showsCodex
+        let showsGemini = antigravityUsage.hasData || sessionStore.localSessions.contains { $0.provider == .gemini }
+        let codexAccounts = showsCodex && CodexAccountStore.shared.showsAccountNames ? visibleCodexAccounts : []
+        let count = (showsClaude ? 1 : 0) + (showsCodex ? max(codexAccounts.count, 1) : 0) + (showsGemini ? 1 : 0)
+        let isCrowded = count > 3
+        return HStack(alignment: .top, spacing: isCrowded ? 12 : 14) {
+            if showsClaude {
+                usageBar(for: pinnedClaudeUsageState, isCrowded: isCrowded)
             }
             if showsCodex {
-                if CodexAccountStore.shared.showsAccountNames {
-                    CodexAccountBars(
-                        rows: codexAccountRows,
-                        onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: .codex) } : nil
-                    )
+                if codexAccounts.isEmpty {
+                    usageBar(for: pinnedChatGPTUsageState, isCrowded: isCrowded)
                 } else {
-                    usageBar(for: pinnedChatGPTUsageState)
+                    ForEach(codexAccounts, id: \.id) { codexAccountBar($0, isCrowded: isCrowded) }
                 }
             }
-            if antigravityUsage.hasData || sessionStore.localSessions.contains(where: { $0.provider == .gemini }) {
-                usageBar(for: pinnedGeminiUsageState)
+            if showsGemini {
+                usageBar(for: pinnedGeminiUsageState, isCrowded: isCrowded)
             }
         }
+    }
+
+    /// The same bar as every other agent, in the account's own color. Its name shows on hover.
+    private func codexAccountBar(_ account: UsageDetailView.CodexAccountUsage, isCrowded: Bool) -> some View {
+        let service = account.usage
+        let period = Self.effectiveMainUsagePeriod(
+            for: mainUsageBarPeriod,
+            sessionUsage: service.currentUsage,
+            weeklyUsage: service.currentWeeklyUsage
+        )
+        let usage = Self.mainUsage(
+            for: period,
+            sessionUsage: service.currentUsage,
+            weeklyUsage: service.currentWeeklyUsage
+        )
+        let resetTime = usage?.formattedResetTime
+        return UsageBarView(
+            usage: usage,
+            hasUnlimitedCredits: service.hasUnlimitedCredits,
+            unlimitedLabel: isCrowded ? "∞" : String(localized: "No spending cap"),
+            isLoading: false,
+            error: nil,
+            statusMessage: nil,
+            isStale: service.isUsageStale,
+            recoveryAction: .none,
+            label: account.name,
+            isEnabled: true,
+            onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: .codex) } : nil,
+            tint: account.color,
+            logo: .codex,
+            isCrowded: isCrowded
+        )
+        .help(resetTime.map { String(localized: "\(account.name) resets in \($0)") } ?? account.name)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(account.name)
     }
 
     private var forestSpacer: some View {

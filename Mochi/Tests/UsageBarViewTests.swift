@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Mochi
 
@@ -312,5 +313,20 @@ final class UsageBarViewTests: XCTestCase {
         XCTAssertFalse(bar(ended, isStale: true).showsWindowNotStarted)
         XCTAssertFalse(bar(QuotaPeriod(utilization: 5, resetDate: Date().addingTimeInterval(3600))).showsWindowNotStarted)
         XCTAssertFalse(bar(nil).showsWindowNotStarted)
+    }
+
+    /// Four bars and three gaps in the panel's width, at both text sizes.
+    func testAFullCrowdedBarFitsAQuarterOfTheRow() {
+        let quota = QuotaPeriod(utilization: 100, resetDate: Date(timeIntervalSinceNow: 4 * 3_600 + 330))
+        for scale in [1, 1.25] as [CGFloat] {
+            let column = ((NotchConstants.expandedPanelContentWidth * scale) - 24 - 36) / 4
+            let view = UsageBarView(
+                usage: quota, isLoading: false, error: nil, statusMessage: nil, isStale: false,
+                recoveryAction: .none, onOpenDetail: {}, logo: .codex, isCrowded: true
+            )
+            let width = NSHostingView(rootView: view.environment(\.panelScale, scale)).fittingSize.width
+            XCTAssertGreaterThan(width, 0)
+            XCTAssertLessThanOrEqual(width, column, "scale \(scale)")
+        }
     }
 }

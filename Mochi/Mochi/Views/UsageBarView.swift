@@ -22,6 +22,9 @@ struct UsageBarView: View {
     var tint: Color?
     /// Small provider logo shown before the reset time so the two bars are easy to tell apart.
     var logo: UsageLogo?
+    /// Four bars share the row, so only the essentials fit: no chart icon, and one symbol
+    /// in place of the Fast and Extra Usage labels (Extra Usage wins, since it costs money).
+    var isCrowded: Bool
 
     @State private var isPulsing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -45,8 +48,10 @@ struct UsageBarView: View {
         onRetry: (() -> Void)? = nil,
         onOpenDetail: (() -> Void)? = nil,
         tint: Color? = nil,
-        logo: UsageLogo? = nil
+        logo: UsageLogo? = nil,
+        isCrowded: Bool = false
     ) {
+        self.isCrowded = isCrowded
         self.tint = tint
         self.logo = logo
         self.usage = usage
@@ -180,7 +185,7 @@ struct UsageBarView: View {
 
     private var connectedView: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+            HStack(spacing: isCrowded ? 4 : 6) {
                 if let logo {
                     UsageLogoView(logo: logo, color: tint ?? TerminalColors.primaryText)
                 }
@@ -188,6 +193,8 @@ struct UsageBarView: View {
                     Text(error)
                         .panelFont(.footnote, weight: .medium)
                         .foregroundColor(TerminalColors.red.opacity(0.8))
+                        .lineLimit(isCrowded ? 1 : nil)
+                        .help(error)
                 } else if showsUnlimitedCredits {
                     Text(unlimitedLabel)
                         .panelFont(.footnote, weight: .medium)
@@ -195,11 +202,13 @@ struct UsageBarView: View {
                         .lineLimit(1)
                 } else if let usage, let resetTime = usage.formattedResetTime {
                     HStack(alignment: .center, spacing: 4) {
-                        Text(logo == nil ? resetLabelText(for: resetTime) : resetTime)
-                            .panelFont(.footnote, weight: .medium)
-                            .foregroundColor(TerminalColors.secondaryText)
-                            .lineLimit(1)
-                        if let statusMessage {
+                        shrinkingWhenCrowded(
+                            Text(logo == nil ? resetLabelText(for: resetTime) : resetTime)
+                                .panelFont(.footnote, weight: .medium)
+                                .foregroundColor(TerminalColors.secondaryText)
+                                .lineLimit(1)
+                        )
+                        if let statusMessage, !isCrowded {
                             Text("• \(statusMessage)")
                                 .panelFont(.caption)
                                 .foregroundColor(MochiInk.tertiary)
@@ -207,39 +216,44 @@ struct UsageBarView: View {
                                 .truncationMode(.tail)
                         }
                     }
+                    .layoutPriority(isCrowded ? 1 : 0)
                 } else if let statusMessage, usage != nil {
                     Text(statusMessage)
                         .panelFont(.caption)
                         .foregroundColor(TerminalColors.dimmedText)
+                        .lineLimit(isCrowded ? 1 : nil)
+                        .help(statusMessage)
                 } else if showsWindowNotStarted {
-                    Text("Not started")
-                        .panelFont(.footnote, weight: .medium)
-                        .foregroundColor(TerminalColors.dimmedText)
-                        .lineLimit(1)
+                    shrinkingWhenCrowded(
+                        Text("Not started")
+                            .panelFont(.footnote, weight: .medium)
+                            .foregroundColor(TerminalColors.dimmedText)
+                            .lineLimit(1)
+                    )
+                    .layoutPriority(isCrowded ? 1 : 0)
                 } else if logo == nil {
                     Text(label)
                         .panelFont(.footnote, weight: .medium)
                         .foregroundColor(TerminalColors.secondaryText)
+                } else {
+                    // Nothing known yet. Keeps this bar level with the others.
+                    Text(verbatim: "–")
+                        .panelFont(.footnote, weight: .medium)
+                        .foregroundColor(TerminalColors.dimmedText)
                 }
-                Spacer(minLength: 4)
+                Spacer(minLength: isCrowded ? 0 : 4)
                 if isLoading {
                     ProgressView()
                         .controlSize(.mini)
                 } else {
-                    HStack(alignment: .center, spacing: 6) {
-                        if shouldShowFastModeIndicator {
-                            Text("Fast")
-                                .panelFont(.caption, weight: .medium)
-                                .foregroundColor(TerminalColors.amber)
-                                .lineLimit(1)
+                    HStack(alignment: .center, spacing: isCrowded ? 4 : 6) {
+                        if shouldShowFastModeIndicator, !(isCrowded && shouldShowExtraUsageIndicator) {
+                            indicator("Fast", systemImage: "bolt.fill", color: TerminalColors.amber)
                         }
                         if shouldShowExtraUsageIndicator {
-                            Text("Extra Usage")
-                                .panelFont(.caption, weight: .medium)
-                                .foregroundColor(TerminalColors.red.opacity(0.85))
-                                .lineLimit(1)
+                            indicator("Extra Usage", systemImage: "plus.circle.fill", color: TerminalColors.red.opacity(0.85))
                         }
-                        if onOpenDetail != nil {
+                        if onOpenDetail != nil, !isCrowded {
                             Image(systemName: "chart.bar.xaxis")
                                 .panelFont(.caption, weight: .medium)
                                 .foregroundColor(TerminalColors.secondaryText)
@@ -248,12 +262,15 @@ struct UsageBarView: View {
                             Text("\(effectivePercentage)%")
                                 .panelFont(.footnote, weight: .semibold) { $0.monospacedDigit() }
                                 .foregroundColor(usageColor)
+                                .lineLimit(1)
+                                .fixedSize()
                         }
                         if shouldShowRecoveryButton {
                             recoveryButton
                         }
                     }
                     .padding(.bottom, 1)
+                    .layoutPriority(2)
                 }
             }
 
@@ -264,6 +281,35 @@ struct UsageBarView: View {
         .padding(.top, compact ? 0 : 5)
         .contentShape(Rectangle())
         .onTapGesture { onOpenDetail?() }
+    }
+
+    /// Full size whenever it fits. A scale factor alone shrinks the text even with room to spare.
+    @ViewBuilder
+    private func shrinkingWhenCrowded(_ text: some View) -> some View {
+        if isCrowded {
+            ViewThatFits(in: .horizontal) {
+                text
+                text.minimumScaleFactor(0.6)
+            }
+        } else {
+            text
+        }
+    }
+
+    @ViewBuilder
+    private func indicator(_ label: LocalizedStringKey, systemImage: String, color: Color) -> some View {
+        if isCrowded {
+            Image(systemName: systemImage)
+                .panelFont(.caption, weight: .medium)
+                .foregroundColor(color)
+                .help(Text(label))
+                .accessibilityLabel(Text(label))
+        } else {
+            Text(label)
+                .panelFont(.caption, weight: .medium)
+                .foregroundColor(color)
+                .lineLimit(1)
+        }
     }
 
     private var recoveryButton: some View {
