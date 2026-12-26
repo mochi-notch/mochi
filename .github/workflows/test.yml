@@ -19,7 +19,35 @@ permissions:
   contents: read
 
 jobs:
+  # The release workflow tests the commit its tag names, so a release commit doesn't need a second Mac.
+  # Only counts when that tag is really there.
+  release:
+    name: Tested by the release?
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release Mochi ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tested: ${{ steps.tag.outputs.tested }}
+    steps:
+      - name: Look for the release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The tag is usually pushed a moment after main.
+          for _ in {1..12}; do
+            tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate --jq '.[] | "\(.ref) \(.object.sha)"' || true)"
+            if grep -qE "^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+ $GITHUB_SHA$" <<< "$tags"; then
+              echo "tested=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "No release tag points at this commit, so it gets tested here."
+
   test:
+    needs: release
+    if: ${{ !cancelled() && needs.release.outputs.tested != 'true' }}
     runs-on: macos-15
     timeout-minutes: 25
     env:

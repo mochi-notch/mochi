@@ -1,0 +1,38 @@
+name: Retry without a Mac
+
+# GitHub sometimes gives up on a run because it has no free Mac. This starts it again.
+on:
+  workflow_run:
+    workflows: [Release, Build & Test]
+    types: [completed]
+
+# One at a time for each run. A second one waits, then checks where the run stands.
+concurrency:
+  group: retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    # Never for pull requests from forks, or runs someone started by hand.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure'
+      && contains(fromJSON('["push", "pull_request"]'), github.event.workflow_run.event)
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the run again if it never got a Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash scripts/retry-run.sh "$RUN_ID"
