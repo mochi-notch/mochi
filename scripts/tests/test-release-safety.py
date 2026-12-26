@@ -101,7 +101,7 @@ class ReleaseScriptTests(unittest.TestCase):
             )
 
 
-# Stands in for GitHub. Each line of `attempts` is one try: conclusion, runner id, annotation.
+# Stands in for GitHub. Each line of `attempts` is one try: conclusion, runner id, annotation, and how a second job ended.
 FAKE_GH = r"""#!/usr/bin/env python3
 import json, subprocess, sys
 from pathlib import Path
@@ -110,12 +110,13 @@ attempts = [line.split("|") for line in (root / "attempts").read_text().splitlin
 count = root / "count"
 current = int(count.read_text())
 path = next(arg for arg in sys.argv[2:] if arg.startswith("repos/"))
-if path.endswith("/rerun"):
+if path.endswith("/rerun-failed-jobs"):
     count.write_text(str(current + 1))
     sys.exit()
-conclusion, runner, message = attempts[current - 1]
+conclusion, runner, message, *other = attempts[current - 1]
 if path.endswith("/jobs"):
     data = {"jobs": [{"id": 7, "conclusion": "cancelled" if runner == "0" else conclusion, "runner_id": int(runner)}]}
+    data["jobs"] += [{"id": 8, "conclusion": end, "runner_id": 5} for end in other]
 elif path.endswith("/annotations"):
     data = [{"message": message}, {"message": "Queue times may be longer."}]
 elif "/tags" in path:
@@ -162,6 +163,14 @@ class RetryTests(unittest.TestCase):
                         "failure|0|The run was canceled by @someone."):
             tries, result = self.retry([attempt])
             self.assertEqual((tries, result.returncode), (1, 0), result.stderr)
+
+    def test_starts_again_when_only_one_of_the_jobs_found_no_mac(self):
+        tries, result = self.retry([NO_MAC + "|success", "success|5|"])
+        self.assertEqual((tries, result.returncode), (2, 0), result.stderr)
+
+    def test_leaves_a_release_alone_when_another_job_really_failed(self):
+        tries, result = self.retry([NO_MAC + "|failure"])
+        self.assertEqual((tries, result.returncode), (1, 0), result.stderr)
 
     def test_never_brings_back_a_version_that_was_replaced(self):
         tries, result = self.retry([NO_MAC, "success|5|"], tags="v1.9.10 v1.10.0")
