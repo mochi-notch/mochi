@@ -11132,7 +11132,7 @@
       }
     },
     "Session": {
-      "comment": "Claude's or Codex's 5-hour usage window.",
+      "comment": "A provider's 5-hour usage window.",
       "localizations": {
         "ja": {
           "stringUnit": {
@@ -11162,6 +11162,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "工作階段"
+          }
+        }
+      }
+    },
+    "Session remaining": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション残り"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션 남음"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phiên còn lại"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话剩余"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作階段剩餘"
           }
         }
       }
@@ -14228,6 +14262,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "每週"
+          }
+        }
+      }
+    },
+    "Weekly remaining": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "週次残り"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주간 남음"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuần còn lại"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周剩余"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每週剩餘"
           }
         }
       }

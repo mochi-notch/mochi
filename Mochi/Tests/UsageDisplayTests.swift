@@ -153,4 +153,36 @@ final class UsageDisplayTests: XCTestCase {
         XCTAssertEqual(CostStatFormatter.modelName("claude-opus-4-8"), "Opus 4.8")
         XCTAssertEqual(CostStatFormatter.modelName("claude-fable-5"), "Fable 5")
     }
+
+    private func period(_ id: String, _ title: String) -> UsagePeriodDisplay {
+        UsagePeriodDisplay(id: id, title: title, percentUsed: 5, resetText: nil)
+    }
+
+    func testQuotaCellsPutSessionThenWeeklyFirst() {
+        let cells = UsageMetrics.quotaCells([period("model", "Opus"), period("weekly", "Weekly"), period("session", "Session")])
+        XCTAssertEqual(cells.map(\.id), ["session", "weekly", "model"])
+    }
+
+    func testQuotaCellsKeepTheSessionSlotWhenOnlyWeeklyIsKnown() {
+        let weekly = period("weekly", "Weekly")
+        XCTAssertEqual(UsageMetrics.quotaCells([weekly]),
+                       [.missing(id: "session", title: String(localized: "Session")), .period(weekly)])
+    }
+
+    func testQuotaCellsKeepTheWeeklySlotWhenOnlySessionIsKnown() {
+        let session = period("session", "Session")
+        XCTAssertEqual(UsageMetrics.quotaCells([session]),
+                       [.period(session), .missing(id: "weekly", title: String(localized: "Weekly"))])
+    }
+
+    func testQuotaCellsAddNoPlaceholdersWithoutSessionOrWeekly() {
+        let other = period("model", "Opus")
+        XCTAssertEqual(UsageMetrics.quotaCells([]), [])
+        XCTAssertEqual(UsageMetrics.quotaCells([other]), [.period(other)])
+    }
+
+    func testQuotaCellsKeepRowsThatShareATitle() {
+        let cells = UsageMetrics.quotaCells([period("session", "Session"), period("weekly", "Weekly"), period("model", "Weekly")])
+        XCTAssertEqual(Set(cells.map(\.id)).count, 3)
+    }
 }

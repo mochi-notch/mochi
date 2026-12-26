@@ -3,18 +3,21 @@ import SwiftUI
 
 struct GeminiUsageDashboard: View {
     let service: AntigravityUsageService
-    let chartHeight: CGFloat
+    /// Nil fills the height the dashboard is given.
+    var chartHeight: CGFloat?
     @State private var selectedBucket = "gemini-5h"
     @State private var selectedDate: Date?
     @Environment(\.panelScale) private var panelScale
+
+    private static let historyNote: LocalizedStringKey = "Quota history is saved locally while Mochi runs. AGY reports quota percentages and reset times. Token totals and dollar spend are not included in this quota response."
 
     private var bucket: String {
         service.periods[selectedBucket] != nil ? selectedBucket : service.primaryId ?? selectedBucket
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 18) {
-                stat("5h remaining", usage: service.sessionUsage)
+                stat("Session remaining", usage: service.sessionUsage)
                 stat("Weekly remaining", usage: service.weeklyUsage)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(service.isStale ? "Last updated · stale" : "Last updated")
@@ -27,11 +30,15 @@ struct GeminiUsageDashboard: View {
             }
             HStack {
                 Text("Quota used · 7 days").panelFont(.footnote, weight: .medium)
+                Image(systemName: "info.circle")
+                    .panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
+                    .help(Self.historyNote)
+                    .accessibilityLabel(Self.historyNote)
                 Spacer()
                 Picker("Quota window", selection: $selectedBucket) {
-                    Text("5-hour").tag("gemini-5h")
+                    Text("Session").tag("gemini-5h")
                     Text("Weekly").tag("gemini-weekly")
-                }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 140 * panelScale)
+                }.labelsHidden().pickerStyle(.segmented).controlSize(.small).frame(maxWidth: 140 * panelScale)
             }
             let series = service.quotaSeries[bucket]
             let end = Date.now
@@ -58,7 +65,7 @@ struct GeminiUsageDashboard: View {
                 AxisGridLine(); AxisValueLabel { if let percent = value.as(Int.self) { Text("\(percent)%") } }
             } }
             .chartXSelection(value: $selectedDate)
-            .frame(height: min(chartHeight, 90) * panelScale)
+            .frame(maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
                 if let selectedDate, let selected = series?.nearest(to: selectedDate) {
                     Text("\(selected.date.formatted(date: .abbreviated, time: .shortened)) · \(selected.used.formatted(.number.precision(.fractionLength(0))))% used")
@@ -77,10 +84,9 @@ struct GeminiUsageDashboard: View {
                         .panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
                 }
             }
-            Text("Quota history is saved locally while Mochi runs.")
-                .panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
-                .help("AGY reports quota percentages and reset times. Token totals and dollar spend are not included in this quota response.")
         }
+        .frame(height: chartHeight.map { CostDashboardView.contentHeight(chartHeight: $0, panelScale: panelScale) }, alignment: .top)
+        .frame(maxHeight: chartHeight == nil ? .infinity : nil, alignment: .top)
         .foregroundStyle(TerminalColors.primaryText)
         .onChange(of: selectedBucket) { _, _ in selectedDate = nil }
     }

@@ -163,16 +163,16 @@ final class AntigravityUsageService {
 
     var isStale: Bool { updatedAt.map { now().timeIntervalSince($0) > 300 } ?? true }
     var hasData: Bool { !periods.isEmpty }
-    var sessionUsage: QuotaPeriod? {
-        let sorted = periods.keys.sorted()
-        return sorted.first(where: { $0.hasPrefix("gemini") && ($0.contains("5h") || $0.contains("session")) }).flatMap { periods[$0] }
+    var sessionId: String? {
+        periods.keys.sorted().first { $0.hasPrefix("gemini") && ($0.contains("5h") || $0.contains("session")) }
     }
-    var weeklyUsage: QuotaPeriod? {
-        let sorted = periods.keys.sorted()
-        return sorted.first(where: { $0.hasPrefix("gemini") && $0.contains("weekly") }).flatMap { periods[$0] }
+    var weeklyId: String? {
+        periods.keys.sorted().first { $0.hasPrefix("gemini") && $0.contains("weekly") }
     }
+    var sessionUsage: QuotaPeriod? { sessionId.flatMap { periods[$0] } }
+    var weeklyUsage: QuotaPeriod? { weeklyId.flatMap { periods[$0] } }
     var primaryId: String? {
-        periods.keys.sorted().first(where: { $0.hasPrefix("gemini") && $0.contains("weekly") })
+        weeklyId
             ?? periods.keys.sorted().first(where: { $0.hasPrefix("gemini") })
             ?? periods.keys.sorted().first
     }

@@ -1,10 +1,28 @@
 import Foundation
 
-nonisolated struct UsagePeriodDisplay: Equatable {
+nonisolated struct UsagePeriodDisplay: Equatable, Identifiable {
+    static let sessionID = "session"
+    static let weeklyID = "weekly"
+
+    let id: String
     let title: String
     let percentUsed: Int
     let resetText: String?
     var isStale: Bool = false
+}
+
+/// One slot in the usage tab's quota grid.
+nonisolated enum UsageQuotaCell: Equatable, Identifiable {
+    case period(UsagePeriodDisplay)
+    /// Holds the place of a session or weekly limit the provider didn't report.
+    case missing(id: String, title: String)
+
+    var id: String {
+        switch self {
+        case .period(let period): period.id
+        case .missing(let id, _): id
+        }
+    }
 }
 
 nonisolated struct ExtraUsageDisplay: Equatable {
@@ -18,10 +36,27 @@ nonisolated struct ExtraUsageDisplay: Equatable {
 }
 
 nonisolated enum UsageMetrics {
-    static func periodDisplay(title: String, usage: QuotaPeriod?, isStale: Bool = false) -> UsagePeriodDisplay? {
+    /// Session first and weekly second, so both sit in the same place for every provider.
+    static func quotaCells(_ periods: [UsagePeriodDisplay]) -> [UsageQuotaCell] {
+        let session = periods.first { $0.id == UsagePeriodDisplay.sessionID }
+        let weekly = periods.first { $0.id == UsagePeriodDisplay.weeklyID }
+        let others = periods
+            .filter { $0.id != UsagePeriodDisplay.sessionID && $0.id != UsagePeriodDisplay.weeklyID }
+            .map(UsageQuotaCell.period)
+        guard session != nil || weekly != nil else { return others }
+        return [
+            session.map(UsageQuotaCell.period)
+                ?? .missing(id: UsagePeriodDisplay.sessionID, title: String(localized: "Session")),
+            weekly.map(UsageQuotaCell.period)
+                ?? .missing(id: UsagePeriodDisplay.weeklyID, title: String(localized: "Weekly")),
+        ] + others
+    }
+
+    static func periodDisplay(id: String? = nil, title: String, usage: QuotaPeriod?, isStale: Bool = false) -> UsagePeriodDisplay? {
         guard let usage else { return nil }
         let resetText = usage.formattedResetTime.map { String(localized: "resets in \($0)") }
         return UsagePeriodDisplay(
+            id: id ?? title,
             title: title,
             percentUsed: min(max(usage.usagePercentage, 0), 100),
             resetText: resetText,

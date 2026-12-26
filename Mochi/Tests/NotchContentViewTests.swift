@@ -390,17 +390,6 @@ final class NotchContentViewTests: XCTestCase {
         )
     }
 
-    func testUsageRowsUseTwoColumnsWithThreeOrMoreRows() {
-        XCTAssertTrue(UsageDetailView.usesTwoColumnLayout(rowCount: 3, showGrassIsland: true))
-    }
-
-    func testUsageRowsStackInOneColumnWithTwoRows() {
-        XCTAssertFalse(UsageDetailView.usesTwoColumnLayout(rowCount: 2, showGrassIsland: true))
-    }
-
-    func testUsageRowsStackInOneColumnWithoutTheGrassIsland() {
-        XCTAssertFalse(UsageDetailView.usesTwoColumnLayout(rowCount: 4, showGrassIsland: false))
-    }
     func testAutomaticPicksStandardOnBuiltInLaptopHeights() {
         XCTAssertEqual(
             ExpandedPanelScale.automatic.resolved(visibleScreenHeight: VisibleScreenHeight.macBookAir15),

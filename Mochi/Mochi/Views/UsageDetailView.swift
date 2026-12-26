@@ -151,9 +151,10 @@ struct UsageDetailView: View {
         let stale = usage.isUsageStale
         let heldOver = usage.isWeeklyUsageHeldOver
         return [
-            UsageMetrics.periodDisplay(title: String(localized: "Session"), usage: usage.currentUsage, isStale: stale),
-            UsageMetrics.periodDisplay(title: String(localized: "Weekly"), usage: usage.currentWeeklyUsage, isStale: heldOver),
+            UsageMetrics.periodDisplay(id: UsagePeriodDisplay.sessionID, title: String(localized: "Session"), usage: usage.currentUsage, isStale: stale),
+            UsageMetrics.periodDisplay(id: UsagePeriodDisplay.weeklyID, title: String(localized: "Weekly"), usage: usage.currentWeeklyUsage, isStale: heldOver),
             UsageMetrics.periodDisplay(
+                id: "model",
                 title: usage.currentModelUsageName ?? String(localized: "Model"),
                 usage: usage.currentModelUsage,
                 isStale: heldOver
@@ -173,10 +174,21 @@ struct UsageDetailView: View {
     static func codexPeriods(_ usage: CodexUsageService) -> [UsagePeriodDisplay] {
         let stale = usage.isUsageStale
         return [
-            UsageMetrics.periodDisplay(title: String(localized: "Session"), usage: usage.currentUsage, isStale: stale),
-            UsageMetrics.periodDisplay(title: String(localized: "Weekly"), usage: usage.currentWeeklyUsage, isStale: stale),
-            UsageMetrics.periodDisplay(title: String(localized: "Reviews"), usage: usage.currentReviewsUsage, isStale: stale),
+            UsageMetrics.periodDisplay(id: UsagePeriodDisplay.sessionID, title: String(localized: "Session"), usage: usage.currentUsage, isStale: stale),
+            UsageMetrics.periodDisplay(id: UsagePeriodDisplay.weeklyID, title: String(localized: "Weekly"), usage: usage.currentWeeklyUsage, isStale: stale),
+            UsageMetrics.periodDisplay(id: "reviews", title: String(localized: "Reviews"), usage: usage.currentReviewsUsage, isStale: stale),
         ].compactMap { $0 }
+    }
+
+    static func geminiPeriods(_ usage: AntigravityUsageService) -> [UsagePeriodDisplay] {
+        let stale = usage.isStale
+        let otherIds = usage.periods.keys.sorted().filter { $0 != usage.sessionId && $0 != usage.weeklyId }
+        return ([
+            UsageMetrics.periodDisplay(id: UsagePeriodDisplay.sessionID, title: String(localized: "Session"), usage: usage.sessionUsage, isStale: stale),
+            UsageMetrics.periodDisplay(id: UsagePeriodDisplay.weeklyID, title: String(localized: "Weekly"), usage: usage.weeklyUsage, isStale: stale),
+        ] + otherIds.map { id in
+            UsageMetrics.periodDisplay(id: id, title: AntigravityUsageService.label(id), usage: usage.periods[id], isStale: stale)
+        }).compactMap { $0 }
     }
 
     var codexHasData: Bool {
@@ -256,9 +268,7 @@ struct UsageDetailView: View {
     var periods: [UsagePeriodDisplay] {
         switch resolvedProvider {
         case .gemini:
-            return antigravityUsage.periods.keys.sorted().compactMap { id in
-                UsageMetrics.periodDisplay(title: id == "gemini-5h" ? "5-hour" : id == "gemini-weekly" ? "Weekly" : AntigravityUsageService.label(id), usage: antigravityUsage.periods[id], isStale: antigravityUsage.isStale)
-            }
+            return Self.geminiPeriods(antigravityUsage)
         case .claude:
             return Self.claudePeriods(selectedClaudeUsage)
         case .codex:
@@ -266,8 +276,47 @@ struct UsageDetailView: View {
         }
     }
 
+    /// Grid rows to keep room for: the most any tab with the shared grid needs, so the bars line up across tabs.
+    var reservedQuotaRows: Int {
+        providersWithData.map { provider in
+            switch provider {
+            case .claude:
+                guard !isShowingAllClaudeAccounts else { return 0 }
+                let extra = UsageMetrics.extraUsageDisplay(selectedClaudeUsage.currentExtraUsage) == nil ? 0 : 1
+                return Self.quotaRowCount(periods: Self.claudePeriods(selectedClaudeUsage), extraCells: extra)
+            case .codex:
+                guard !showsCodexAccountColumns else { return 0 }
+                let hasExtra = singleCodexUsage.hasUnlimitedCredits
+                    || Self.visibleCredits(singleCodexUsage.currentExtraCreditsUSD) != nil
+                return Self.quotaRowCount(periods: Self.codexPeriods(singleCodexUsage), extraCells: hasExtra ? 1 : 0)
+            case .gemini:
+                return Self.quotaRowCount(periods: Self.geminiPeriods(antigravityUsage), extraCells: 0)
+            }
+        }.max() ?? 0
+    }
+
+    static func quotaRowCount(periods: [UsagePeriodDisplay], extraCells: Int) -> Int {
+        (UsageMetrics.quotaCells(periods).count + extraCells + 1) / 2
+    }
+
+    /// Tabs with the shared grid; the others scroll a list under a chart of fixed height.
+    private var usesSharedQuotaGrid: Bool {
+        switch resolvedTab {
+        case .all: false
+        case .provider(.claude): !isShowingAllClaudeAccounts
+        case .provider(.codex): !showsCodexAccountColumns
+        case .provider(.gemini): true
+        }
+    }
+
     private var codexCreditsUSD: Double? {
-        resolvedProvider == .codex && !singleCodexUsage.hasUnlimitedCredits ? singleCodexUsage.currentExtraCreditsUSD : nil
+        resolvedProvider == .codex && !singleCodexUsage.hasUnlimitedCredits
+            ? Self.visibleCredits(singleCodexUsage.currentExtraCreditsUSD) : nil
+    }
+
+    /// An empty balance isn't worth a row.
+    static func visibleCredits(_ usd: Double?) -> Double? {
+        usd.flatMap { $0 > 0 ? $0 : nil }
     }
 
     private var extraUsage: ExtraUsageDisplay? {
@@ -315,7 +364,7 @@ struct UsageDetailView: View {
     @ViewBuilder private var costDashboard: some View {
         // Account names add a line under the chart; the chart gives up the room for it.
         let isShowingCodexColumns = resolvedTab == .provider(.codex) && showsCodexAccountColumns
-        let chartHeight = Self.chartHeight(showGrassIsland: showGrassIsland)
+        let chartHeight = usesSharedQuotaGrid ? nil : Self.chartHeight(showGrassIsland: showGrassIsland)
             - (isShowingCodexColumns ? Self.codexAccountHeaderAllowance : 0)
         switch resolvedTab {
         case .provider(.gemini):
@@ -336,10 +385,6 @@ struct UsageDetailView: View {
         }
     }
 
-    static func usesTwoColumnLayout(rowCount: Int, showGrassIsland: Bool) -> Bool {
-        rowCount >= 3 && showGrassIsland
-    }
-
     var showsUnlimitedCredits: Bool {
         resolvedProvider == .codex && singleCodexUsage.hasUnlimitedCredits
     }
@@ -348,14 +393,12 @@ struct UsageDetailView: View {
         showsUnlimitedCredits && singleCodexUsage.isUsageStale
     }
 
-    private var usageRowCount: Int {
-        periods.count + (extraUsage == nil ? 0 : 1) + (codexCreditsUSD == nil ? 0 : 1)
-            + (showsUnlimitedCredits ? 1 : 0)
-    }
-
     @ViewBuilder private var usageRows: some View {
-        ForEach(periods, id: \.title) { period in
-            UsagePeriodRowView(display: period)
+        ForEach(UsageMetrics.quotaCells(periods)) { cell in
+            switch cell {
+            case .period(let period): UsagePeriodRowView(display: period)
+            case .missing(_, let title): MissingUsagePeriodRowView(title: title)
+            }
         }
 
         if let extraUsage {
@@ -394,12 +437,8 @@ struct UsageDetailView: View {
                 claudeAccountBreakdown
             case .provider(.codex) where showsCodexAccountColumns:
                 codexAccountColumns
-            case .provider(.gemini):
-                LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)], spacing: 12) {
-                    usageRows
-                }
             case .provider:
-                usageGrid(rowCount: usageRowCount) { usageRows }
+                quotaSection
             case .all:
                 providerBreakdown
             }
@@ -407,19 +446,34 @@ struct UsageDetailView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    @ViewBuilder
-    private func usageGrid<Rows: View>(rowCount: Int, @ViewBuilder rows: () -> Rows) -> some View {
-        if Self.usesTwoColumnLayout(rowCount: rowCount, showGrassIsland: showGrassIsland) {
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 14, alignment: .topLeading),
-                    GridItem(.flexible(), alignment: .topLeading),
-                ],
-                spacing: 12
-            ) {
-                rows()
+    /// An invisible grid holds the reserved height, so a tab with fewer rows starts its bars at the same place.
+    private var quotaSection: some View {
+        ZStack(alignment: .topLeading) {
+            usageGrid {
+                ForEach(0..<(reservedQuotaRows * 2), id: \.self) { index in
+                    if index < 2 {
+                        MissingUsagePeriodRowView(title: " ")
+                    } else {
+                        // The tallest row that can follow the first two.
+                        CodexCreditsRowView(remainingUSD: 0)
+                    }
+                }
             }
-        } else {
+            .hidden()
+            usageGrid { usageRows }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, 6)
+    }
+
+    private func usageGrid<Rows: View>(@ViewBuilder rows: () -> Rows) -> some View {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 14, alignment: .topLeading),
+                GridItem(.flexible(), alignment: .topLeading),
+            ],
+            spacing: 12
+        ) {
             rows()
         }
     }
@@ -582,14 +636,14 @@ struct UsageDetailView: View {
                         .panelFont(.caption)
                         .foregroundColor(TerminalColors.secondaryText)
                         .lineLimit(1)
-                } else if let credits = account.usage.currentExtraCreditsUSD, credits > 0 {
+                } else if let credits = Self.visibleCredits(account.usage.currentExtraCreditsUSD) {
                     Text(String(localized: "\(String(format: "$%.2f", credits)) remaining"))
                         .panelFont(.caption)
                         .foregroundColor(TerminalColors.secondaryText)
                         .lineLimit(1)
                 }
             }
-            ForEach(periods, id: \.title) { period in
+            ForEach(periods) { period in
                 UsagePeriodRowView(display: period)
             }
             if periods.isEmpty, !account.usage.hasUnlimitedCredits {
@@ -727,6 +781,25 @@ struct UsagePeriodRowView: View {
                     .fixedSize()
             }
             UsageProgressBar(percentUsed: display.percentUsed, color: color)
+        }
+    }
+}
+
+private struct MissingUsagePeriodRowView: View {
+    let title: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title)
+                    .panelFont(.title, weight: .semibold)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(verbatim: "—")
+                    .panelFont(.footnote, weight: .semibold)
+            }
+            .foregroundColor(TerminalColors.dimmedText)
+            UsageProgressBar(percentUsed: 0, color: .clear)
         }
     }
 }

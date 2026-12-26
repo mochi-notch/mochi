@@ -257,4 +257,74 @@ final class UsageDetailViewTests: XCTestCase {
 
         XCTAssertTrue(view.claudeHasData)
     }
+
+    // MARK: - Quota rows
+
+    private func geminiUsage(_ ids: [String]) throws -> AntigravityUsageService {
+        let quota = ids.map { #""\#($0)":{"remaining_fraction":0.9}"# }.joined(separator: ",")
+        let json = #"{"state":"idle","quota":{\#(quota)},"observedAt":1000}"#
+        let service = AntigravityUsageService(now: { Date(timeIntervalSince1970: 1010) })
+        service.apply(try JSONDecoder().decode(AntigravityStatus.self, from: Data(json.utf8)))
+        return service
+    }
+
+    func testGeminiRowsStartWithSessionAndWeeklyWhateverElseIsReported() throws {
+        let rows = UsageDetailView.geminiPeriods(try geminiUsage(["alpha-quota", "gemini-weekly", "gemini-5h"]))
+        XCTAssertEqual(rows.map(\.id), ["session", "weekly", "alpha-quota"])
+        XCTAssertEqual(rows.map(\.title), [String(localized: "Session"), String(localized: "Weekly"), "Alpha Quota"])
+    }
+
+    func testGeminiRowsAreEmptyWithoutQuota() throws {
+        XCTAssertTrue(UsageDetailView.geminiPeriods(try geminiUsage([])).isEmpty)
+    }
+
+    func testCodexCreditsAreHiddenAtZero() {
+        XCTAssertNil(UsageDetailView.visibleCredits(0))
+        XCTAssertNil(UsageDetailView.visibleCredits(nil))
+        XCTAssertEqual(UsageDetailView.visibleCredits(12.4), 12.4)
+    }
+
+    func testEveryDashboardIsTheSameHeight() async throws {
+        let today = DailyCostReport.dayKey(Date(), calendar: .autoupdatingCurrent)
+        let unpriced = CostHistoryStore { _ in
+            [today: ["mystery": ModelTokenTotals(input: 10, output: 5, requestCount: 1, pricedCount: 0)]]
+        }
+        await unpriced.refresh()
+        let report = try XCTUnwrap(unpriced.report)
+        let gemini = try geminiUsage(["gemini-5h", "gemini-weekly"])
+
+        func height(_ view: some View, scale: CGFloat) -> CGFloat {
+            NSHostingView(rootView: view.environment(\.panelScale, scale).frame(width: 418 * scale)).fittingSize.height
+        }
+        for (scale, chart) in [(1.0, 105.0), (1.25, 105.0), (1.0, 150.0), (1.25, 150.0)] as [(CGFloat, CGFloat)] {
+            let expected = CostDashboardView.contentHeight(chartHeight: chart, panelScale: scale)
+            XCTAssertEqual(height(CostDashboardView(report: nil, chartHeight: chart), scale: scale), expected, accuracy: 0.5)
+            XCTAssertEqual(height(CostDashboardView(report: report, chartHeight: chart), scale: scale), expected, accuracy: 0.5)
+            XCTAssertEqual(height(GeminiUsageDashboard(service: gemini, chartHeight: chart), scale: scale), expected, accuracy: 0.5)
+        }
+        XCTAssertEqual(CostDashboardView.contentHeight(chartHeight: 105, panelScale: 1), 147)
+    }
+
+    func testQuotaRowsCountPairsOfCells() {
+        func period(_ id: String) -> UsagePeriodDisplay { UsagePeriodDisplay(id: id, title: id, percentUsed: 1, resetText: nil) }
+        XCTAssertEqual(UsageDetailView.quotaRowCount(periods: [], extraCells: 0), 0)
+        XCTAssertEqual(UsageDetailView.quotaRowCount(periods: [period("weekly")], extraCells: 0), 1)
+        XCTAssertEqual(UsageDetailView.quotaRowCount(periods: [period("session"), period("weekly")], extraCells: 1), 2)
+        XCTAssertEqual(UsageDetailView.quotaRowCount(periods: [period("session"), period("weekly"), period("model")], extraCells: 1), 2)
+    }
+
+    func testBarsKeepRoomForAnotherTabsSecondRow() {
+        let claude = ClaudeUsageService()
+        claude.currentUsage = QuotaPeriod(utilization: 5, resetDate: nil)
+        let codex = CodexUsageService()
+        codex.currentUsage = QuotaPeriod(utilization: 5, resetDate: nil)
+        let view = UsageDetailView(
+            claudeUsage: claude, codexUsage: codex,
+            costStore: CostHistoryStore { _ in [:] },
+            codexCostStore: CostHistoryStore(provider: .codex) { _ in [:] },
+            defaultProvider: .claude)
+        XCTAssertEqual(view.reservedQuotaRows, 1)
+        codex.currentExtraCreditsUSD = 12
+        XCTAssertEqual(view.reservedQuotaRows, 2)
+    }
 }

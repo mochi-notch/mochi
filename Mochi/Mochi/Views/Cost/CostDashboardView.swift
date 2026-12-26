@@ -61,12 +61,12 @@ struct CostDashboardView: View {
     var sizingPeerReports: [DailyCostReport] = []
     /// When set, each bar segment is one of these series (a provider, a Claude account, …) instead of a model.
     var series: [CostSeries] = []
-    var chartHeight: CGFloat = Self.defaultChartHeight
+    /// Nil fills the height the dashboard is given.
+    var chartHeight: CGFloat?
 
     @Environment(\.panelScale) private var panelScale
     @State private var selected: DailyCostReport.DayEntry?
 
-    private var scaledChartHeight: CGFloat { chartHeight * panelScale }
     private var scaledStatRowHeight: CGFloat { Self.statRowHeight * panelScale }
 
     private func currentEntry(_ r: DailyCostReport) -> DailyCostReport.DayEntry? {
@@ -75,27 +75,34 @@ struct CostDashboardView: View {
 
     private static let sectionSpacing: CGFloat = 8
 
+    /// Every provider's dashboard is this tall for a given chart height.
+    static func contentHeight(chartHeight: CGFloat, panelScale: CGFloat) -> CGFloat {
+        statRowHeight * panelScale + sectionSpacing + chartHeight * panelScale
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Self.sectionSpacing) {
             if let report {
                 statsRow(report)
                 VStack(alignment: .leading, spacing: 5) {
-                    chart(report)
+                    GeometryReader { geometry in
+                        chart(report, height: geometry.size.height)
+                    }
                     if report.entries.contains(where: { $0.requestCount > 0 && $0.pricedFraction < 1 }) {
                         Text("Some models lack pricing, so cost is partial")
                             .panelFont(.caption)
                             .foregroundStyle(.orange)
-                            .padding(.bottom, -9)
                     }
                 }
             } else {
                 Text("Scanning usage…")
                     .panelFont(.headline, weight: .semibold)
                     .foregroundStyle(TerminalColors.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: scaledStatRowHeight + Self.sectionSpacing + scaledChartHeight)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(height: chartHeight.map { Self.contentHeight(chartHeight: $0, panelScale: panelScale) }, alignment: .top)
+        .frame(maxHeight: chartHeight == nil ? .infinity : nil, alignment: .top)
     }
 
     private static let statColumnWeights: [CGFloat] = [0.20, 0.19, 0.23, 0.19, 0.19]
@@ -302,8 +309,8 @@ struct CostDashboardView: View {
         .allowsHitTesting(false)
     }
 
-    @ViewBuilder private func chart(_ r: DailyCostReport) -> some View {
-        let gap = (r.entries.map(\.costUSD).max() ?? 0) * Self.segmentGapPixels / scaledChartHeight
+    @ViewBuilder private func chart(_ r: DailyCostReport, height: CGFloat) -> some View {
+        let gap = (r.entries.map(\.costUSD).max() ?? 0) * Self.segmentGapPixels / max(height, 1)
         Chart(r.entries) { e in
             ForEach(Self.stackedSegments(e, gap: gap)) { s in
                 BarMark(
@@ -319,7 +326,7 @@ struct CostDashboardView: View {
         .chartYAxis(.hidden)
         .chartLegend(.hidden)
         .animation(MochiMotion.quick, value: selected)
-        .frame(height: scaledChartHeight)
+        .frame(maxHeight: .infinity)
         .chartOverlay { proxy in
             GeometryReader { geo in
                 Rectangle()
