@@ -165,6 +165,10 @@ struct MusicStripView: View {
                                     .foregroundColor(music.palette.start.opacity(0.9))
                                     .lineLimit(1)
                                     .panelFont(.body, weight: .medium)
+                                WaveformView(isPlaying: music.isPlaying, barCount: 4, palette: music.palette)
+                                    .frame(width: 16, height: 12)
+                                    // Centred on the capital letters beside it, not standing on their baseline.
+                                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
                             }
                             progress(for: track)
                         }
@@ -175,8 +179,15 @@ struct MusicStripView: View {
                 .buttonStyle(.plain)
                 .help("Show the full player")
 
-                WaveformView(isPlaying: music.isPlaying, barCount: 4, palette: music.palette)
-                    .frame(width: 18, height: 14)
+                Button(action: music.previousTrack) {
+                    Image(systemName: "backward.fill")
+                        .foregroundColor(.white)
+                        .panelIcon(size: 13, weight: .semibold)
+                        .frame(width: 30, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Previous track")
 
                 Button(action: music.togglePlayPause) {
                     Image(systemName: music.isPlaying ? "pause.fill" : "play.fill")

@@ -14,4 +14,14 @@ nonisolated enum WaveformLevels {
         let level = min(1, max(0.08, envelope * (0.1 + 0.55 * wobble * wobble + 0.2 * shimmer + 0.3 * beat)))
         return max(baseline, availableHeight * CGFloat(level))
     }
+
+    /// The height for real music `levels` (0...1, bass first), spread over however many bars there are.
+    static func height(index: Int, count: Int, levels: [Double], availableHeight: CGFloat) -> CGFloat {
+        let baseline = min(2, max(0, availableHeight))
+        guard let last = levels.indices.last else { return baseline }
+        let position = count > 1 ? Double(index) / Double(count - 1) * Double(last) : Double(last) / 2
+        let lower = min(last, max(0, Int(position))), upper = min(last, lower + 1)
+        let level = levels[lower] + (levels[upper] - levels[lower]) * (position - Double(lower))
+        return max(baseline, availableHeight * CGFloat(min(1, max(0, level))))
+    }
 }

@@ -98,72 +98,28 @@ struct PanelTabSwitcher: View {
 
 // MARK: - Waveform
 
-/// Playback animation, not an audio spectrum. The colours follow album art.
-/// Pause renders a static baseline immediately; no system audio is captured.
+/// Moves with the song when "Bars Follow the Music" is on and Mochi can hear it, and otherwise plays
+/// a made-up animation. The colours follow album art. Pause renders a static baseline immediately.
 struct WaveformView: View {
     let isPlaying: Bool
     var barCount: Int = 7
     var palette: WaveformPalette = .fallback
+    @AppStorage(MochiPreferences.musicBarsFollowAudioKey) private var followsAudio = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isAnimationPaused) private var isAnimationPaused
+    @State private var viewerID = UUID()
+
+    private var isMoving: Bool { isPlaying && !reduceMotion && !isAnimationPaused }
 
     var body: some View {
-        Group {
-            if isPlaying && !reduceMotion {
-                TimelineView(.animation(minimumInterval: 1 / 20, paused: isAnimationPaused)) { context in
-                    bars(at: context.date.timeIntervalSinceReferenceDate)
-                }
-            } else {
-                // Render outside the paused timeline, which can retain its last animated frame.
-                bars(at: 0)
-            }
-        }
-        .transaction { transaction in
-            if !isPlaying || reduceMotion { transaction.animation = nil }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func bars(at time: Double) -> some View {
-        GeometryReader { geometry in
-            let count = max(1, barCount)
-            let barWidth = geometry.size.width / (CGFloat(count) * 2 - 1)
-            HStack(alignment: .center, spacing: barWidth) {
-                ForEach(0..<count, id: \.self) { index in
-                    Capsule()
-                        .fill(palette.color(at: count > 1 ? Double(index) / Double(count - 1) : 0))
-                        .frame(width: barWidth, height: WaveformLevels.height(
-                            index: index, count: count, time: time, availableHeight: geometry.size.height,
-                            isPlaying: isPlaying, reduceMotion: reduceMotion
-                        ))
-                }
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-        }
-    }
-
-}
-
-/// Two soft colours the waveform fades between, picked from the album art.
-nonisolated struct WaveformPalette: Equatable, Sendable {
-    var start: Color
-    var end: Color
-
-    /// Peach to lavender, matching the panel accents.
-    static let fallback = WaveformPalette(
-        start: Color(red: 1.0, green: 0.78, blue: 0.70),
-        end: Color(red: 0.76, green: 0.71, blue: 1.0)
-    )
-
-    func color(at fraction: Double) -> Color {
-        let f = min(1, max(0, fraction))
-        let a = NSColor(start).usingColorSpace(.deviceRGB) ?? .white
-        let b = NSColor(end).usingColorSpace(.deviceRGB) ?? .white
-        return Color(
-            red: a.redComponent + (b.redComponent - a.redComponent) * f,
-            green: a.greenComponent + (b.greenComponent - a.greenComponent) * f,
-            blue: a.blueComponent + (b.blueComponent - a.blueComponent) * f
+        WaveformBars(
+            barCount: barCount, palette: palette, isActive: isPlaying && !reduceMotion,
+            isPaused: isAnimationPaused, followsAudio: followsAudio
         )
+        .onAppear { MusicLevelService.shared.setViewer(viewerID, isWatching: isMoving) }
+        .onChange(of: isMoving) { _, isMoving in MusicLevelService.shared.setViewer(viewerID, isWatching: isMoving) }
+        .onDisappear { MusicLevelService.shared.setViewer(viewerID, isWatching: false) }
+        .accessibilityHidden(true)
     }
 }
 

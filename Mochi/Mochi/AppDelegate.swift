@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = ClaudeUsageServices.shared
         startProviderServices()
         MusicService.shared.start()
+        MusicLevelService.shared.start()
         LyricsService.shared.start()
         VolumeMonitor.shared.start()
         BrightnessMonitor.shared.start()

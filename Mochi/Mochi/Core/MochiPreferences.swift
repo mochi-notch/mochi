@@ -62,6 +62,9 @@ nonisolated enum MochiPreferences {
     /// Look up synced lyrics on lrclib.net for the playing track. On unless turned off.
     static let showLyricsKey = "showLyrics"
 
+    /// Move the waveform with the real sound (default off: macOS asks for System Audio Recording).
+    static let musicBarsFollowAudioKey = "musicBarsFollowAudio"
+
     // MARK: Behaviour
 
     static let hapticsEnabledKey = "hapticsEnabled"

@@ -508,6 +508,8 @@ struct MusicSettingsPane: View {
     @AppStorage(MusicSource.spotify.integrationEnabledKey) private var spotifyEnabled = true
     @AppStorage(MusicSource.appleMusic.integrationEnabledKey) private var appleMusicEnabled = true
     @AppStorage(MochiPreferences.showLyricsKey) private var showLyrics = true
+    @AppStorage(MochiPreferences.musicBarsFollowAudioKey) private var barsFollowAudio = false
+    @ObservedObject private var musicLevels = MusicLevelService.shared
 
     var body: some View {
         Form {
@@ -527,6 +529,28 @@ struct MusicSettingsPane: View {
                 .onChange(of: showLyrics) { _, _ in LyricsService.shared.settingChanged() }
             } footer: {
                 Text("Lyrics lookups send the song title, artist, album, and length to LRCLIB.")
+            }
+
+            Section {
+                Toggle(isOn: $barsFollowAudio) {
+                    SettingsRowLabel(title: "Bars Follow the Music", symbol: "waveform", tint: Color(nsColor: .systemRed))
+                }
+                .onChange(of: barsFollowAudio) { _, _ in musicLevels.settingChanged() }
+                if barsFollowAudio, musicLevels.status == .unavailable {
+                    HStack {
+                        Text("Mochi can't hear the music. Allow it under System Audio Recording, then play the song again.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open System Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                Text("Mochi listens to Spotify or Apple Music to move the bars. Nothing is recorded or saved. macOS asks for permission first, and may show a recording indicator while music plays.")
             }
         }
         .formStyle(.grouped)

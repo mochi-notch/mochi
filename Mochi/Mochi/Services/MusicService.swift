@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import CoreImage
 import SwiftUI
 import os
 
@@ -116,7 +115,7 @@ final class MusicService: ObservableObject {
     @Published private(set) var isRepeating = false
     @Published private(set) var artwork: NSImage?
     @Published private(set) var positionSeconds: Double = 0
-    /// Soft colours from the album art for the waveform and player accents.
+    /// Colours from the album art for the waveform and player accents.
     @Published private(set) var palette: WaveformPalette = .fallback
     @Published private(set) var isShowingTrackChange = false
     private var trackChangeTask: Task<Void, Never>?
@@ -457,7 +456,12 @@ final class MusicService: ObservableObject {
     // MARK: - Artwork
 
     private func loadArtwork(from url: URL?) {
-        guard let url, url.absoluteString != loadedArtworkKey else { return }
+        guard let url else {
+            // Keep art already loaded for this song when a later read leaves the link out.
+            if loadedArtworkKey == nil { showNoArtwork() }
+            return
+        }
+        guard url.absoluteString != loadedArtworkKey else { return }
         loadedArtworkKey = url.absoluteString
         artworkTask?.cancel()
         artworkTask = Task { [weak self] in
@@ -467,6 +471,8 @@ final class MusicService: ObservableObject {
                 await self?.showArtwork(data)
             } catch {
                 logger.debug("Artwork download failed: \(error.localizedDescription, privacy: .public)")
+                guard !Task.isCancelled else { return }
+                self?.showNoArtwork()
             }
         }
     }
@@ -480,18 +486,24 @@ final class MusicService: ObservableObject {
         artworkTask = Task { [weak self] in
             guard let self else { return }
             let output = await self.executeScript(Self.appleMusicArtworkScript)
-            guard !Task.isCancelled, self.track?.id == trackID,
-                  let output, let data = Self.decodeAppleScriptData(output) else { return }
+            guard !Task.isCancelled, self.track?.id == trackID else { return }
+            guard let output, let data = Self.decodeAppleScriptData(output) else { return self.showNoArtwork() }
             await self.showArtwork(data)
         }
     }
 
     private func showArtwork(_ data: Data) async {
-        guard let image = NSImage(data: data) else { return }
-        let palette = await Task.detached(priority: .utility) { Self.palette(fromImageData: data) }.value
+        guard let image = NSImage(data: data) else { return showNoArtwork() }
+        let palette = await Task.detached(priority: .utility) { AlbumColorPicker.palette(fromImageData: data) }.value
         guard !Task.isCancelled else { return }
         artwork = image
         self.palette = palette ?? .fallback
+    }
+
+    /// Without a cover, the colours must not stay on the previous song's.
+    private func showNoArtwork() {
+        artwork = nil
+        palette = .fallback
     }
 
     // MARK: - Scripts
@@ -686,60 +698,6 @@ final class MusicService: ObservableObject {
             index += 2
         }
         return data
-    }
-
-    // MARK: - Palette
-
-    /// Averages the left and right thirds of the cover, then softens both into pastels
-    /// so the waveform stays gentle against the black notch.
-    nonisolated static func palette(fromImageData data: Data) -> WaveformPalette? {
-        guard let image = CIImage(data: data) else { return nil }
-        let context = CIContext(options: [.workingColorSpace: NSNull()])
-        let extent = image.extent
-        let third = extent.width / 3
-
-        func average(_ rect: CGRect) -> NSColor? {
-            guard let filter = CIFilter(name: "CIAreaAverage") else { return nil }
-            filter.setValue(image, forKey: kCIInputImageKey)
-            filter.setValue(CIVector(cgRect: rect), forKey: kCIInputExtentKey)
-            guard let output = filter.outputImage else { return nil }
-            var pixel = [UInt8](repeating: 0, count: 4)
-            context.render(
-                output,
-                toBitmap: &pixel,
-                rowBytes: 4,
-                bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
-                format: .RGBA8,
-                colorSpace: nil
-            )
-            return NSColor(
-                deviceRed: CGFloat(pixel[0]) / 255,
-                green: CGFloat(pixel[1]) / 255,
-                blue: CGFloat(pixel[2]) / 255,
-                alpha: 1
-            )
-        }
-
-        guard
-            let left = average(CGRect(x: extent.minX, y: extent.minY, width: third, height: extent.height)),
-            let right = average(CGRect(x: extent.maxX - third, y: extent.minY, width: third, height: extent.height))
-        else { return nil }
-
-        func pastel(_ color: NSColor, hueShift: CGFloat) -> Color {
-            var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
-            color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-            // Near-grey covers get a gentle tint instead of a flat grey.
-            let s = saturation < 0.12 ? 0.25 : min(max(saturation, 0.35), 0.55)
-            let h = (hue + hueShift).truncatingRemainder(dividingBy: 1)
-            return Color(hue: Double(h), saturation: Double(s), brightness: 0.95)
-        }
-
-        let start = pastel(left, hueShift: 0)
-        // Keep the two ends apart so the gradient reads even on one-colour covers.
-        let leftHue = left.hueComponent, rightHue = right.hueComponent
-        let hueDistance = abs(leftHue - rightHue)
-        let end = pastel(right, hueShift: hueDistance < 0.08 ? 0.12 : 0)
-        return WaveformPalette(start: start, end: end)
     }
 
     // MARK: - AppleScript
