@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.12.0 — 2026-12-27
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Added
+- The music bars can now move with the song. Turn on Bars Follow the Music in Settings → Music. It's off by default, because macOS asks for System Audio Recording permission first and may show a recording indicator while music plays.
+  - Mochi listens only to Spotify or Apple Music, never the microphone. Nothing is recorded, saved or sent.
+  - If Mochi can't hear the music, the bars keep their usual animation.
+- A back button next to play and forward in the open notch.
+
+### Changed
+- The music bars and artist name now use the album cover's main colour. Black and white covers get white and silver.
+- The bars in the open notch sit next to the artist name.
+- Animating the music bars uses less CPU.
+
+### Fixed
+- A song without a cover no longer keeps the previous song's colours.
+
 ## 1.11.1 — 2026-12-27
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
