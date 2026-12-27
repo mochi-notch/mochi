@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.11.0 — 2026-12-26
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Added
+- Convert files right on the file shelf. Hover over a file, or select several, and choose Convert.
+  - Photos (HEIC, PNG, JPEG, WebP, TIFF) become JPEG, PNG or HEIC.
+  - Videos (MOV, MP4, M4V) become MP4, or an M4A with only the sound.
+  - Audio (WAV, MP3, M4A, AIFF, FLAC) becomes M4A or FLAC.
+- The new file is saved next to the original, which is never changed. If the name is taken, a number is added.
+- Select several files on the shelf with Command-click, Shift-click or Command-A. Then convert, AirDrop, remove or drag them out together.
+
+### Changed
+- Clicking a file on the shelf now selects it. Double-clicking still opens it.
+- Esc cancels choosing a format first, then clears the selection, then closes the panel.
+
 ## 1.10.0 — 2026-12-26
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
