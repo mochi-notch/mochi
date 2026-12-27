@@ -109,11 +109,6 @@ if pgrep -x Mochi >/dev/null; then
     fi
 fi
 if [[ "$mode" == install ]]; then
-    # Retain the previous app outside Applications for a quick rollback.
-    if [[ -d "$target" ]]; then
-        rm -rf "$build/Mochi.previous.app"
-        ditto "$target" "$build/Mochi.previous.app"
-    fi
     staged="$(dirname "$target")/.Mochi-update.app"
     rm -rf "$staged"
     ditto "$app" "$staged"

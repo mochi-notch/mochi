@@ -13,7 +13,7 @@ Mochi is a macOS notch companion built with SwiftUI and AppKit. Keep changes foc
 ## Development
 
 - Run `./scripts/dev.sh build` to compile without restarting the installed app.
-- Run `./scripts/dev.sh install` after changes to build, back up, update `/Applications/Mochi.app`, and relaunch. Do not rebuild twice when a verified build can be installed directly.
+- Run `./scripts/dev.sh install` after changes to build, update `/Applications/Mochi.app`, and relaunch. Do not keep copies of the previous app; official releases are the way back. Do not rebuild twice when a verified build can be installed directly.
 - Full Xcode is preferred. The Command Line Tools fallback reuses the installed app's compiled assets/localizations and builds for the current Mac's architecture. It cannot verify asset changes or run XCTest.
 - Run `./scripts/test.sh all` with Xcode. Add regression coverage for behavioral fixes; use focused checks when Xcode is unavailable and disclose that limit.
 - Check menu-bar alignment, hover/click behavior, music and mascot coexistence, and approval dismissal for relevant UI changes. Respect Reduce Motion.

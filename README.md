@@ -66,10 +66,10 @@ control falls back to macOS so the keys keep working.
 
 ### Local development loop
 
-Run `./scripts/dev.sh install` after a change to build, back up the previous app,
-update `/Applications/Mochi.app`, and relaunch it. The app only quits after the
-build succeeds. Settings keep the same bundle ID. The previous bundle is saved at
-`build/dev/Mochi.previous.app`; build output is in `build/dev/build.log`.
+Run `./scripts/dev.sh install` after a change to build, update
+`/Applications/Mochi.app`, and relaunch it. The app only quits after the
+build succeeds. Settings keep the same bundle ID. Build output is in
+`build/dev/build.log`.
 
 Use `./scripts/dev.sh build` to build without restarting, or `./scripts/dev.sh run`
 to launch from `build/dev/Mochi.app` without updating Applications. Set
