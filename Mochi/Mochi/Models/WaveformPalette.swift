@@ -168,8 +168,14 @@ nonisolated enum AlbumColorPicker {
         for pixel in colourful {
             bins[Int(pixel.hue / 360 * Double(hueBins)) % hueBins] += pixel.chroma
         }
-        let scores = (0..<hueBins).map { bin in
-            (-3...3).reduce(0) { $0 + bins[(bin + $1 + hueBins) % hueBins] * Double(4 - abs($1)) }
+        // Typed step by step: as one expression this is too slow for older Swift compilers to check.
+        let scores: [Double] = (0..<hueBins).map { (bin: Int) -> Double in
+            var score = 0.0
+            for offset in -3...3 {
+                let weight = Double(4 - abs(offset))
+                score += bins[(bin + offset + hueBins) % hueBins] * weight
+            }
+            return score
         }
         let peak = scores.indices.max { scores[$0] < scores[$1] } ?? 0
         let hue = (Double(peak) + 0.5) * 360 / Double(hueBins)
@@ -216,8 +222,11 @@ nonisolated enum AlbumColorPicker {
             return true
         }
         guard drawn else { return nil }
-        return stride(from: 0, to: bytes.count, by: 4).map {
-            OklabColor(red: Double(bytes[$0]) / 255, green: Double(bytes[$0 + 1]) / 255, blue: Double(bytes[$0 + 2]) / 255)
+        return stride(from: 0, to: bytes.count, by: 4).map { (index: Int) -> OklabColor in
+            let red = Double(bytes[index]) / 255
+            let green = Double(bytes[index + 1]) / 255
+            let blue = Double(bytes[index + 2]) / 255
+            return OklabColor(red: red, green: green, blue: blue)
         }
     }
 }
