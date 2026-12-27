@@ -31,7 +31,10 @@ final class FileShelfStore: ObservableObject {
 
     static let maxItems = 40
 
-    @Published private(set) var items: [Item] = []
+    @Published private(set) var items: [Item] = [] {
+        didSet { pruneSelection() }
+    }
+    @Published var selection = ShelfSelection()
     @Published private(set) var isDragActive = false
     @Published private(set) var hoveredZone: DropZone?
     /// How many files the current drag carries, for the "Release to AirDrop · 2 files" label.
@@ -41,6 +44,11 @@ final class FileShelfStore: ObservableObject {
     @Published private(set) var unavailableItemIDs: Set<UUID> = []
 
     var availableItems: [Item] { items.filter(isAvailable) }
+
+    /// Fires when `clear()` empties the shelf (distinct from removing items one by one).
+    let didClear = PassthroughSubject<Void, Never>()
+    /// Returns true for items that must not be dropped when the shelf trims to `maxItems`.
+    var isProtected: (UUID) -> Bool = { _ in false }
 
     private let storeURL: URL?
     private let isVolumeMounted: (_ volumePath: String) -> Bool
@@ -124,20 +132,52 @@ final class FileShelfStore: ObservableObject {
     // MARK: Items
 
     func add(_ urls: [URL]) {
-        let paths = urls.map { $0.standardizedFileURL.path }
-        var updated = items.filter { !paths.contains($0.path) }
-        updated.insert(contentsOf: paths.map { Item(id: UUID(), path: $0) }, at: 0)
-        items = Array(updated.prefix(Self.maxItems))
+        insert(urls.prefix(Self.maxItems).map { Item(id: UUID(), path: $0.standardizedFileURL.path) })
+    }
+
+    /// Adds converted files. All of them are kept, and a file already on the shelf stays the same item,
+    /// so a conversion of it that is already running carries on.
+    func addResults(_ urls: [URL]) {
+        insert(urls.map { url in
+            let path = url.standardizedFileURL.path
+            return items.first { $0.path == path } ?? Item(id: UUID(), path: path)
+        })
+    }
+
+    private func insert(_ newItems: [Item]) {
+        let paths = Set(newItems.map(\.path))
+        var updated = newItems + items.filter { !paths.contains($0.path) }
+        // Drop the oldest first. Protected files stay, even if the shelf then holds more than maxItems.
+        var index = updated.count - 1
+        while updated.count > Self.maxItems && index >= newItems.count {
+            if !isProtected(updated[index].id) {
+                updated.remove(at: index)
+            }
+            index -= 1
+        }
+        items = updated
         refreshAvailability()
         save()
     }
 
     func remove(_ item: Item) {
-        items.removeAll { $0.id == item.id }
+        remove(ids: [item.id])
+    }
+
+    func remove(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        items.removeAll { ids.contains($0.id) }
         save()
     }
 
+    private func pruneSelection() {
+        var next = selection
+        next.prune(to: items.map(\.id))
+        if next != selection { selection = next }
+    }
+
     func clear() {
+        didClear.send()
         items = []
         save()
     }

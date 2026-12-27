@@ -30,6 +30,51 @@ final class PanelKeyCommandTests: XCTestCase {
         XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_L), modifiers: []), .toggleLyrics)
     }
 
+    func testCommandASelectsAll() {
+        XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_A), modifiers: [.command]), .selectAll)
+        XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_A), modifiers: []))
+        XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_A), modifiers: [.command, .shift]))
+    }
+
+    func testNotchPanelCommandARespectsTextFields() throws {
+        let panel = NotchPanel(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        let commandA = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [.command],
+            timestamp: 0,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            characters: "a",
+            charactersIgnoringModifiers: "a",
+            isARepeat: false,
+            keyCode: UInt16(kVK_ANSI_A)
+        ))
+
+        var received: [PanelKeyCommand] = []
+        let token = NotificationCenter.default.addObserver(
+            forName: .mochiPanelKeyCommand,
+            object: nil,
+            queue: nil
+        ) { notification in
+            if let command = notification.object as? PanelKeyCommand {
+                received.append(command)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        XCTAssertTrue(panel.performKeyEquivalent(with: commandA))
+        XCTAssertEqual(received, [.selectAll])
+
+        // When a text view is first responder, Command-A falls through to super.
+        let textView = NSTextView(frame: CGRect(x: 0, y: 0, width: 100, height: 30))
+        panel.contentView?.addSubview(textView)
+        panel.makeFirstResponder(textView)
+        received.removeAll()
+        _ = panel.performKeyEquivalent(with: commandA)
+        XCTAssertTrue(received.isEmpty)
+    }
+
     func testModifiersDisableNavigationKeys() {
         XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_UpArrow), modifiers: [.command]))
         XCTAssertNil(PanelKeyCommand.command(keyCode: UInt16(kVK_Return), modifiers: [.command]))

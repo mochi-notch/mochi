@@ -671,6 +671,27 @@ struct NotchContentView: View {
         .animation(accessibilityReduceMotion ? .none : MochiMotion.standard, value: currentWingWidth)
     }
 
+    private func handleCollapseRequest() {
+        if let session = escapeTargetSession {
+            sessionStore.cancelPendingQuestion(
+                in: session.sessionKey,
+                requestId: session.pendingQuestionResponseContext?.requestId
+            )
+            return
+        }
+        // First Escape leaves lyrics for the player; the next one closes the panel.
+        if isShowingLyrics {
+            withAnimation(LyricsPresentation.animation(opening: false, reduceMotion: accessibilityReduceMotion)) {
+                showingLyrics = false
+            }
+            return
+        }
+        if panelTab == .files && FileShelfStore.shared.selection.stepBack() {
+            return
+        }
+        panelManager.collapse()
+    }
+
     private var mainBody: some View {
         VStack(spacing: 0) {
             notchLayout
@@ -782,21 +803,7 @@ struct NotchContentView: View {
             await startLaunchWave()
         }
         .onReceive(NotificationCenter.default.publisher(for: .mochiShouldCollapse)) { _ in
-            if let session = escapeTargetSession {
-                sessionStore.cancelPendingQuestion(
-                    in: session.sessionKey,
-                    requestId: session.pendingQuestionResponseContext?.requestId
-                )
-                return
-            }
-            // First Escape leaves lyrics for the player; the next one closes the panel.
-            if isShowingLyrics {
-                withAnimation(LyricsPresentation.animation(opening: false, reduceMotion: accessibilityReduceMotion)) {
-                    showingLyrics = false
-                }
-                return
-            }
-            panelManager.collapse()
+            handleCollapseRequest()
         }
         .onChange(of: isExpanded) { wasExpanded, expanded in
             startSpriteHandoff(

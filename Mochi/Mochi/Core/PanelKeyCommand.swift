@@ -14,6 +14,8 @@ enum PanelKeyCommand: Equatable {
     case quickLook
     /// L, no modifiers: switch the music player between the player and lyrics only.
     case toggleLyrics
+    /// Command-A: select every file on the shelf.
+    case selectAll
 
     enum MoveDirection: Equatable {
         case up, down, left, right
@@ -28,6 +30,7 @@ enum PanelKeyCommand: Equatable {
             case kVK_ANSI_2: return .selectTab(.files)
             case kVK_ANSI_3: return .selectTab(.calendar)
             case kVK_ANSI_5: return .selectTab(.tasks)
+            case kVK_ANSI_A: return .selectAll
             default: return nil
             }
         }

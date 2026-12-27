@@ -162,3 +162,128 @@ final class FileShelfLayoutTests: XCTestCase {
         try body(storeURL, present)
     }
 }
+
+final class ShelfHeaderTests: XCTestCase {
+    private func makeItem(_ name: String) -> FileShelfStore.Item {
+        FileShelfStore.Item(id: UUID(), path: "/tmp/\(name)")
+    }
+
+    func testTitles() {
+        let heic = makeItem("IMG_2041.heic")
+        let png = makeItem("IMG_2042.png")
+        let jpg = makeItem("IMG_2043.jpg")
+        let pdf = makeItem("Invoice.pdf")
+        let mov = makeItem("Screen demo.mov")
+        let mp4 = makeItem("Clip.mp4")
+        let wav = makeItem("Take1.wav")
+        let flac = makeItem("Take2.flac")
+
+        var single = ShelfSelection()
+        single.select([heic.id])
+        single.isChoosingFormat = true
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [heic], selection: single, failureCount: 0),
+            .choosing(title: "Convert “IMG_2041.heic” to", formats: [.jpeg, .png], kind: .photo)
+        )
+
+        var threePhotos = ShelfSelection()
+        threePhotos.select([heic.id, png.id, jpg.id])
+        threePhotos.isChoosingFormat = true
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [heic, png, jpg], selection: threePhotos, failureCount: 0),
+            .choosing(title: "Convert 3 photos to", formats: [.jpeg, .png, .heic], kind: .photo)
+        )
+
+        var twoPhotosAndPDF = ShelfSelection()
+        twoPhotosAndPDF.select([heic.id, png.id, pdf.id])
+        twoPhotosAndPDF.isChoosingFormat = true
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [heic, png, pdf], selection: twoPhotosAndPDF, failureCount: 0),
+            .choosing(title: "Convert 2 photos to", formats: [.jpeg, .png, .heic], kind: .photo)
+        )
+
+        var twoVideos = ShelfSelection()
+        twoVideos.select([mov.id, mp4.id])
+        twoVideos.isChoosingFormat = true
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [mov, mp4], selection: twoVideos, failureCount: 0),
+            .choosing(title: "Convert 2 videos to", formats: [.mp4, .m4a], kind: .video)
+        )
+
+        var twoAudio = ShelfSelection()
+        twoAudio.select([wav.id, flac.id])
+        twoAudio.isChoosingFormat = true
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [wav, flac], selection: twoAudio, failureCount: 0),
+            .choosing(title: "Convert 2 audio files to", formats: [.m4a, .flac], kind: .audio)
+        )
+    }
+
+    func testMixedKindsDisableConvert() {
+        let heic = makeItem("IMG_2041.heic")
+        let mov = makeItem("Screen demo.mov")
+        let pdf = makeItem("Invoice.pdf")
+
+        var mixed = ShelfSelection()
+        mixed.select([heic.id, mov.id])
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [heic, mov], selection: mixed, failureCount: 0),
+            .selected(count: 2, convert: false, reason: "Select one kind of file to convert")
+        )
+
+        var pdfOnly = ShelfSelection()
+        pdfOnly.select([pdf.id])
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [pdf], selection: pdfOnly, failureCount: 0),
+            .selected(count: 1, convert: false, reason: "These files can't be converted")
+        )
+    }
+
+    func testFailureShowsUntilDismissed() {
+        let jpg1 = makeItem("IMG_2041.jpg")
+        let jpg2 = makeItem("IMG_2042.jpg")
+        var selection = ShelfSelection()
+        selection.select([jpg1.id, jpg2.id])
+
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [jpg1, jpg2], selection: selection, failureCount: 1),
+            .failed(count: 1)
+        )
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [jpg1, jpg2], selection: selection, failureCount: 0),
+            .selected(count: 2, convert: true, reason: nil)
+        )
+    }
+
+    func testBlockedIDsStayInSelectedCountButLeaveOfferAndFallback() {
+        let heic = makeItem("IMG_2041.heic")
+        let png = makeItem("IMG_2042.png")
+        let mov = makeItem("Screen demo.mov")
+        var selection = ShelfSelection()
+        selection.select([heic.id, png.id, mov.id])
+        selection.isChoosingFormat = true
+
+        // With the video blocked (unavailable or converting), the remaining two photos can convert.
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [heic, png, mov], selection: selection, blockedIDs: [mov.id], failureCount: 0),
+            .choosing(title: "Convert 2 photos to", formats: [.jpeg, .png, .heic], kind: .photo)
+        )
+
+        // When all selected items are blocked while choosing, fall back out of choosing.
+        XCTAssertEqual(
+            ShelfHeader.mode(
+                items: [heic, png, mov],
+                selection: selection,
+                blockedIDs: [heic.id, png.id, mov.id],
+                failureCount: 0
+            ),
+            .selected(count: 3, convert: false, reason: "These files can't be converted")
+        )
+
+        // Empty selection falls back to shelf mode.
+        XCTAssertEqual(
+            ShelfHeader.mode(items: [heic, png], selection: ShelfSelection(), failureCount: 0),
+            .shelf(count: 2)
+        )
+    }
+}

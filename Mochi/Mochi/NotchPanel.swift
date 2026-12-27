@@ -52,10 +52,17 @@ final class NotchPanel: NSPanel {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        if let command = PanelKeyCommand.command(keyCode: event.keyCode, modifiers: modifiers),
-           case .selectTab = command {
-            NotificationCenter.default.post(name: .mochiPanelKeyCommand, object: command)
-            return true
+        if let command = PanelKeyCommand.command(keyCode: event.keyCode, modifiers: modifiers) {
+            switch command {
+            case .selectTab:
+                NotificationCenter.default.post(name: .mochiPanelKeyCommand, object: command)
+                return true
+            case .selectAll where !(firstResponder is NSTextView):
+                NotificationCenter.default.post(name: .mochiPanelKeyCommand, object: command)
+                return true
+            default:
+                break
+            }
         }
         return super.performKeyEquivalent(with: event)
     }
@@ -77,7 +84,7 @@ final class NotchPanel: NSPanel {
             case .move, .activate, .quickLook, .toggleLyrics:
                 NotificationCenter.default.post(name: .mochiPanelKeyCommand, object: command)
                 return
-            case .selectTab:
+            case .selectTab, .selectAll:
                 break
             }
         }

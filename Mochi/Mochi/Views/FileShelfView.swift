@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 /// tells the store which target the pointer is over so it can light up.
 struct FileShelfView: View {
     @ObservedObject var store: FileShelfStore = .shared
-    @State private var selectedItemId: UUID?
+    @ObservedObject var queue: ShelfConversionQueue = .shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     nonisolated static let topPadding: CGFloat = 6
     nonisolated static let bottomPadding: CGFloat = 12
@@ -43,8 +44,29 @@ struct FileShelfView: View {
         Array(repeating: GridItem(.flexible(), spacing: Self.tileSpacing), count: Self.columns)
     }
 
+    private var selectedItemsInOrder: [FileShelfStore.Item] {
+        store.items.filter { store.selection.ids.contains($0.id) }
+    }
+
+    private var selectedAvailableItems: [FileShelfStore.Item] {
+        selectedItemsInOrder.filter { store.isAvailable($0) }
+    }
+
     var body: some View {
         let hasItems = !store.items.isEmpty
+        let blockedIDs = store.unavailableItemIDs.union(queue.progress.keys)
+        let headerMode = ShelfHeader.mode(
+            items: store.items,
+            selection: store.selection,
+            blockedIDs: blockedIDs,
+            failureCount: queue.failures.count
+        )
+        let isHeaderChoosing: Bool = {
+            if case .choosing = headerMode { return true }
+            return false
+        }()
+        let staleFormatChoice = store.selection.isChoosingFormat && !isHeaderChoosing
+
         VStack(alignment: .leading, spacing: Self.sectionSpacing) {
             HStack(spacing: 10) {
                 dropTarget(.shelf, hasItems: hasItems)
@@ -54,38 +76,42 @@ struct FileShelfView: View {
 
             if hasItems {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text(String(localized: "Shelf · \(store.items.count)"))
-                            .textCase(.uppercase)
-                            .tracking(1)
-                            .foregroundColor(MochiInk.secondary)
-                            .panelFont(.caption, weight: .semibold)
-                        Spacer()
-                        textButton(String(localized: "AirDrop all"), emphasized: true) {
-                            store.airDrop(store.availableItems.map(\.url))
-                        }
-                        .disabled(store.availableItems.isEmpty)
-                        textButton(String(localized: "Clear"), emphasized: false) { store.clear() }
-                    }
-                    .frame(height: Self.shelfHeaderHeight)
+                    ShelfHeader(
+                        mode: headerMode,
+                        canAirDropAll: !store.availableItems.isEmpty,
+                        canAirDropSelected: !selectedAvailableItems.isEmpty,
+                        onAirDropAll: { store.airDrop(store.availableItems.map(\.url)) },
+                        onClear: { store.clear() },
+                        onConvert: {
+                            queue.dismissFailures()
+                            store.selection.isChoosingFormat = true
+                        },
+                        onAirDropSelected: {
+                            let urls = selectedAvailableItems.map(\.url)
+                            if !urls.isEmpty { store.airDrop(urls) }
+                        },
+                        onRemoveSelected: { store.remove(ids: store.selection.ids) },
+                        onSelectFormat: { format in
+                            queue.start(selectedItemsInOrder, to: format)
+                        },
+                        onCancel: { store.selection.isChoosingFormat = false },
+                        onRetryFailures: { queue.retryFailures() },
+                        onDismissFailures: { queue.dismissFailures() }
+                    )
 
                     ScrollViewReader { gridProxy in
-                    ScrollView(.vertical, showsIndicators: false) {
-                        LazyVGrid(columns: gridColumns, spacing: Self.tileSpacing) {
-                            ForEach(store.items) { item in
-                                ShelfTile(
-                                    item: item,
-                                    store: store,
-                                    isSelected: selectedItemId == item.id,
-                                    onSelect: { selectedItemId = item.id }
-                                )
-                                .id(item.id)
+                        ScrollView(.vertical, showsIndicators: false) {
+                            LazyVGrid(columns: gridColumns, spacing: Self.tileSpacing) {
+                                ForEach(store.items) { item in
+                                    ShelfTile(item: item, store: store, queue: queue)
+                                        .id(item.id)
+                                }
                             }
+                            .background(emptySpaceTapArea)
                         }
-                    }
-                    .onChange(of: selectedItemId) { _, id in
-                        if let id { gridProxy.scrollTo(id) }
-                    }
+                        .onChange(of: store.selection.cursor) { _, id in
+                            if let id { gridProxy.scrollTo(id) }
+                        }
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -93,27 +119,39 @@ struct FileShelfView: View {
         }
         .padding(.top, Self.topPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(MochiMotion.standard, value: hasItems)
+        .background(emptySpaceTapArea)
+        .animation(reduceMotion ? nil : MochiMotion.standard, value: hasItems)
         .onReceive(NotificationCenter.default.publisher(for: .mochiPanelKeyCommand)) { notification in
             guard let command = notification.object as? PanelKeyCommand else { return }
             handleKeyCommand(command)
         }
-        .onChange(of: store.items) { _, items in
-            if let selectedItemId, !items.contains(where: { $0.id == selectedItemId }) {
-                self.selectedItemId = nil
-            }
+        .onChange(of: staleFormatChoice, initial: true) { _, isStale in
+            guard isStale else { return }
+            store.selection.isChoosingFormat = false
+        }
+        .onDisappear {
+            store.selection.clear()
         }
     }
 
-    /// Arrow keys move the selection, Return opens it, Space previews it.
+    private var emptySpaceTapArea: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture {
+                queue.dismissFailures()
+                store.selection.clear()
+            }
+    }
+
+    /// Arrow keys move the selection, Return opens it, Space previews it, Command-A selects all.
     private func handleKeyCommand(_ command: PanelKeyCommand) {
         let items = store.items
         guard !items.isEmpty else { return }
-        let current = selectedItemId.flatMap { id in items.firstIndex { $0.id == id } }
+        let order = items.map(\.id)
 
         func move(by step: Int) {
-            guard let current else { selectedItemId = items[0].id; return }
-            selectedItemId = items[min(max(current + step, 0), items.count - 1)].id
+            queue.dismissFailures()
+            store.selection.move(by: step, order: order)
             updateQuickLook()
         }
 
@@ -123,24 +161,34 @@ struct FileShelfView: View {
         case .move(.up): move(by: -Self.columns)
         case .move(.down): move(by: Self.columns)
         case .activate:
-            if let current { store.open(items[current]) }
+            if let id = store.selection.cursor, let item = items.first(where: { $0.id == id }) {
+                store.open(item)
+            }
         case .quickLook:
-            let item = items[current ?? 0]
-            selectedItemId = item.id
+            let item: FileShelfStore.Item
+            if let id = store.selection.cursor, let current = items.first(where: { $0.id == id }) {
+                item = current
+            } else {
+                item = items[0]
+                store.selection.click(item.id, .plain, order: order)
+            }
             let previewable = store.availableItems
             ShelfQuickLook.shared.toggle(
                 urls: previewable.map(\.url),
                 index: previewable.firstIndex { $0.id == item.id } ?? previewable.count
             )
+        case .selectAll:
+            queue.dismissFailures()
+            store.selection.select(order)
         case .selectTab, .toggleLyrics:
             break
         }
     }
 
-    /// Keeps an open Quick Look panel on the selected file.
+    /// Keeps an open Quick Look panel on the cursor file.
     private func updateQuickLook() {
         let items = store.availableItems
-        guard let id = selectedItemId, let index = items.firstIndex(where: { $0.id == id }) else { return }
+        guard let id = store.selection.cursor, let index = items.firstIndex(where: { $0.id == id }) else { return }
         ShelfQuickLook.shared.update(urls: items.map(\.url), index: index)
     }
 
@@ -175,7 +223,7 @@ struct FileShelfView: View {
             )
         )
         .scaleEffect(isHovered ? 1.02 : 1)
-        .animation(MochiMotion.quick, value: isHovered)
+        .animation(reduceMotion ? nil : MochiMotion.quick, value: isHovered)
     }
 
     private func title(for zone: FileShelfStore.DropZone, isHovered: Bool) -> String {
@@ -193,91 +241,5 @@ struct FileShelfView: View {
             return count == 1 ? String(localized: "1 file") : String(localized: "\(count) files")
         }
         return zone == .shelf ? String(localized: "Drop files or folders") : String(localized: "Drop to send nearby")
-    }
-
-    private func textButton(_ title: String, emphasized: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .foregroundColor(emphasized ? MochiInk.primary : MochiInk.secondary)
-                .panelFont(.footnote, weight: .semibold)
-                .padding(.horizontal, 6)
-                .frame(height: Self.shelfHeaderHeight + 6)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// A file on the shelf: just its icon and name on the glass, lit up on hover.
-private struct ShelfTile: View {
-    let item: FileShelfStore.Item
-    @ObservedObject var store: FileShelfStore
-    var isSelected = false
-    var onSelect: () -> Void = {}
-    @State private var isHovered = false
-
-    private var isAvailable: Bool { store.isAvailable(item) }
-
-    private var unavailableHelp: String? {
-        guard !isAvailable, let volume = FileShelfStore.externalVolumePath(of: item.path) else { return nil }
-        return String(localized: "Connect “\((volume as NSString).lastPathComponent)” to use this file")
-    }
-
-    var body: some View {
-        VStack(spacing: 5) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 34, height: 34)
-            Text(item.name)
-                .foregroundColor(MochiInk.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .panelFont(.caption, weight: .medium)
-        }
-        .opacity(isAvailable ? 1 : 0.4)
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity)
-        .frame(height: FileShelfView.tileHeight)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isHovered || isSelected ? MochiFill.secondary : Color.clear)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.white.opacity(isSelected ? 0.25 : 0), lineWidth: 1)
-        )
-        .overlay(alignment: .topTrailing) {
-            if isHovered {
-                Button { store.remove(item) } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 16, height: 16)
-                        .background(Circle().fill(Color.black.opacity(0.7)))
-                }
-                .buttonStyle(.plain)
-                .padding(2)
-                .accessibilityLabel("Remove from shelf")
-            }
-        }
-        .contentShape(Rectangle())
-        .onHover { isHovered = $0 }
-        .onTapGesture(count: 2) { store.open(item) }
-        .simultaneousGesture(TapGesture().onEnded { onSelect() })
-        // Drag back out into any app; the file itself never moves.
-        .onDrag { (isAvailable ? NSItemProvider(contentsOf: item.url) : nil) ?? NSItemProvider() }
-        .contextMenu {
-            Group {
-                Button("Open") { store.open(item) }
-                Button("Show in Finder") { store.revealInFinder(item) }
-                Button("AirDrop") { store.airDrop([item.url]) }
-            }
-            .disabled(!isAvailable)
-            Divider()
-            Button("Remove from Shelf") { store.remove(item) }
-        }
-        .help(unavailableHelp ?? item.name)
-        .accessibilityHint(unavailableHelp ?? "")
     }
 }

@@ -23,7 +23,7 @@ Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk
 - **Calendar**: a month you can click through and the day's events, with **Join** for meeting links.
 - **Tasks**: tasks with editable deadlines, urgency colors and completion history. Click a completed task's checkmark to reopen it. Optional read-only Google Tasks imports are currently disabled.
 
-Click **Files** on the right to open the file shelf. You can also drag files onto the notch to keep them on the shelf or AirDrop them.
+Click **Files** on the right to open the file shelf. You can also drag files onto the notch to keep them on the shelf or AirDrop them. Select files on the shelf to convert them, such as HEIC to JPEG or MOV to MP4.
 
 **Settings**
 - Hover timing presets and sliders, haptics, and hiding in full-screen apps.

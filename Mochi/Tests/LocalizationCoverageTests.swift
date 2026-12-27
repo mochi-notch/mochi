@@ -22,6 +22,8 @@ final class LocalizationCoverageTests: XCTestCase {
         "Previous question", "Next question", "Submit answer",
         // What a setting sends to an online service:
         "Lyrics lookups send the song title, artist, album, and length to LRCLIB.",
+        // Shelf multi-select and convert:
+        "Convert", "Audio only", "Try again", "This video has no sound", "Select one kind of file to convert",
     ]
     private let targetLocales = ["ja", "zh-Hans", "zh-Hant", "ko", "vi"]
 
