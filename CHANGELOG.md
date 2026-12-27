@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.1 — 2026-12-27
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Fixed
+- Subagents running in T3 Code on this Mac now show up. Each one gets its own mascot while it works, and leaves when it finishes. This already worked for connected servers.
+- The session list shows how many subagents are working for a chat on this Mac, too.
+- A Claude task handed off in T3 Code no longer appears as a separate chat with a confusing name, and no longer plays the finished sound.
+
 ## 1.11.0 — 2026-12-26
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
