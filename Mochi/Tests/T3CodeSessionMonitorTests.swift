@@ -486,6 +486,98 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertEqual(session.hostBundleIdentifier, T3CodeSessionMonitor.bundleIdentifier)
     }
 
+    func testReaderListsWorkingSubagentsOnly() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-subagents-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.createFixtureDatabase(at: url)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        let lineage = #"{"lineage":{"relationshipToParent":"subagent","parentThreadId":"thread-codex","rootThreadId":"thread-codex"}}"#
+        XCTAssertEqual(sqlite3_exec(db, """
+        CREATE TABLE orchestration_v2_projection_subagents (
+            subagent_id TEXT PRIMARY KEY, child_thread_id TEXT, status TEXT NOT NULL,
+            started_at TEXT, updated_at TEXT NOT NULL
+        );
+        INSERT INTO orchestration_v2_projection_threads VALUES
+            ('native', 'proj-1', '/root/fix_clicks', 'codex', 'auto', 'default', NULL, '2026-12-07T14:34:00Z', NULL, NULL, '\(lineage)'),
+            ('native-done', 'proj-1', '/root/done', 'codex', 'auto', 'default', NULL, '2026-12-07T14:34:00Z', NULL, NULL, '\(lineage)'),
+            ('delegated', 'proj-1', 'Restore wake', 'claudeAgent', 'auto', 'default', NULL, '2026-12-07T14:34:00Z', NULL, NULL, '\(lineage)');
+        INSERT INTO orchestration_v2_projection_runs VALUES
+            ('run-delegated', 'delegated', 1, 'claudeAgent', NULL, 'running', '2026-12-07T14:35:00Z', NULL, '{}');
+        INSERT INTO orchestration_v2_projection_messages VALUES
+            ('msg-d', 'delegated', 'run-delegated', 'user', 0, '{"text":"Do this part"}');
+        INSERT INTO orchestration_v2_projection_subagents VALUES
+            ('sa-1', 'native', 'running', '2026-12-07T14:34:00Z', '2026-12-07T14:34:00Z'),
+            ('sa-2', 'native-done', 'completed', '2026-12-07T14:34:00Z', '2026-12-07T14:34:00Z'),
+            ('sa-3', 'delegated', 'running', '2026-12-07T14:34:00Z', '2026-12-07T14:34:00Z');
+        """, nil, nil, nil), SQLITE_OK)
+
+        let snapshots = try XCTUnwrap(T3CodeSQLiteReader.readActiveSnapshots(databaseURL: url))
+        let subagents = Dictionary(uniqueKeysWithValues: snapshots.filter(\.isSubagent).map { ($0.threadId, $0) })
+        XCTAssertEqual(Set(subagents.keys), ["native", "delegated"])
+        XCTAssertEqual(subagents["native"]?.title, "Fix clicks")
+        XCTAssertEqual(subagents["native"]?.runId, "sa-1")
+        XCTAssertEqual(subagents["native"]?.runStatus, "running")
+        XCTAssertEqual(subagents["native"]?.parentThreadId, "thread-codex")
+        XCTAssertEqual(subagents["delegated"]?.runId, "run-delegated")
+        XCTAssertNil(subagents["delegated"]?.userPrompt)
+        XCTAssertTrue(snapshots.contains { $0.threadId == "thread-codex" && !$0.isSubagent })
+    }
+
+    func testSubagentsCountOnTheirChatAndLeaveWhenDone() throws {
+        let store = SessionStore.shared
+        let ids = ["native-parent", "native-claude"]
+        let hookedParent = ProviderSessionKey(provider: .codex, rawSessionId: ids[0])
+        let hookedChild = ProviderSessionKey(provider: .claude, rawSessionId: ids[1])
+        func hook(_ key: ProviderSessionKey, _ event: NormalizedAgentEvent, _ status: String) {
+            _ = store.process(HookEvent(
+                provider: key.provider, rawSessionId: key.rawSessionId, transcriptPath: nil, cwd: "/tmp/app",
+                event: event, status: status, interactive: true
+            ))
+        }
+        let monitor = T3CodeSessionMonitor(
+            homeURL: URL(fileURLWithPath: "/var/empty"),
+            hooksEnabled: { _ in true },
+            activeHookSessionIDs: { [.codex: [ids[0]], .claude: [ids[1]]] },
+            emitEvent: { _ = store.process($0) },
+            readSnapshots: { _ in nil },
+            codexHomeForInstance: { _ in nil }
+        )
+        func thread(_ id: String, _ provider: AgentProvider, native: String? = nil, parent: String? = nil) -> T3CodeThreadSnapshot {
+            T3CodeThreadSnapshot(
+                threadId: id, nativeThreadId: native, provider: provider, title: id, cwd: "/tmp/app",
+                runtimeMode: nil, interactionMode: nil, providerSessionStatus: "ready", runId: "run-\(id)",
+                runStatus: "running", runRequestedAt: Date(), runStartedAt: Date(), runCompletedAt: nil,
+                pendingRequestId: nil, pendingRequestKind: nil, userPrompt: nil, assistantMessageId: nil,
+                assistantMessage: nil, toolItems: [], updatedAt: Date(),
+                isSubagent: parent != nil, parentThreadId: parent, rootThreadId: parent == nil ? nil : "chat"
+            )
+        }
+        hook(hookedParent, .userPromptSubmitted, "processing")
+        hook(hookedChild, .userPromptSubmitted, "processing")
+        defer { for key in [hookedParent, hookedChild] where store.session(for: key) != nil { hook(key, .sessionEnded, "ended") } }
+
+        let chat = thread("chat", .codex, native: ids[0])
+        monitor.reconcile(snapshots: [
+            chat,
+            thread("delegated", .claude, native: ids[1], parent: "chat"),
+            thread("ui", .codex, parent: "chat"),
+            thread("nested", .codex, parent: "ui"),
+        ])
+        let parent = try XCTUnwrap(store.session(for: hookedParent))
+        XCTAssertEqual(store.subagentCount(for: parent), 3)
+        XCTAssertEqual(store.listedSessions.map(\.sessionKey), [hookedParent])
+
+        monitor.reconcile(snapshots: [chat])
+        XCTAssertEqual(store.sessions.keys.map(\.rawSessionId), [ids[0]])
+
+        // A hook that arrives late must not leave the finished subagent behind as a chat.
+        hook(hookedChild, .stop, "waiting_for_input")
+        monitor.reconcile(snapshots: [chat])
+        XCTAssertNil(store.session(for: hookedChild))
+    }
+
     private static func createFixtureDatabase(at url: URL) throws {
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)

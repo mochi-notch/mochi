@@ -221,7 +221,7 @@ final class T3RemoteTests: XCTestCase {
             let session = SessionData(sessionId: "sub-\(index)", cwd: "/tmp")
             session.updateTask(.working)
             session.updateProcessingState(isProcessing: true)
-            session.updateRemote(RemoteSessionInfo(serverId: "s", serverName: "S", isSubagent: true))
+            session.updateLineage(isSubagent: true, parentKey: nil)
             return session
         }
         let island = SessionStore.islandSessions(from: subagents + chats)

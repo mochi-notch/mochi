@@ -37,6 +37,10 @@ nonisolated struct T3CodeThreadSnapshot: Equatable, Sendable {
     let updatedAt: Date?
     /// T3's own ID for the configured provider, such as `codex_business`; it tells accounts apart.
     var providerInstanceId: String? = nil
+    /// Working for another chat. T3 lists these only while they work.
+    var isSubagent = false
+    var parentThreadId: String? = nil
+    var rootThreadId: String? = nil
 
     var latestActivityDate: Date? {
         [runCompletedAt, runStartedAt, runRequestedAt, updatedAt].compactMap { $0 }.max()
@@ -55,6 +59,13 @@ nonisolated enum T3CodeProviderMapper {
         default:
             return nil
         }
+    }
+
+    /// Codex names its subagents by path: "/root/monitor" reads as "Monitor", like in T3 Code.
+    static func subagentTitle(_ title: String) -> String {
+        guard title.hasPrefix("/root/"), let name = title.split(separator: "/").last else { return title }
+        let words = name.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 
     static func permissionMode(runtimeMode: String?, interactionMode: String?) -> String? {
@@ -109,7 +120,24 @@ nonisolated enum T3CodeProviderMapper {
 }
 
 nonisolated enum T3CodeSQLiteReader {
-    private static let activeThreadsQuery = """
+    private static let activeStatuses = "('queued', 'preparing', 'starting', 'pending', 'running', 'waiting')"
+
+    // Subagents a provider starts itself have no runs, so their status is in a table older T3 builds lack.
+    private static let subagentTableJoin = """
+    LEFT JOIN orchestration_v2_projection_subagents sa
+        ON sa.rowid = (
+            SELECT sa2.rowid
+            FROM orchestration_v2_projection_subagents sa2
+            WHERE sa2.child_thread_id = t.thread_id AND sa2.status IN \(activeStatuses)
+            ORDER BY sa2.updated_at DESC, sa2.rowid DESC
+            LIMIT 1
+        )
+    """
+    private static let noSubagentTableJoin =
+        "LEFT JOIN (SELECT NULL AS subagent_id, NULL AS status, NULL AS started_at) sa ON 0"
+
+    private static func activeThreadsQuery(subagentJoin: String) -> String {
+    """
     WITH latest_run AS (
         SELECT r1.thread_id, r1.run_id, r1.provider, r1.provider_thread_id,
                r1.status, r1.requested_at, r1.completed_at, r1.payload_json
@@ -141,16 +169,20 @@ nonisolated enum T3CodeSQLiteReader {
         ps.provider AS ps_provider,
         ps.status AS ps_status,
         ps.updated_at AS ps_updated_at,
-        lr.run_id,
+        COALESCE(lr.run_id, sa.subagent_id) AS run_id,
         lr.provider AS run_provider,
         lr.provider_thread_id AS run_provider_thread_id,
-        lr.status AS run_status,
+        CASE WHEN lr.run_id IS NULL THEN sa.status ELSE lr.status END AS run_status,
         lr.requested_at AS run_requested_at,
         lr.completed_at AS run_completed_at,
-        json_extract(lr.payload_json, '$.startedAt') AS run_started_at,
+        COALESCE(json_extract(lr.payload_json, '$.startedAt'), sa.started_at) AS run_started_at,
         pr.runtime_request_id,
         pr.kind AS pending_kind,
-        psr.resume_cursor_json
+        psr.resume_cursor_json,
+        (COALESCE(json_extract(t.payload_json, '$.lineage.relationshipToParent'), '') = 'subagent'
+            OR json_type(t.payload_json, '$.delegatedFrom') IS 'object') AS is_subagent,
+        json_extract(t.payload_json, '$.lineage.parentThreadId') AS parent_thread_id,
+        json_extract(t.payload_json, '$.lineage.rootThreadId') AS root_thread_id
     FROM orchestration_v2_projection_threads t
     LEFT JOIN projection_projects p ON t.project_id = p.project_id
     LEFT JOIN orchestration_v2_projection_provider_sessions ps
@@ -164,18 +196,19 @@ nonisolated enum T3CodeSQLiteReader {
     LEFT JOIN latest_run lr ON lr.thread_id = t.thread_id
     LEFT JOIN pending_req pr ON pr.thread_id = t.thread_id
     LEFT JOIN provider_session_runtime psr ON psr.thread_id = t.thread_id
+    \(subagentJoin)
     WHERE t.deleted_at IS NULL
       AND t.archived_at IS NULL
-      AND COALESCE(json_extract(t.payload_json, '$.lineage.relationshipToParent'), '') <> 'subagent'
       AND COALESCE(json_extract(t.payload_json, '$.lineage.sideChat'), 0) <> 1
       AND COALESCE(json_extract(t.payload_json, '$.lineage.workflowStep'), 0) <> 1
-      AND json_type(t.payload_json, '$.delegatedFrom') IS NULL
       AND (
-          ps.provider_session_id IS NOT NULL
-          OR lr.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+          (ps.provider_session_id IS NOT NULL AND NOT is_subagent)
+          OR lr.status IN \(activeStatuses)
+          OR (lr.run_id IS NULL AND sa.subagent_id IS NOT NULL)
           OR pr.runtime_request_id IS NOT NULL
       );
     """
+    }
 
     // Recent T3 builds keep the hook session ID separately from the opaque
     // provider thread ID. A separate lookup keeps older databases readable.
@@ -246,7 +279,9 @@ nonisolated enum T3CodeSQLiteReader {
         sqlite3_busy_timeout(db, 100)
 
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, activeThreadsQuery, -1, &statement, nil) == SQLITE_OK, let statement else {
+        guard sqlite3_prepare_v2(db, activeThreadsQuery(subagentJoin: subagentTableJoin), -1, &statement, nil) == SQLITE_OK
+            || sqlite3_prepare_v2(db, activeThreadsQuery(subagentJoin: noSubagentTableJoin), -1, &statement, nil) == SQLITE_OK,
+              let statement else {
             return nil
         }
         defer { sqlite3_finalize(statement) }
@@ -269,7 +304,8 @@ nonisolated enum T3CodeSQLiteReader {
 
     private static func parseThreadRow(statement: OpaquePointer, db: OpaquePointer) -> T3CodeThreadSnapshot? {
         guard let threadId = columnText(statement, 0), !threadId.isEmpty else { return nil }
-        let title = columnText(statement, 1)
+        let isSubagent = sqlite3_column_int(statement, 22) != 0
+        let title = columnText(statement, 1).map { isSubagent ? T3CodeProviderMapper.subagentTitle($0) : $0 }
         let defaultProvider = columnText(statement, 2)
         let runtimeMode = columnText(statement, 3)
         let interactionMode = columnText(statement, 4)
@@ -313,7 +349,8 @@ nonisolated enum T3CodeSQLiteReader {
         }
 
         let toolItems = runId.map { readToolItems(runId: $0, db: db) } ?? []
-        let userPrompt = readUserPrompt(threadId: threadId, runId: runId, db: db)
+        // The chat wrote a subagent's prompt, so it says nothing about the user.
+        let userPrompt = isSubagent ? nil : readUserPrompt(threadId: threadId, runId: runId, db: db)
         let assistant = runId.flatMap { readAssistantMessage(threadId: threadId, runId: $0, db: db) }
         let updatedAt = [psUpdatedAt, threadUpdatedAt].compactMap { $0 }.max()
 
@@ -338,7 +375,10 @@ nonisolated enum T3CodeSQLiteReader {
             assistantMessage: assistant?.text,
             toolItems: toolItems,
             updatedAt: updatedAt,
-            providerInstanceId: instanceId
+            providerInstanceId: instanceId,
+            isSubagent: isSubagent,
+            parentThreadId: columnText(statement, 23),
+            rootThreadId: columnText(statement, 24)
         )
     }
 
@@ -542,7 +582,9 @@ final class T3CodeSessionMonitor {
         let pid: Int?
     }
 
-    private static let activeRunStatuses: Set<String> = ["queued", "preparing", "starting", "running", "waiting"]
+    private static let activeRunStatuses: Set<String> = ["queued", "preparing", "starting", "pending", "running", "waiting"]
+    /// How long after a subagent finished a late hook may still bring its session back.
+    private static let finishedSubagentGrace: TimeInterval = 60
     private static let inactiveProviderSessionStatuses: Set<String> = ["stopped", "closed", "error"]
     private static let defaultInitialIdleWindow: TimeInterval = 30 * 60
     private static let activePollInterval: Duration = .seconds(2)
@@ -561,6 +603,7 @@ final class T3CodeSessionMonitor {
     private let now: @MainActor () -> Date
     private let emitEvent: @MainActor (HookEvent) -> Void
     private let updateSessionDetails: @MainActor (ProviderSessionKey, String?, UserPromptContent?, String?) -> Void
+    private let updateLineage: @MainActor (ProviderSessionKey, Bool, ProviderSessionKey?) -> Void
     private let readSnapshots: @Sendable (URL) -> [T3CodeThreadSnapshot]?
     private let codexHomeForInstance: @MainActor (String) -> String?
     /// Keeps another server's threads apart from this Mac's; empty for this Mac.
@@ -568,6 +611,8 @@ final class T3CodeSessionMonitor {
 
     private let ioQueue = DispatchQueue(label: "com.mktaher.mochi.t3-monitor.io", qos: .utility)
     private var trackedThreads: [String: TrackedThread] = [:]
+    /// Subagents whose sessions come from hooks, and when T3 last had them working.
+    private var hookedSubagents: [ProviderSessionKey: Date] = [:]
     private var hasCompletedInitialScan = false
     private var isStarted = false
     private var isRefreshInFlight = false
@@ -590,6 +635,9 @@ final class T3CodeSessionMonitor {
         updateSessionDetails: @escaping @MainActor (ProviderSessionKey, String?, UserPromptContent?, String?) -> Void = { key, title, prompt, mode in
             SessionStore.shared.updateT3SessionDetails(for: key, title: title, userPrompt: prompt, permissionMode: mode)
         },
+        updateLineage: @escaping @MainActor (ProviderSessionKey, Bool, ProviderSessionKey?) -> Void = { key, isSubagent, parent in
+            SessionStore.shared.session(for: key)?.updateLineage(isSubagent: isSubagent, parentKey: parent)
+        },
         readSnapshots: @escaping @Sendable (URL) -> [T3CodeThreadSnapshot]? = { T3CodeSQLiteReader.readActiveSnapshots(databaseURL: $0) },
         codexHomeForInstance: @escaping @MainActor (String) -> String? = { CodexAccountStore.shared.home(forT3Instance: $0) },
         sessionNamespace: String = ""
@@ -610,6 +658,7 @@ final class T3CodeSessionMonitor {
         self.now = now
         self.emitEvent = emitEvent
         self.updateSessionDetails = updateSessionDetails
+        self.updateLineage = updateLineage
         self.readSnapshots = readSnapshots
         self.codexHomeForInstance = codexHomeForInstance
     }
@@ -723,6 +772,8 @@ final class T3CodeSessionMonitor {
         let idleWindow = min(sleepRetirementAge() ?? Self.defaultInitialIdleWindow, Self.defaultInitialIdleWindow)
 
         var eligibleByThreadId: [String: T3CodeThreadSnapshot] = [:]
+        var keysByThreadId: [String: ProviderSessionKey] = [:]
+        var workingHookedSubagents: Set<ProviderSessionKey> = []
         for snapshot in snapshots {
             guard hooksEnabled(snapshot.provider) else { continue }
             if let nativeId = snapshot.nativeThreadId,
@@ -730,9 +781,12 @@ final class T3CodeSessionMonitor {
                 // The hook's session stays the only row, but only T3 knows the thread's title.
                 let hookedKey = ProviderSessionKey(provider: snapshot.provider, rawSessionId: nativeId)
                 updateSessionDetails(hookedKey, snapshot.title, nil, nil)
+                keysByThreadId[snapshot.threadId] = hookedKey
+                if snapshot.isSubagent { workingHookedSubagents.insert(hookedKey) }
                 continue
             }
             eligibleByThreadId[snapshot.threadId] = snapshot
+            keysByThreadId[snapshot.threadId] = sessionKey(for: snapshot)
         }
 
         let removedThreadIds = trackedThreads.keys.filter { eligibleByThreadId[$0] == nil }
@@ -753,6 +807,55 @@ final class T3CodeSessionMonitor {
             } else {
                 handleNewThread(snapshot, phase: phase, idleWindow: idleWindow, now: currentNow)
             }
+        }
+
+        applyLineage(of: snapshots, keysByThreadId: keysByThreadId)
+        endFinishedHookedSubagents(working: workingHookedSubagents, now: currentNow)
+    }
+
+    private func applyLineage(of snapshots: [T3CodeThreadSnapshot], keysByThreadId: [String: ProviderSessionKey]) {
+        let byId = Dictionary(snapshots.map { ($0.threadId, $0) }, uniquingKeysWith: { first, _ in first })
+        for snapshot in snapshots {
+            guard let key = keysByThreadId[snapshot.threadId] else { continue }
+            guard snapshot.isSubagent else {
+                updateLineage(key, false, nil)
+                continue
+            }
+            // A subagent's own subagent counts toward the chat at the top.
+            var parent = snapshot.parentThreadId.flatMap { byId[$0] }
+            var climbed: Set<String> = [snapshot.threadId]
+            while let current = parent, current.isSubagent, climbed.insert(current.threadId).inserted,
+                  let next = current.parentThreadId.flatMap({ byId[$0] }) {
+                parent = next
+            }
+            // The subagent in between may have finished and left the list.
+            if parent?.isSubagent != false {
+                parent = snapshot.rootThreadId.flatMap { byId[$0] }.flatMap { $0.isSubagent ? nil : $0 }
+            }
+            updateLineage(key, true, parent.flatMap { keysByThreadId[$0.threadId] })
+        }
+    }
+
+    /// Hooks only say a turn ended, so T3 is what tells that a subagent is done and its session can leave.
+    private func endFinishedHookedSubagents(working: Set<ProviderSessionKey>, now: Date) {
+        for key in working { hookedSubagents[key] = now }
+        for (key, lastWorking) in hookedSubagents where !working.contains(key) {
+            if hasSessionInStore(key) {
+                emitEvent(
+                    HookEvent(
+                        provider: key.provider,
+                        rawSessionId: key.rawSessionId,
+                        transcriptPath: nil,
+                        cwd: "",
+                        event: .sessionEnded,
+                        status: "ended",
+                        interactive: true,
+                        hostBundleIdentifier: Self.bundleIdentifier,
+                        suppressNotificationSound: true
+                    )
+                )
+            }
+            if now.timeIntervalSince(lastWorking) > Self.finishedSubagentGrace { hookedSubagents[key] = nil }
         }
     }
 

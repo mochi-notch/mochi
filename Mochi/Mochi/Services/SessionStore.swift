@@ -82,13 +82,13 @@ final class SessionStore {
     /// The sessions lists show. A subagent is counted on its chat's row, and has its own only without one.
     var listedSessions: [SessionData] {
         sortedSessions.filter { session in
-            guard session.isSubagent, let parent = session.remote?.parentKey else { return true }
+            guard session.isSubagent, let parent = session.parentKey else { return true }
             return sessions[parent] == nil
         }
     }
 
     func subagentCount(for session: SessionData) -> Int {
-        sessions.values.count { $0.isSubagent && $0.remote?.parentKey == session.sessionKey }
+        sessions.values.count { $0.isSubagent && $0.parentKey == session.sessionKey }
     }
 
     /// Sessions waiting for an answer, the one that has waited longest first. New requests join

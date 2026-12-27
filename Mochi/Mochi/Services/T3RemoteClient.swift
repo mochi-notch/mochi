@@ -378,7 +378,10 @@ nonisolated struct T3RemoteThread: Decodable, Equatable, Sendable {
             assistantMessage: reply?.text,
             toolItems: [],
             updatedAt: Self.date(updatedAt),
-            providerInstanceId: providerInstanceId
+            providerInstanceId: providerInstanceId,
+            isSubagent: isSubagent,
+            parentThreadId: lineage.parentThreadId,
+            rootThreadId: lineage.rootThreadId
         )
     }
 

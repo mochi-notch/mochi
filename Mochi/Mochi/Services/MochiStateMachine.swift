@@ -228,7 +228,8 @@ final class MochiStateMachine {
             }
 
         case .stop:
-            if !event.suppressNotificationSound {
+            // A subagent finishing is not the chat finishing.
+            if !event.suppressNotificationSound, !session.isSubagent {
                 SoundService.shared.playNotificationSound(sessionKey: event.sessionKey, isInteractive: session.isInteractive)
             }
             if event.provider == .gemini, !event.sessionKey.isRemote {

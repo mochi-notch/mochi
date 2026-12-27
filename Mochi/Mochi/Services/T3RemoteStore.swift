@@ -201,24 +201,10 @@ final class T3RemoteStore {
         let shown = threads.compactMap { thread in thread.snapshot().map { (thread, $0) } }
         monitor.applyPollResult(serverRunning: true, snapshots: shown.map(\.1))
 
-        let byId = Dictionary(shown.map { ($0.0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (thread, snapshot) in shown {
-            // A subagent's own subagent counts toward the chat at the top.
-            var parent = thread.lineage.parentThreadId.flatMap { byId[$0] }
-            var climbed: Set<String> = [thread.id]
-            while let current = parent, current.0.isSubagent, climbed.insert(current.0.id).inserted,
-                  let next = current.0.lineage.parentThreadId.flatMap({ byId[$0] }) {
-                parent = next
-            }
-            // The subagent in between may have finished and left the list.
-            if parent?.0.isSubagent != false {
-                parent = thread.lineage.rootThreadId.flatMap { byId[$0] }.flatMap { $0.0.isSubagent ? nil : $0 }
-            }
             SessionStore.shared.session(for: monitor.sessionKey(for: snapshot))?.updateRemote(RemoteSessionInfo(
                 serverId: server.id,
                 serverName: server.name,
-                isSubagent: thread.isSubagent,
-                parentKey: thread.isSubagent ? parent.map { monitor.sessionKey(for: $0.1) } : nil,
                 preview: thread.preview,
                 turnStartedAt: thread.turnStartedAt
             ))

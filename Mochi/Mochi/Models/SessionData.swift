@@ -76,6 +76,10 @@ final class SessionData: Identifiable {
     private(set) var t3Title: String?
     /// Set when the session runs on another machine.
     private(set) var remote: RemoteSessionInfo?
+    /// Whether another chat started this session to work for it.
+    private(set) var isSubagent = false
+    /// The chat a subagent works for, when Mochi knows it.
+    private(set) var parentKey: ProviderSessionKey?
     private(set) var claudeSessionName: String?
     private(set) var codexTranscriptPath: String?
     private(set) var codexArchived: Bool = false
@@ -128,7 +132,10 @@ final class SessionData: Identifiable {
         }
     }
 
-    var isSubagent: Bool { remote?.isSubagent == true }
+    func updateLineage(isSubagent: Bool, parentKey: ProviderSessionKey?) {
+        if self.isSubagent != isSubagent { self.isSubagent = isSubagent }
+        if self.parentKey != parentKey { self.parentKey = parentKey }
+    }
 
     func updateRemote(_ info: RemoteSessionInfo) {
         if isProcessing, let turnStartedAt = info.turnStartedAt, promptSubmitTime != turnStartedAt {
