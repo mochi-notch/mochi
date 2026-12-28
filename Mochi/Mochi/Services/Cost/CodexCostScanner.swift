@@ -108,29 +108,30 @@ nonisolated final class CodexCostScanner {
 
         guard let info = payload["info"] as? [String: Any] else { return nil }
         let last = info["last_token_usage"] as? [String: Any]
-        let total = info["total_token_usage"] as? [String: Any]
+        let total = (info["total_token_usage"] as? [String: Any]).map {
+            (input: intval($0["input_tokens"]), cached: intval($0["cached_input_tokens"]), output: intval($0["output_tokens"]))
+        }
+        // Codex sometimes writes the last usage again later. The running total only moves with new usage.
+        if let total, let runningBaseline, total == runningBaseline { return nil }
 
         let delta: (input: Int, cached: Int, output: Int)
         if let last {
             delta = (intval(last["input_tokens"]), intval(last["cached_input_tokens"]), intval(last["output_tokens"]))
         } else if let total {
-            let totalTuple = (intval(total["input_tokens"]), intval(total["cached_input_tokens"]), intval(total["output_tokens"]))
             if let baseline = runningBaseline {
                 delta = (
-                    max(0, totalTuple.0 - baseline.input),
-                    max(0, totalTuple.1 - baseline.cached),
-                    max(0, totalTuple.2 - baseline.output)
+                    max(0, total.input - baseline.input),
+                    max(0, total.cached - baseline.cached),
+                    max(0, total.output - baseline.output)
                 )
             } else {
-                delta = totalTuple
+                delta = total
             }
         } else {
             return nil
         }
 
-        if let total {
-            runningBaseline = (intval(total["input_tokens"]), intval(total["cached_input_tokens"]), intval(total["output_tokens"]))
-        }
+        if let total { runningBaseline = total }
 
         if delta.input == 0, delta.cached == 0, delta.output == 0 { return nil }
 

@@ -143,6 +143,29 @@ final class CodexCostScannerTests: XCTestCase {
         XCTAssertEqual(second.buckets["2026-06-24"]?["gpt-5"]?.requestCount, 1)
     }
 
+    func testUsageWrittenAgainLaterIsCountedOnce() throws {
+        let usage = (input: 1000, cached: 200, output: 500)
+        let lines = [
+            tokenCountLine(timestamp: "2026-06-24T12:00:00.000Z", lastUsage: usage, totalUsage: usage),
+            tokenCountLine(timestamp: "2026-06-24T12:06:00.000Z", lastUsage: usage, totalUsage: usage),
+        ]
+        let next = tokenCountLine(timestamp: "2026-06-24T12:07:00.000Z", lastUsage: usage,
+                                  totalUsage: (input: 2000, cached: 400, output: 1000))
+        let url = try writeFile(lines)
+        let s = scanner(root: url.deletingLastPathComponent().deletingLastPathComponent())
+        let first = s.scan(cache: emptyCache(), now: now())
+        XCTAssertEqual(first.buckets["2026-06-24"]?["gpt-5"]?.requestCount, 1)
+
+        // The repeat is also noticed when it arrives in a later scan, and equal new usage still counts.
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data((lines[1] + "\n" + next + "\n").utf8))
+        try handle.close()
+        let second = s.scan(cache: first, now: now())
+        XCTAssertEqual(second.buckets["2026-06-24"]?["gpt-5"]?.requestCount, 2)
+        XCTAssertEqual(second.buckets["2026-06-24"]?["gpt-5"]?.output, 1000)
+    }
+
     func testDuplicateEventTupleCountedOnce() throws {
         let sameLine = tokenCountLine(lastUsage: (input: 300, cached: 50, output: 100))
         let url = try writeFile([sameLine, sameLine])

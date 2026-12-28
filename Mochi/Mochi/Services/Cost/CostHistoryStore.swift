@@ -66,7 +66,8 @@ final class CostHistoryStore {
         self.init(windowDays: windowDays, calendar: calendar, provider: provider, pricingCatalog: pricing,
                   pricingClock: pricingClock) { now in
             await Task.detached(priority: .utility) {
-                let sig = pricing.signature()
+                // The suffix makes Codex logs counted before repeated usage was skipped get counted again.
+                let sig = pricing.signature() + (provider == .codex ? "-2" : "")
                 let timeZoneID = calendar.timeZone.identifier
                 let (latest, saved) = caches.withLock { $0 } ?? {
                     let loaded = CostUsageCacheStore.load(url: cacheURL)
