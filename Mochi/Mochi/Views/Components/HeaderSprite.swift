@@ -78,7 +78,7 @@ struct HeaderSprite: NSViewRepresentable, Equatable {
         let count = Int((duration / interval).rounded())
         let positions = (0..<count).map { index in
             let sample = date.addingTimeInterval(Double(index) * interval)
-            let x = sob ? trembleOffset(at: sample, amplitude: 0.2) : 0
+            let x = sob ? trembleOffset(at: sample, amplitude: 0.5) : 0
             let y = bobOffset(at: sample, duration: duration, amplitude: amplitude)
             return CGPoint(x: center.x + (x * scale).rounded() / scale,
                            y: center.y + (y * scale).rounded() / scale)

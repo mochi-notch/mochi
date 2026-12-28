@@ -66,10 +66,21 @@ final class HeaderSpriteTests: XCTestCase {
             let point = points.map { $0[i % $0.count].pointValue } ?? layer.position
             let amplitude = state.bobAmplitude * (sprite.primary ? 1 : 0.67)
             let y = bobOffset(at: date, duration: state.bobDuration, amplitude: amplitude)
-            let x = trembleOffset(at: date, amplitude: state.emotion == .sob ? 0.2 : 0)
+            let x = trembleOffset(at: date, amplitude: state.emotion == .sob ? 0.5 : 0)
             XCTAssertEqual(point.y - 16, (y * scale).rounded() / scale)
             XCTAssertEqual(point.x - 16, (x * scale).rounded() / scale)
         }
+    }
+
+    func testSobTrembleMovesOneRetinaPixelInEitherDirection() throws {
+        let sprite = HeaderSprite(state: .init(task: .idle, emotion: .sob), seed: "test", start: now,
+                                  repeats: true, primary: true, idleSince: nil, reduceMotion: false, paused: false)
+        let layer = CALayer()
+        sprite.animateMotion(on: layer, at: now, time: 100, scale: 2)
+        let motion = try XCTUnwrap(layer.animation(forKey: "motion") as? CAKeyframeAnimation)
+        let points = try XCTUnwrap(motion.values as? [NSValue])
+        XCTAssertEqual(Set(points.map { $0.pointValue.x }), [15.5, 16, 16.5])
+        XCTAssertTrue(points.allSatisfy { $0.pointValue.y == 16 })
     }
 
     func testOnlyTimedMirrorsScheduleTurnsWhileMoving() {
