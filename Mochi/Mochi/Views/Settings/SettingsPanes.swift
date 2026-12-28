@@ -377,7 +377,8 @@ struct SoundsSettingsPane: View {
             }
         }
         .formStyle(.grouped)
-        .onDisappear { drafts.keys.forEach(commitRename) }
+        .onDisappear(perform: commitRenames)
+        .onWindowClose(perform: commitRenames)
         .alert("Sound Import Failed", isPresented: Binding(
             get: { importErrorMessage != nil },
             set: { if !$0 { importErrorMessage = nil } }
@@ -409,6 +410,10 @@ struct SoundsSettingsPane: View {
             get: { drafts[sound.id] ?? sound.displayName },
             set: { drafts[sound.id] = $0 }
         )
+    }
+
+    private func commitRenames() {
+        drafts.keys.forEach(commitRename)
     }
 
     private func commitRename(_ id: UUID) {

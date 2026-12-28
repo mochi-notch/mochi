@@ -78,10 +78,8 @@ struct EmotionAnalysisSettingsView: View {
             savedApiKeyInput = apiKeyInput
             hasClaudeCodeFallback = EmotionAnalysisCredentials.shared.claudeSettingsConfig() != nil
         }
-        .onDisappear {
-            saveApiKey(for: provider)
-            saveBaseURL(for: provider)
-        }
+        .onDisappear(perform: saveEdits)
+        .onWindowClose(perform: saveEdits)
         .animation(MochiMotion.standard, value: isProviderPickerExpanded)
         .animation(MochiMotion.standard, value: isModelPickerExpanded)
         .onChange(of: apiKeyInput) { _, _ in
@@ -105,6 +103,11 @@ struct EmotionAnalysisSettingsView: View {
                 setupLinkShakePhase += 1
             }
         }
+    }
+
+    private func saveEdits() {
+        saveApiKey(for: provider)
+        saveBaseURL(for: provider)
     }
 
     private var enabledSection: some View {

@@ -9,6 +9,7 @@ final class SettingsWindowTests: XCTestCase {
     private final class Probe {
         var isPaused: Bool?
         var appearances = 0
+        var saved: [String] = []
     }
 
     private struct ProbeView: View {
@@ -20,6 +21,7 @@ final class SettingsWindowTests: XCTestCase {
                 .frame(width: 200, height: 60)
                 .background(PauseReader(probe: probe))
                 .onAppear { probe.appearances += 1 }
+                .onWindowClose { probe.saved.append(draft) }
         }
     }
 
@@ -86,6 +88,11 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertTrue(condition(), file: file, line: line)
     }
 
+    private func textField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        return view.subviews.lazy.compactMap { self.textField(in: $0) }.first
+    }
+
     private func click(_ location: NSPoint, in window: NSWindow) throws {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
@@ -136,6 +143,30 @@ final class SettingsWindowTests: XCTestCase {
         controller.window?.close()
         controller.show()
         XCTAssertEqual(navigation.activeReopenCount, 1)
+    }
+
+    func testClosingSavesWhatIsStillBeingTypedOncePerClose() async throws {
+        let probe = Probe()
+        let controller = makeController(navigation: SettingsNavigation(), probe: probe)
+        controller.show()
+        let window = try XCTUnwrap(controller.window)
+        let content = try XCTUnwrap(window.contentView)
+        await wait(until: { self.textField(in: content) != nil && probe.appearances > 0 })
+        let field = try XCTUnwrap(textField(in: content))
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("renamed", replacementRange: editor.selectedRange())
+
+        let otherWindow = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        otherWindow.isReleasedWhenClosed = false
+        otherWindow.close()
+        XCTAssertEqual(probe.saved, [])
+
+        window.close()
+
+        XCTAssertEqual(probe.saved, ["renamed"])
+        XCTAssertNil(field.currentEditor())
     }
 
     func testClosingWhileRecordingAShortcutRestoresShortcutsWithoutAnswering() async throws {

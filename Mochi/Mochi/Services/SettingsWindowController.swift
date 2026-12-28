@@ -65,6 +65,8 @@ import SwiftUI
     }
 
     func windowWillClose(_ notification: Notification) {
+        // Ends any text editing, so fields that save on losing focus do.
+        (notification.object as? NSWindow)?.makeFirstResponder(nil)
         // The window and its views are kept, so they have to be told nobody can see them.
         navigation.isWindowVisible = false
         // The next open starts fresh on the same pane, without stale sub-pages.
