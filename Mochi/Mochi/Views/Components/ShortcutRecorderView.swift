@@ -54,11 +54,13 @@ struct ShortcutRecorderView: View {
                 .opacity(0.01)
             }
         }
-        .onDisappear {
-            guard isRecording else { return }
-            isRecording = false
-            onCancelRecording()
-        }
+        .onDisappear(perform: endRecording)
+        .onWindowClose(perform: endRecording)
+    }
+
+    private func endRecording() {
+        guard isRecording else { return }
+        cancelRecording()
     }
 
     private var buttonText: String {

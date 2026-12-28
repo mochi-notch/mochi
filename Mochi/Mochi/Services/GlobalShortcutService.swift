@@ -20,9 +20,28 @@ final class GlobalShortcutService {
     private var agentHotKeyRefs: [AgentShortcutAction: EventHotKeyRef] = [:]
     private var approvalCardShowing = false
 
-    init(togglePanel: @escaping @MainActor () -> Void = { NotchPanelManager.shared.toggle() }) {
+    private let registerHotKey: (GlobalShortcut, EventHotKeyID) -> (OSStatus, EventHotKeyRef?)
+    private let unregisterHotKey: (EventHotKeyRef) -> Void
+    private let agentShortcutsEnabled: () -> Bool
+
+    init(
+        togglePanel: @escaping @MainActor () -> Void = { NotchPanelManager.shared.toggle() },
+        registerHotKey: @escaping (GlobalShortcut, EventHotKeyID) -> (OSStatus, EventHotKeyRef?) = { shortcut, id in
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &ref)
+            return (status, ref)
+        },
+        unregisterHotKey: @escaping (EventHotKeyRef) -> Void = { UnregisterEventHotKey($0) },
+        agentShortcutsEnabled: @escaping () -> Bool = { MochiPreferences.bool(MochiPreferences.agentShortcutsEnabledKey) }
+    ) {
         self.togglePanel = togglePanel
+        self.registerHotKey = registerHotKey
+        self.unregisterHotKey = unregisterHotKey
+        self.agentShortcutsEnabled = agentShortcutsEnabled
     }
+
+    // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
+    nonisolated deinit {}
 
     func start() {
         guard eventHandlerRef == nil else {
@@ -105,24 +124,16 @@ final class GlobalShortcutService {
     private func refreshAgentShortcuts() {
         let wanted: Set<AgentShortcutAction> = eventHandlerRef == nil || isShortcutSuspended ? [] : Set(
             AgentShortcutAction.registered(
-                enabled: MochiPreferences.bool(MochiPreferences.agentShortcutsEnabledKey),
+                enabled: agentShortcutsEnabled(),
                 approvalCardShowing: approvalCardShowing
             )
         )
         for (action, ref) in agentHotKeyRefs where !wanted.contains(action) {
-            UnregisterEventHotKey(ref)
+            unregisterHotKey(ref)
             agentHotKeyRefs[action] = nil
         }
         for action in wanted where agentHotKeyRefs[action] == nil {
-            var ref: EventHotKeyRef?
-            let status = RegisterEventHotKey(
-                action.shortcut.keyCode,
-                action.shortcut.modifiers,
-                action.hotKeyID,
-                GetApplicationEventTarget(),
-                0,
-                &ref
-            )
+            let (status, ref) = registerHotKey(action.shortcut, action.hotKeyID)
             if status == noErr, let ref {
                 agentHotKeyRefs[action] = ref
             } else {
@@ -133,7 +144,7 @@ final class GlobalShortcutService {
     }
 
     private func unregisterAgentShortcuts() {
-        for ref in agentHotKeyRefs.values { UnregisterEventHotKey(ref) }
+        for ref in agentHotKeyRefs.values { unregisterHotKey(ref) }
         agentHotKeyRefs.removeAll()
     }
 
@@ -148,15 +159,7 @@ final class GlobalShortcutService {
     private func registerCurrentShortcut() {
         let shortcut = Self.togglePanelShortcut
         lastAttemptedShortcut = shortcut
-        var registeredHotKeyRef: EventHotKeyRef?
-        let registerStatus = RegisterEventHotKey(
-            shortcut.keyCode,
-            shortcut.modifiers,
-            Self.togglePanelHotKeyID,
-            GetApplicationEventTarget(),
-            0,
-            &registeredHotKeyRef
-        )
+        let (registerStatus, registeredHotKeyRef) = registerHotKey(shortcut, Self.togglePanelHotKeyID)
         guard registerStatus == noErr else {
             globalShortcutLogger.error("Failed to register global shortcut: \(registerStatus)")
             return
@@ -167,7 +170,7 @@ final class GlobalShortcutService {
 
     private func unregisterCurrentShortcut() {
         if let hotKeyRef {
-            UnregisterEventHotKey(hotKeyRef)
+            unregisterHotKey(hotKeyRef)
             self.hotKeyRef = nil
         }
     }

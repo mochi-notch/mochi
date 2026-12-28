@@ -52,3 +52,44 @@ private final class SettingsWindow: NSWindow {
         return super.performKeyEquivalent(with: event)
     }
 }
+
+extension View {
+    /// Runs `action` when the window holding this view closes. A kept window keeps its views,
+    /// so `onDisappear` doesn't fire for it.
+    func onWindowClose(perform action: @escaping () -> Void) -> some View {
+        background(WindowCloseObserver(action: action).frame(width: 0, height: 0))
+    }
+}
+
+private struct WindowCloseObserver: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> ObserverView {
+        let view = ObserverView()
+        view.action = action
+        return view
+    }
+
+    func updateNSView(_ nsView: ObserverView, context: Context) {
+        nsView.action = action
+    }
+
+    final class ObserverView: NSView {
+        var action: () -> Void = {}
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSWindow.willCloseNotification, object: nil)
+            if let newWindow {
+                center.addObserver(self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: newWindow)
+            }
+        }
+
+        @objc private func windowWillClose() {
+            // Commit the field being typed in before the action reads it.
+            window?.makeFirstResponder(nil)
+            action()
+        }
+    }
+}
