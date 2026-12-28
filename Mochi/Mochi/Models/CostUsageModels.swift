@@ -12,6 +12,11 @@ private extension Int {
         let (sum, overflow) = l.addingReportingOverflow(r)
         return overflow ? (r < 0 ? .min : .max) : sum
     }
+
+    nonisolated static func excess(_ l: Int, over r: Int) -> Int {
+        let (difference, overflow) = l.subtractingReportingOverflow(r)
+        return overflow ? 0 : Swift.max(0, difference)
+    }
 }
 
 nonisolated struct ModelTokenTotals: Equatable, Sendable, Codable {
@@ -34,6 +39,17 @@ nonisolated struct ModelTokenTotals: Equatable, Sendable, Codable {
             cacheCreation1h: .capped(l.cacheCreation1h, r.cacheCreation1h),
             output: .capped(l.output, r.output), costNanos: .capped(l.costNanos, r.costNanos),
             requestCount: .capped(l.requestCount, r.requestCount), pricedCount: .capped(l.pricedCount, r.pricedCount))
+    }
+
+    /// How much of each number goes beyond `other`'s, never below zero.
+    func excess(over other: ModelTokenTotals) -> ModelTokenTotals {
+        ModelTokenTotals(
+            input: .excess(input, over: other.input), cacheRead: .excess(cacheRead, over: other.cacheRead),
+            cacheCreation: .excess(cacheCreation, over: other.cacheCreation),
+            cacheCreation1h: .excess(cacheCreation1h, over: other.cacheCreation1h),
+            output: .excess(output, over: other.output), costNanos: .excess(costNanos, over: other.costNanos),
+            requestCount: .excess(requestCount, over: other.requestCount),
+            pricedCount: .excess(pricedCount, over: other.pricedCount))
     }
 
     static func += (l: inout ModelTokenTotals, r: ModelTokenTotals) {
@@ -216,6 +232,17 @@ nonisolated struct DailyCostReport: Equatable, Sendable {
             }
         }
         return result
+    }
+
+    /// The part of `buckets` that `sources` don't account for.
+    static func remainder(of buckets: DayModelBuckets, minus sources: [DayModelBuckets]) -> DayModelBuckets {
+        let accounted = merged(sources)
+        return buckets.reduce(into: [:]) { result, day in
+            for (model, totals) in day.value {
+                let rest = totals.excess(over: accounted[day.key]?[model] ?? ModelTokenTotals())
+                if rest != ModelTokenTotals() { result[day.key, default: [:]][model] = rest }
+            }
+        }
     }
 
     static func rankedModels(in totalsByModel: [String: ModelTokenTotals]) -> [String] {

@@ -274,6 +274,50 @@ final class CodexCostScannerTests: XCTestCase {
         XCTAssertEqual(cache.buckets["2026-06-24"]?["gpt-5.5"]?.requestCount, 2)
     }
 
+    func testCopiedHomeFoundAfterItsOriginalWasCountedAddsOnlyItsOwnSpend() throws {
+        let shared = [turnContextLine(model: "gpt-5.5"), tokenCountLine(lastUsage: (input: 300, cached: 0, output: 0))]
+        let url = try writeFile(shared)
+        let root = url.deletingLastPathComponent().deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let scanner = scanner(root: root)
+        let first = scanner.scan(cache: emptyCache(), now: now())
+
+        let copy = root.appendingPathComponent("copied-home/sessions/s.jsonl")
+        try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let own = tokenCountLine(timestamp: "2026-06-24T13:00:00.000Z", lastUsage: (input: 20, cached: 0, output: 0))
+        try Data(((shared + [own]).joined(separator: "\n") + "\n").utf8).write(to: copy)
+
+        let second = scanner.scan(cache: first, now: now())
+        XCTAssertEqual(second.buckets["2026-06-24"]?["gpt-5.5"]?.input, 320)
+        XCTAssertEqual(scanner.scan(cache: second, now: now()), second)
+    }
+
+    func testSessionArchivedSinceAnOlderVersionsScanIsCountedOnce() throws {
+        let url = try writeFile([
+            turnContextLine(model: "gpt-5.5"),
+            tokenCountLine(lastUsage: (input: 300, cached: 0, output: 0)),
+        ])
+        let root = url.deletingLastPathComponent().deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let scanner = scanner(root: root)
+        var legacy = scanner.scan(cache: emptyCache(), now: now())
+        legacy.files = legacy.files.mapValues { state in
+            .init(size: state.size, mtime: state.mtime, offset: state.offset, codexResume: state.codexResume,
+                  recentDedupKeys: state.recentDedupKeys)
+        }
+        let archived = root.appendingPathComponent("archived_sessions/s.jsonl")
+        try FileManager.default.createDirectory(at: archived.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: url, to: archived)
+        let handle = try FileHandle(forWritingTo: archived)
+        _ = try handle.seekToEnd()
+        let later = tokenCountLine(timestamp: "2026-06-24T13:00:00.000Z", lastUsage: (input: 20, cached: 0, output: 0))
+        try handle.write(contentsOf: Data((later + "\n").utf8))
+        try handle.close()
+
+        let upgraded = scanner.scan(cache: legacy, now: now())
+        XCTAssertEqual(upgraded.buckets["2026-06-24"]?["gpt-5.5"]?.input, 320)
+    }
+
     func testDeletedSessionsCostStaysInHistory() throws {
         let keptInput = 300
         let deletedInput = 200

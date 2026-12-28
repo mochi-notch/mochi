@@ -7,14 +7,13 @@ nonisolated struct CostLogFile {
     let mtime: Double
     var identity: Identity? = nil
 
+    /// Leaves out the device, whose number can change when the Mac restarts.
     struct Identity: Codable, Hashable {
-        let device: Int32
         let inode: UInt64
         let creationSeconds: Int
         let creationNanoseconds: Int
 
         init(_ info: stat) {
-            device = info.st_dev
             inode = info.st_ino
             creationSeconds = info.st_birthtimespec.tv_sec
             creationNanoseconds = info.st_birthtimespec.tv_nsec
@@ -40,7 +39,7 @@ nonisolated enum CostLogFiles {
     static func list(in roots: [URL]) -> [CostLogFile] {
         var files: [CostLogFile] = []
         var listedRoots = Set<String>()
-        var listedFiles = Set<CostLogFile.Identity>()
+        var listedFiles = Set<[UInt64]>()
         for directory in roots {
             let root = canonicalRoot(directory)
             guard listedRoots.insert(root.path).inserted,
@@ -51,10 +50,11 @@ nonisolated enum CostLogFiles {
                 // The enumerator does not traverse directory symlinks. A symlink to a log can still
                 // be encountered, so follow it and deduplicate the resulting file identity.
                 guard stat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
-                let identity = CostLogFile.Identity(info)
-                guard listedFiles.insert(identity).inserted else { continue }
+                guard listedFiles.insert([UInt64(bitPattern: Int64(info.st_dev)), info.st_ino]).inserted
+                else { continue }
                 files.append(CostLogFile(url: url, size: info.st_size,
-                                         mtime: CostLogFile.modificationTime(info), identity: identity))
+                                         mtime: CostLogFile.modificationTime(info),
+                                         identity: CostLogFile.Identity(info)))
             }
         }
         return files
@@ -142,19 +142,28 @@ extension CostUsageCache {
         let missing = files.keys.filter { !paths.contains($0) }
         guard !missing.isEmpty else { return }
         var movedFrom: [CostLogFile.Identity: String] = [:]
+        // States from caches without identities can only be matched to a moved log by its name.
+        var unidentified: [String: [String]] = [:]
         for path in missing {
             if let identity = files[path]?.logIdentity {
                 movedFrom[identity] = path
             } else {
-                let resolved = CostLogFiles.canonicalRoot(URL(fileURLWithPath: path)).path
+                let url = URL(fileURLWithPath: path)
+                let resolved = CostLogFiles.canonicalRoot(url).path
                 if paths.contains(resolved), files[resolved] == nil {
                     files[resolved] = files.removeValue(forKey: path)
+                } else {
+                    unidentified[url.lastPathComponent, default: []].append(path)
                 }
             }
         }
         for log in logs where files[log.url.path] == nil {
+            let name = log.url.lastPathComponent
             if let identity = log.identity, let oldPath = movedFrom.removeValue(forKey: identity) {
                 files[log.url.path] = files.removeValue(forKey: oldPath)
+            } else if let oldPaths = unidentified[name], oldPaths.count == 1 {
+                unidentified[name] = nil
+                files[log.url.path] = files.removeValue(forKey: oldPaths[0])
             }
         }
 
@@ -167,10 +176,10 @@ extension CostUsageCache {
     }
 
     /// On replacement the present logs must be reparsed together for cross-file deduplication.
-    /// Keep spend from missing logs whose contributions are known.
+    /// Missing logs keep their state, so one that comes back isn't counted again.
     nonisolated private mutating func prepareToRebuildLogs(_ logs: [CostLogFile]) {
         let paths = Set(logs.map(\.url.path))
-        files = files.filter { !paths.contains($0.key) && $0.value.logBuckets != nil }
+        files = files.filter { !paths.contains($0.key) }
         buckets = DailyCostReport.merged(files.values.compactMap(\.logBuckets))
     }
 
@@ -181,7 +190,13 @@ extension CostUsageCache {
     ) {
         track(logs, windowStart: windowStart)
         let original = self
+        // Counted by a version that didn't keep each log's share.
+        func lacksKnownSpend(_ log: CostLogFile) -> Bool {
+            original.files[log.url.path].map { $0.offset > 0 && $0.logBuckets == nil } ?? false
+        }
+        var logs = logs
         var rebuilding = false
+        var recountedSpend: [DayModelBuckets] = []
         while true {
             do {
                 for log in logs {
@@ -193,18 +208,17 @@ extension CostUsageCache {
                     let sameMetadata = state.size == log.size && sameTime
                     if sameMetadata, state.logIdentity == log.identity { continue }
                     if state.offset > 0 {
-                        if state.logIdentity != nil, state.logIdentity != log.identity {
-                            throw CostLogFiles.ReadError.rewritten
-                        }
-                        if log.size < state.size || (log.size == state.size && !sameMetadata)
-                            || (state.logCheckpoint == nil && !sameMetadata) {
-                            throw CostLogFiles.ReadError.rewritten
-                        }
+                        // Without an identity, from an older cache, only a shorter log is surely rewritten.
+                        let isReplaced = state.logIdentity != nil
+                            && (state.logIdentity != log.identity || (log.size == state.size && !sameMetadata))
+                        if log.size < state.size || isReplaced { throw CostLogFiles.ReadError.rewritten }
                     }
 
                     var additions: DayModelBuckets = [:]
-                    if tracked != nil || log.mtime >= windowStart.timeIntervalSince1970
-                        || (rebuilding && original.files[path] != nil) {
+                    // An older cache's log last changed before the window was skipped and still can be.
+                    let isStillUnread = sameMetadata && state.logIdentity == nil && state.offset == 0
+                    if !isStillUnread, tracked != nil || log.mtime >= windowStart.timeIntervalSince1970
+                        || (rebuilding && original.files[path]?.offset ?? 0 > 0) {
                         let hasKnownSpend = state.offset == 0 || state.logBuckets != nil
                         do {
                             try parse(log, &state, &additions)
@@ -217,6 +231,14 @@ extension CostUsageCache {
                             }
                             continue
                         }
+                        // A copy of a counted log, as in a duplicated Codex home, repeats its lines.
+                        if !rebuilding, tracked == nil, !additions.isEmpty, logs.contains(where: {
+                            $0.url.lastPathComponent == log.url.lastPathComponent
+                                && original.files[$0.url.path]?.offset ?? 0 > 0
+                        }) {
+                            throw CostLogFiles.ReadError.rewritten
+                        }
+                        if rebuilding, lacksKnownSpend(log) { recountedSpend.append(additions) }
                         if hasKnownSpend {
                             state.logBuckets = DailyCostReport.merged([state.logBuckets ?? [:], additions])
                                 .filter { $0.key >= sinceKey }
@@ -232,12 +254,21 @@ extension CostUsageCache {
                     state.logIdentity = log.identity
                     files[path] = state
                 }
+                if rebuilding {
+                    // Older caches never said which log their spend came from. What the logs still here
+                    // don't account for belongs to deleted ones, so it stays.
+                    let known = original.files.values.compactMap(\.logBuckets)
+                    let deleted = DailyCostReport.remainder(of: original.buckets, minus: known + recountedSpend)
+                    buckets = DailyCostReport.merged([buckets, deleted])
+                }
                 buckets = buckets.filter { $0.key >= sinceKey }
                 return
             } catch {
                 self = original
                 if rebuilding { return }
                 prepareToRebuildLogs(logs)
+                // First, so lines they share with other logs count as theirs, as they may have before.
+                logs = logs.filter(lacksKnownSpend) + logs.filter { !lacksKnownSpend($0) }
                 rebuilding = true
                 resetParser()
             }
