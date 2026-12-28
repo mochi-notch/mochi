@@ -78,6 +78,34 @@ final class CostLogFilesTests: XCTestCase {
         })
     }
 
+    func testLogGrowingAfterItWasListedIsReadUpToItsListedSize() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("first\nsec".utf8).write(to: url)
+        let listed = try listedLog(url)
+        let handle = try FileHandle(forWritingTo: url)
+        _ = try handle.seekToEnd()
+        try handle.write(contentsOf: Data("ond\nthird\n".utf8))
+
+        var lines: [String] = []
+        let (offset, checkpoint) = try CostLogFiles.forEachLine(in: listed, from: 0) {
+            lines.append(String(decoding: $0, as: UTF8.self))
+        }
+        XCTAssertEqual(lines, ["first"])
+        XCTAssertEqual(offset, 6)
+
+        _ = try CostLogFiles.forEachLine(in: listedLog(url), from: offset, matching: checkpoint) {
+            lines.append(String(decoding: $0, as: UTF8.self))
+        }
+        XCTAssertEqual(lines, ["first", "second", "third"])
+
+        try handle.truncate(atOffset: 3)
+        try handle.close()
+        XCTAssertThrowsError(try CostLogFiles.forEachLine(in: listed, from: 0) { _ in
+            XCTFail("a shortened log has no trusted lines")
+        })
+    }
+
     private func listedLog(_ url: URL) throws -> CostLogFile {
         try XCTUnwrap(CostLogFiles.list(in: [url.deletingLastPathComponent()])
             .first { $0.url.lastPathComponent == url.lastPathComponent })

@@ -65,7 +65,8 @@ nonisolated enum CostLogFiles {
         case rewritten
     }
 
-    /// Reads a stable listed version before delivering any complete lines to the parser.
+    /// Delivers the complete lines up to the listed size, once they have all been read. A live log can
+    /// grow meanwhile; the rest is left for the next scan.
     static func forEachLine(in log: CostLogFile, from offset: Int64,
                             matching previous: CostLogFile.Checkpoint? = nil,
                             _ body: (UnsafeRawBufferPointer) -> Void) throws -> (Int64, CostLogFile.Checkpoint?) {
@@ -73,13 +74,12 @@ nonisolated enum CostLogFiles {
         let handle = try FileHandle(forReadingFrom: log.url)
         defer { try? handle.close() }
         let fd = handle.fileDescriptor
-        func matchesListing() -> Bool {
+        func holdsListedLog() -> Bool {
             var info = stat()
-            return fstat(fd, &info) == 0 && info.st_size == log.size
-                && CostLogFile.modificationTime(info) == log.mtime
+            return fstat(fd, &info) == 0 && info.st_size >= log.size
                 && log.identity == CostLogFile.Identity(info)
         }
-        guard matchesListing() else { throw ReadError.unavailable }
+        guard holdsListedLog() else { throw ReadError.unavailable }
         if let previous {
             let current = try checkpoint(fd, at: offset)
             guard previous == current else { throw ReadError.rewritten }
@@ -102,7 +102,7 @@ nonisolated enum CostLogFiles {
             } else {
                 next = try checkpoint(fd, at: consumed)
             }
-            guard matchesListing() else { throw ReadError.unavailable }
+            guard holdsListedLog() else { throw ReadError.unavailable }
             if let base = bytes.baseAddress {
                 var start = 0
                 while start < end,
