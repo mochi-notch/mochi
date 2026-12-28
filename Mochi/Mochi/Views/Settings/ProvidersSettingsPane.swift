@@ -9,7 +9,6 @@ private struct StatusBadge {
 struct ProvidersSettingsPane: View {
     private let sessionStore: SessionStore = .shared
     @State private var navigation = SettingsNavigation.shared
-    @State private var claudeHooksStatus = IntegrationCoordinator.shared.installStatus(for: .claude)
     @State private var geminiHooksStatus = IntegrationCoordinator.shared.installStatus(for: .gemini)
     @State private var codexHooksStatus = IntegrationCoordinator.shared.installStatus(for: .codex)
     @State private var claudeHooksEnabled = AppSettings.areHooksEnabled(for: .claude)
@@ -213,7 +212,6 @@ struct ProvidersSettingsPane: View {
             failedAccountKeys.insert(account.key)
         }
         claudeHooksEnabled = AppSettings.areHooksEnabled(for: .claude)
-        claudeHooksStatus = IntegrationCoordinator.shared.installStatus(for: .claude)
     }
 
     private func toggleHooks(for provider: AgentProvider) {
@@ -227,7 +225,6 @@ struct ProvidersSettingsPane: View {
         switch provider {
         case .claude:
             claudeHooksEnabled = enabled
-            claudeHooksStatus = status
             ClaudeAccountStore.shared.refresh()
         case .codex:
             codexHooksEnabled = enabled
@@ -249,7 +246,6 @@ struct ProvidersSettingsPane: View {
     private func refreshHookStatuses() {
         ProviderVisibility.refresh()
         ClaudeAccountStore.shared.refresh()
-        claudeHooksStatus = IntegrationCoordinator.shared.installStatus(for: .claude)
         codexHooksStatus = IntegrationCoordinator.shared.installStatus(for: .codex)
         claudeHooksEnabled = AppSettings.areHooksEnabled(for: .claude)
         codexHooksEnabled = AppSettings.areHooksEnabled(for: .codex)

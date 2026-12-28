@@ -76,7 +76,7 @@ struct EmotionAnalysisSettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
             savedApiKeyInput = apiKeyInput
-            hasClaudeCodeFallback = EmotionAnalysisCredentials.shared.claudeSettingsConfig() != nil
+            checkClaudeCodeFallback()
         }
         .onDisappear(perform: saveEdits)
         .onWindowClose(perform: saveEdits)
@@ -102,6 +102,18 @@ struct EmotionAnalysisSettingsView: View {
             withAnimation(.linear(duration: 0.28)) {
                 setupLinkShakePhase += 1
             }
+        }
+    }
+
+    private func checkClaudeCodeFallback() {
+        if ClaudeConfigDirectoryResolver.knownResolution != nil {
+            hasClaudeCodeFallback = EmotionAnalysisCredentials.shared.claudeSettingsConfig() != nil
+            return
+        }
+        // Finding Claude's folder can mean waiting on a login shell.
+        Task {
+            let settingsURL = await ClaudeConfigDirectoryResolver.resolveOffMain().settingsURL
+            hasClaudeCodeFallback = ClaudeSettingsConfig.load(from: settingsURL) != nil
         }
     }
 

@@ -8,6 +8,17 @@ private struct ResolverProcessCall: Equatable {
     let environment: [String: String]?
 }
 
+private nonisolated final class ProbeCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls = 0
+
+    var total: Int { lock.withLock { calls } }
+
+    func count() {
+        lock.withLock { calls += 1 }
+    }
+}
+
 @MainActor
 final class ClaudeCLIResolverTests: XCTestCase {
     override func setUp() {
@@ -20,6 +31,58 @@ final class ClaudeCLIResolverTests: XCTestCase {
         ClaudeConfigDirectoryResolver.resetTestingHooks()
         ClaudeCLIResolver.resetTestingHooks()
         super.tearDown()
+    }
+
+    func testClaudeConfigDirectoryResolverSharesOneProbe() async {
+        let probeStarted = expectation(description: "probe started")
+        probeStarted.assertForOverFulfill = false
+        let release = DispatchSemaphore(value: 0)
+        let probes = ProbeCounter()
+        ClaudeConfigDirectoryResolver.testHooks = .init(
+            environment: { ["SHELL": "/mock/zsh"] },
+            isExecutableFile: { $0 == "/mock/zsh" },
+            runProcess: { _, _, _ in
+                probes.count()
+                probeStarted.fulfill()
+                _ = release.wait(timeout: .now() + 10)
+                return "/tmp/shared-probe\n"
+            }
+        )
+
+        let first = Task.detached { ClaudeConfigDirectoryResolver.resolve() }
+        await fulfillment(of: [probeStarted], timeout: 10)
+        let second = Task.detached { ClaudeConfigDirectoryResolver.resolve() }
+        try? await Task.sleep(for: .milliseconds(100))
+        release.signal()
+        release.signal()
+
+        let paths = [await first.value.path, await second.value.path]
+        XCTAssertEqual(paths, ["/tmp/shared-probe", "/tmp/shared-probe"])
+        XCTAssertEqual(probes.total, 1)
+    }
+
+    func testProviderVisibilityNeverProbesOnTheMainThread() async {
+        ProviderVisibility.forgetForTesting()
+        defer { ProviderVisibility.forgetForTesting() }
+        let probes = ProbeCounter()
+        let folder = FileManager.default.temporaryDirectory.path
+        ClaudeConfigDirectoryResolver.testHooks = .init(
+            environment: { ["SHELL": "/mock/zsh"] },
+            isExecutableFile: { $0 == "/mock/zsh" },
+            runProcess: { _, _, _ in
+                XCTAssertFalse(Thread.isMainThread)
+                probes.count()
+                return folder
+            }
+        )
+
+        _ = ProviderVisibility.isShown(.claude, isEnabled: { _ in true })
+        await ProviderVisibility.pendingClaudeCheck?.value
+
+        XCTAssertEqual(probes.total, 1)
+        XCTAssertNotNil(ClaudeConfigDirectoryResolver.knownResolution)
+        XCTAssertTrue(ProviderVisibility.isShown(.claude, isEnabled: { _ in true }))
+        XCTAssertEqual(probes.total, 1)
     }
 
     func testClaudeConfigDirectoryResolverUsesProcessEnvironment() {

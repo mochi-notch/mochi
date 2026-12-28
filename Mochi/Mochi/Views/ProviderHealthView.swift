@@ -81,9 +81,12 @@ struct ProviderHealthView: View {
         guard !checking else { return }
         checking = true
         defer { checking = false }
-        for provider in AgentProvider.allCases {
-            statuses[provider] = IntegrationCoordinator.shared.installStatus(for: provider)
-        }
+        // Off the main thread: finding Claude's folder can mean waiting on a login shell.
+        statuses = await Task.detached(priority: .userInitiated) {
+            Dictionary(uniqueKeysWithValues: AgentProvider.allCases.map {
+                ($0, IntegrationCoordinator.shared.installStatus(for: $0))
+            })
+        }.value
         if statuses[.codex] == .installed {
             setup = await Task.detached { CodexHookStatusService.check() }.value
         }

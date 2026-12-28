@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Settings added for the personal build: hover timing, what the closed notch shows,
 /// haptics, full-screen hiding, the volume keys, the calendar and glass strength.
@@ -135,17 +136,64 @@ nonisolated enum MochiPreferences {
 @MainActor
 enum ProviderVisibility {
     private static var availability: [AgentProvider: Bool] = [:]
+    /// Claude's last answer, shown again while a new one is on its way.
+    private static var lastClaudeAnswer: Bool?
+    private(set) static var pendingClaudeCheck: Task<Void, Never>?
+    /// Views read this so they redraw when that answer arrives.
+    private static let claudeAnswers = Answers()
 
-    static func isShown(_ provider: AgentProvider) -> Bool {
-        guard AppSettings.areHooksEnabled(for: provider) else { return false }
+    static func isShown(
+        _ provider: AgentProvider,
+        isEnabled: (AgentProvider) -> Bool = { AppSettings.areHooksEnabled(for: $0) }
+    ) -> Bool {
+        guard isEnabled(provider) else { return false }
         if let cached = availability[provider] { return cached }
+        if provider == .claude {
+            _ = claudeAnswers.count
+            if ClaudeConfigDirectoryResolver.knownResolution == nil { return claudeWhileResolving() }
+        }
         let available = IntegrationCoordinator.shared.installStatus(for: provider) != .providerUnavailable
         availability[provider] = available
+        if provider == .claude { lastClaudeAnswer = available }
         return available
     }
 
     /// Call after Settings changes, so a newly installed agent is noticed.
     static func refresh() {
         availability.removeAll()
+    }
+
+    static func forgetForTesting() {
+        availability.removeAll()
+        lastClaudeAnswer = nil
+        pendingClaudeCheck = nil
+    }
+
+    /// Looks for Claude's folder off the main thread, since that can mean waiting on a login shell.
+    private static func claudeWhileResolving() -> Bool {
+        if pendingClaudeCheck == nil {
+            pendingClaudeCheck = Task {
+                let resolution = await ClaudeConfigDirectoryResolver.resolveOffMain()
+                let available = HookInstaller.isClaudeAvailable(resolution: resolution)
+                availability[.claude] = available
+                lastClaudeAnswer = available
+                pendingClaudeCheck = nil
+                claudeAnswers.count += 1
+            }
+        }
+        if let lastClaudeAnswer { return lastClaudeAnswer }
+        // Only for what to draw until then, so it is not remembered.
+        return HookInstaller.isClaudeAvailable(resolution: ClaudeConfigDirectoryResolution(
+            path: ClaudeConfigDirectoryResolver.resolveWithoutProbing().path,
+            source: .fallback,
+            shouldCache: false
+        ))
+    }
+
+    @Observable final class Answers {
+        var count = 0
+
+        // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
+        nonisolated deinit {}
     }
 }

@@ -59,45 +59,80 @@ enum ClaudeConfigDirectoryResolver {
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude", isDirectory: true)
     }
 
-    nonisolated static func resolve() -> ClaudeConfigDirectoryResolution {
+    /// The cached answer or the environment's, or nil when only a shell probe can tell.
+    nonisolated static var knownResolution: ClaudeConfigDirectoryResolution? {
         let snapshot = currentState()
         if let cachedResolution = snapshot.cachedResolution {
             return cachedResolution
         }
+        return normalize(path: snapshot.testHooks.environment()["CLAUDE_CONFIG_DIR"]) == nil ? nil : resolve()
+    }
 
-        let hooks = snapshot.testHooks
+    /// `resolve()` for callers on the main thread, which must not wait on a login shell.
+    nonisolated static func resolveOffMain() async -> ClaudeConfigDirectoryResolution {
+        await Task.detached(priority: .userInitiated) { resolve() }.value
+    }
+
+    nonisolated static func resolve() -> ClaudeConfigDirectoryResolution {
+        // One probe at a time: whoever arrives during it waits for its answer.
+        let turn: Turn = stateQueue.sync {
+            if let cachedResolution = state.cachedResolution {
+                return .known(cachedResolution)
+            }
+            if let probe = state.probe {
+                return .wait(probe)
+            }
+            let probe = Probe()
+            probe.finished.enter()
+            state.probe = probe
+            return .probe(probe, state.testHooks)
+        }
+
+        switch turn {
+        case .known(let resolution):
+            return resolution
+        case .wait(let probe):
+            probe.finished.wait()
+            return probe.resolution!
+        case .probe(let probe, let hooks):
+            let resolved = resolveUncached(testHooks: hooks)
+            probe.resolution = resolved
+            updateState {
+                // A reset while probing discards the answer.
+                guard $0.probe === probe else { return }
+                $0.probe = nil
+                if resolved.shouldCache { $0.cachedResolution = resolved }
+            }
+            probe.finished.leave()
+            return resolved
+        }
+    }
+
+    nonisolated private static func resolveUncached(testHooks hooks: TestHooks) -> ClaudeConfigDirectoryResolution {
         let environment = hooks.environment()
-        let resolved: ClaudeConfigDirectoryResolution
 
         if let path = normalize(path: environment["CLAUDE_CONFIG_DIR"]) {
-            resolved = ClaudeConfigDirectoryResolution(path: path, source: .environment, shouldCache: true)
-        } else {
-            switch resolveViaShell(environment: environment, testHooks: hooks) {
-            case .resolved(let path):
-                resolved = ClaudeConfigDirectoryResolution(path: path, source: .shell, shouldCache: true)
-            case .unset:
-                let fallback = FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent(".claude", isDirectory: true)
-                    .path
-                resolved = ClaudeConfigDirectoryResolution(path: fallback, source: .fallback, shouldCache: true)
-            case .probeFailed:
-                let fallback = FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent(".claude", isDirectory: true)
-                    .path
-                resolved = ClaudeConfigDirectoryResolution(path: fallback, source: .fallback, shouldCache: false)
-            }
+            return ClaudeConfigDirectoryResolution(path: path, source: .environment, shouldCache: true)
         }
 
-        if resolved.shouldCache {
-            updateState { $0.cachedResolution = resolved }
+        let fallback = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".claude", isDirectory: true)
+            .path
+        switch resolveViaShell(environment: environment, testHooks: hooks) {
+        case .resolved(let path):
+            return ClaudeConfigDirectoryResolution(path: path, source: .shell, shouldCache: true)
+        case .unset:
+            return ClaudeConfigDirectoryResolution(path: fallback, source: .fallback, shouldCache: true)
+        case .probeFailed:
+            return ClaudeConfigDirectoryResolution(path: fallback, source: .fallback, shouldCache: false)
         }
-        return resolved
     }
 
     nonisolated static func resetTestingHooks() {
         updateState {
             $0.testHooks = TestHooks.live(commandTimeout: commandTimeout)
             $0.cachedResolution = nil
+            $0.probe = nil
         }
     }
 
@@ -116,6 +151,19 @@ enum ClaudeConfigDirectoryResolver {
     nonisolated private struct State {
         var cachedResolution: ClaudeConfigDirectoryResolution?
         var testHooks = TestHooks.live(commandTimeout: commandTimeout)
+        var probe: Probe?
+    }
+
+    /// A shell probe in progress. `resolution` is written once, before `finished` lets waiters read it.
+    nonisolated private final class Probe: @unchecked Sendable {
+        let finished = DispatchGroup()
+        var resolution: ClaudeConfigDirectoryResolution?
+    }
+
+    nonisolated private enum Turn {
+        case known(ClaudeConfigDirectoryResolution)
+        case wait(Probe)
+        case probe(Probe, TestHooks)
     }
 
     nonisolated private static func currentState() -> State {
