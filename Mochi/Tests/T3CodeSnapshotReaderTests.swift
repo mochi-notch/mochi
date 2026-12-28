@@ -95,16 +95,38 @@ final class T3CodeSnapshotReaderTests: XCTestCase {
         }
     }
 
+    func testThePendingRequestIsTheOldestOne() throws {
+        let database = try Database(url)
+        try database.addThread("chat")
+        try database.run("""
+        INSERT INTO runtime_requests VALUES
+            ('a', 'chat', 'file-change', 'pending', '2026-12-07T14:36:00.000Z'),
+            ('c', 'chat', 'command', 'pending', '2026-12-07T14:35:00.000Z'),
+            ('b', 'chat', 'mcp-elicitation', 'pending', '2026-12-07T14:35:00.000Z')
+        """)
+        func pending() throws -> [String?] {
+            let chat = try XCTUnwrap(T3CodeSQLiteReader.readActiveSnapshots(databaseURL: url)?.first)
+            return [chat.pendingRequestId, chat.pendingRequestKind]
+        }
+        XCTAssertEqual(try pending(), ["b", "mcp-elicitation"])
+        try database.run("UPDATE runtime_requests SET status = 'resolved' WHERE runtime_request_id = 'b'")
+        XCTAssertEqual(try pending(), ["c", "command"])
+        try database.run("UPDATE runtime_requests SET status = 'resolved' WHERE runtime_request_id = 'c'")
+        XCTAssertEqual(try pending(), ["a", "file-change"])
+        try database.run("UPDATE runtime_requests SET status = 'resolved'")
+        XCTAssertEqual(try pending(), [nil, nil])
+    }
+
     func testOlderDatabasesAreReadWithoutTheMissingParts() throws {
         let database = try Database(url)
         try database.addThread("chat")
         try database.putTool("tool", thread: "chat", run: "run-chat", ordinal: 1, updatedAt: "u", payload: #"{"input":"ls"}"#)
         try database.run("INSERT INTO runtime_requests VALUES ('z', 'chat', 'command', 'pending', 'c'), ('a', 'chat', 'file', 'pending', 'c')")
         let reader = T3CodeSnapshotReader()
-        func check(_ step: String, tools: Int = 1) throws {
+        func check(_ step: String, tools: Int = 1, request: String = "a") throws {
             let chat = try XCTUnwrap(reader.read(databaseURL: url)?.first, step)
             XCTAssertEqual(chat.toolItems.count, tools, step)
-            XCTAssertEqual(chat.pendingRequestId, "a", step)
+            XCTAssertEqual(chat.pendingRequestId, request, step)
             XCTAssertEqual([chat], T3CodeSQLiteReader.readActiveSnapshots(databaseURL: url), step)
         }
         try check("complete")
@@ -114,12 +136,14 @@ final class T3CodeSnapshotReaderTests: XCTestCase {
         try check("a new column")
         try database.run("ALTER TABLE turn_items DROP COLUMN updated_at")
         try check("no item dates")
+        try database.run("ALTER TABLE runtime_requests DROP COLUMN created_at")
+        try check("no request dates", request: "z")
         try database.run("DROP TABLE subagents")
-        try check("no subagents")
+        try check("no subagents", request: "z")
         try database.run("DROP TABLE turn_items")
-        try check("no items", tools: 0)
+        try check("no items", tools: 0, request: "z")
         try database.run("DROP TABLE messages")
-        try check("no messages", tools: 0)
+        try check("no messages", tools: 0, request: "z")
         // Without the thread list there is nothing to go by, which must not look like an empty list.
         try database.run("DROP TABLE runs")
         XCTAssertNil(reader.read(databaseURL: url))

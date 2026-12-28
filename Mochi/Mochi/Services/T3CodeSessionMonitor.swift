@@ -136,7 +136,10 @@ nonisolated enum T3CodeSQLiteReader {
     private static let noSubagentTableJoin =
         "LEFT JOIN (SELECT NULL AS subagent_id, NULL AS status, NULL AS started_at) sa ON 0"
 
-    private static func activeThreadsQuery(subagentJoin: String) -> String {
+    // Older T3 builds may lack the date. Rows are numbered as they are added, so that order is the next best.
+    private static let requestOrders = ["rr.created_at, rr.runtime_request_id", "rr.rowid"]
+
+    private static func activeThreadsQuery(subagentJoin: String, requestOrder: String) -> String {
     """
     WITH latest_run AS (
         SELECT r1.thread_id, r1.run_id, r1.provider, r1.provider_thread_id,
@@ -147,14 +150,6 @@ nonisolated enum T3CodeSQLiteReader {
             FROM orchestration_v2_projection_runs r2
             WHERE r2.thread_id = r1.thread_id
         )
-    ),
-    pending_req AS (
-        SELECT thread_id,
-               MIN(runtime_request_id) AS runtime_request_id,
-               MIN(kind) AS kind
-        FROM orchestration_v2_projection_runtime_requests
-        WHERE status = 'pending'
-        GROUP BY thread_id
     )
     SELECT
         t.thread_id,
@@ -194,7 +189,14 @@ nonisolated enum T3CodeSQLiteReader {
             LIMIT 1
         )
     LEFT JOIN latest_run lr ON lr.thread_id = t.thread_id
-    LEFT JOIN pending_req pr ON pr.thread_id = t.thread_id
+    LEFT JOIN orchestration_v2_projection_runtime_requests pr
+        ON pr.rowid = (
+            SELECT rr.rowid
+            FROM orchestration_v2_projection_runtime_requests rr
+            WHERE rr.thread_id = t.thread_id AND rr.status = 'pending'
+            ORDER BY \(requestOrder)
+            LIMIT 1
+        )
     LEFT JOIN provider_session_runtime psr ON psr.thread_id = t.thread_id
     \(subagentJoin)
     WHERE t.deleted_at IS NULL
@@ -371,12 +373,14 @@ nonisolated enum T3CodeSQLiteReader {
         defer { connection.close() }
         sqlite3_busy_timeout(db, 100)
 
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, activeThreadsQuery(subagentJoin: subagentTableJoin), -1, &statement, nil) == SQLITE_OK
-            || sqlite3_prepare_v2(db, activeThreadsQuery(subagentJoin: noSubagentTableJoin), -1, &statement, nil) == SQLITE_OK,
-              let statement else {
-            return nil
+        let queries = [subagentTableJoin, noSubagentTableJoin].lazy.flatMap { join in
+            requestOrders.lazy.map { activeThreadsQuery(subagentJoin: join, requestOrder: $0) }
         }
+        var statement: OpaquePointer?
+        for query in queries where statement == nil {
+            sqlite3_prepare_v2(db, query, -1, &statement, nil)
+        }
+        guard let statement else { return nil }
         defer { sqlite3_finalize(statement) }
 
         var snapshots: [T3CodeThreadSnapshot] = []
@@ -696,6 +700,8 @@ final class T3CodeSessionMonitor {
         var isActiveInStore: Bool
         var emittedRunId: String?
         var emittedPhase: RunPhase
+        /// The request the session was last said to wait for.
+        var emittedRequestId: String?
         var emittedToolStatuses: [String: String]
         var emittedAssistantMessageId: String?
     }
@@ -1006,6 +1012,7 @@ final class T3CodeSessionMonitor {
                     isActiveInStore: false,
                     emittedRunId: snapshot.runId,
                     emittedPhase: .idle,
+                    emittedRequestId: nil,
                     emittedToolStatuses: Dictionary(
                         uniqueKeysWithValues: snapshot.toolItems.map { ($0.id, $0.status) }
                     ),
@@ -1078,9 +1085,17 @@ final class T3CodeSessionMonitor {
             isActiveInStore: true,
             emittedRunId: snapshot.runId,
             emittedPhase: phase,
+            emittedRequestId: snapshot.pendingRequestId,
             emittedToolStatuses: toolStatuses,
             emittedAssistantMessageId: phase == .idle ? snapshot.assistantMessageId : nil
         )
+    }
+
+    /// Whether a chat without a session has something new to show: a new run, state or request.
+    private static func isNews(_ snapshot: T3CodeThreadSnapshot, phase: RunPhase, since previous: TrackedThread) -> Bool {
+        snapshot.runId != previous.emittedRunId
+            || phase != previous.emittedPhase
+            || (phase == .waiting && snapshot.pendingRequestId != previous.emittedRequestId)
     }
 
     private func updateExistingThread(
@@ -1109,10 +1124,7 @@ final class T3CodeSessionMonitor {
         let sessionInStore = hasSessionInStore(current.sessionKey)
         if !sessionInStore {
             // Respect user dismissal or sleep retirement until a new run or active state change happens.
-            let meaningfulChange = runChanged
-                || (phase != .idle && phase != previous.emittedPhase)
-                || (previous.emittedPhase != .idle && phase == .idle)
-            guard meaningfulChange else {
+            guard Self.isNews(snapshot, phase: phase, since: previous) else {
                 current.snapshot = snapshot
                 trackedThreads[snapshot.threadId] = current
                 return
@@ -1150,6 +1162,7 @@ final class T3CodeSessionMonitor {
             updateSessionDetails(current.sessionKey, snapshot.title, prompt, mode)
         }
 
+        var hasToolEvent = false
         for item in snapshot.toolItems {
             let previousStatus = current.emittedToolStatuses[item.id]
             if previousStatus != item.status {
@@ -1162,6 +1175,7 @@ final class T3CodeSessionMonitor {
                     suppressSound: !hasCompletedInitialScan
                 )
                 current.emittedToolStatuses[item.id] = item.status
+                hasToolEvent = true
             }
         }
 
@@ -1187,6 +1201,14 @@ final class T3CodeSessionMonitor {
                 current.emittedAssistantMessageId = snapshot.assistantMessageId
             }
             current.emittedPhase = phase
+        } else if phase == .waiting, hasToolEvent || snapshot.pendingRequestId != current.emittedRequestId {
+            // A tool event shows the session as working, but T3 is still waiting. Only a new request makes a sound.
+            emitWaitingEvent(
+                snapshot: snapshot,
+                sessionKey: current.sessionKey,
+                permissionMode: mode,
+                suppressSound: !hasCompletedInitialScan || snapshot.pendingRequestId == current.emittedRequestId
+            )
         } else if phase == .idle,
                   let messageId = snapshot.assistantMessageId,
                   messageId != current.emittedAssistantMessageId,
@@ -1201,6 +1223,7 @@ final class T3CodeSessionMonitor {
             current.emittedAssistantMessageId = messageId
         }
 
+        current.emittedRequestId = snapshot.pendingRequestId
         current.snapshot = snapshot
         trackedThreads[snapshot.threadId] = current
     }

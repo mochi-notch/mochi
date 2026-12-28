@@ -149,6 +149,67 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertGreaterThan(checks.withLock { $0 }, before)
     }
 
+    func testAChatKeepsWaitingUntilNoRequestIsLeft() throws {
+        let store = SessionStore.shared
+        let key = ProviderSessionKey(provider: .gemini, rawSessionId: "t3:chat")
+        defer { store.dismissSession(key) }
+        var events: [HookEvent] = []
+        let monitor = Self.monitor(emitEvent: { events.append($0); _ = store.process($0) })
+        func show(request: String?, kind: String? = "command", tools: [(String, String)] = []) {
+            events.removeAll()
+            monitor.applyPollResult(serverRunning: true, snapshots: [Self.thread(
+                request: request, kind: request == nil ? nil : kind,
+                tools: tools.map {
+                    T3CodeToolItemSnapshot(id: $0.0, type: "command_execution", status: $0.1, toolName: "Bash", toolInput: [:])
+                }
+            )])
+        }
+
+        show(request: nil)
+        show(request: "first")
+        let session = try XCTUnwrap(store.session(for: key))
+        XCTAssertEqual(session.task, .waiting)
+        XCTAssertEqual(events.map(\.event), [.permissionRequest])
+        XCTAssertFalse(events[0].suppressNotificationSound)
+
+        show(request: "first")
+        XCTAssertTrue(events.isEmpty)
+
+        // Tools that start or finish meanwhile don't answer the request, and it doesn't sound again.
+        for status in ["running", "completed"] {
+            show(request: "first", tools: [("tool", status)])
+            XCTAssertEqual(session.task, .waiting)
+            XCTAssertFalse(session.isProcessing)
+            XCTAssertEqual(events.last?.event, .permissionRequest)
+            XCTAssertEqual(events.last?.suppressNotificationSound, true)
+        }
+
+        show(request: "second", kind: "file-change", tools: [("tool", "completed")])
+        XCTAssertEqual(events.map(\.event), [.permissionRequest])
+        XCTAssertEqual(events[0].toolUseId, "second")
+        XCTAssertEqual(events[0].tool, "file-change")
+        XCTAssertFalse(events[0].suppressNotificationSound)
+        XCTAssertTrue(events[0].isWaitingForProviderAction)
+        XCTAssertTrue(session.pendingQuestions.isEmpty)
+
+        show(request: nil, tools: [("tool", "completed")])
+        XCTAssertEqual(session.task, .working)
+        XCTAssertTrue(session.isProcessing)
+    }
+
+    func testANewRequestBringsBackADismissedChat() {
+        var events: [HookEvent] = []
+        var isInStore = true
+        let monitor = Self.monitor(hasSessionInStore: { _ in isInStore }, emitEvent: { events.append($0) })
+        monitor.applyPollResult(serverRunning: true, snapshots: [Self.thread(request: "first", kind: "command")])
+        isInStore = false
+        events.removeAll()
+        monitor.applyPollResult(serverRunning: true, snapshots: [Self.thread(request: "first", kind: "command")])
+        XCTAssertTrue(events.isEmpty)
+        monitor.applyPollResult(serverRunning: true, snapshots: [Self.thread(request: "second", kind: "command")])
+        XCTAssertEqual(events.map(\.event), [.permissionRequest])
+    }
+
     func testSQLiteReaderReadsActiveThreadsToolsAndRequests() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -576,6 +637,36 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         hook(hookedChild, .stop, "waiting_for_input")
         monitor.reconcile(snapshots: [chat])
         XCTAssertNil(store.session(for: hookedChild))
+    }
+
+    private static func monitor(
+        hasSessionInStore: @escaping @MainActor (ProviderSessionKey) -> Bool = { SessionStore.shared.session(for: $0) != nil },
+        emitEvent: @escaping @MainActor (HookEvent) -> Void
+    ) -> T3CodeSessionMonitor {
+        T3CodeSessionMonitor(
+            homeURL: URL(fileURLWithPath: "/var/empty"),
+            hooksEnabled: { _ in true },
+            activeHookSessionIDs: { [:] },
+            sleepRetirementAge: { nil },
+            hasSessionInStore: hasSessionInStore,
+            emitEvent: emitEvent,
+            readSnapshots: { _ in nil },
+            codexHomeForInstance: { _ in nil }
+        )
+    }
+
+    private static func thread(
+        request: String? = nil,
+        kind: String? = nil,
+        tools: [T3CodeToolItemSnapshot] = []
+    ) -> T3CodeThreadSnapshot {
+        T3CodeThreadSnapshot(
+            threadId: "chat", nativeThreadId: nil, provider: .gemini, title: "Chat", cwd: "/tmp/app",
+            runtimeMode: nil, interactionMode: nil, providerSessionStatus: "ready", runId: "run-1",
+            runStatus: "running", runRequestedAt: Date(), runStartedAt: Date(), runCompletedAt: nil,
+            pendingRequestId: request, pendingRequestKind: kind, userPrompt: "Go", assistantMessageId: nil,
+            assistantMessage: nil, toolItems: tools, updatedAt: Date()
+        )
     }
 
     private static func createFixtureDatabase(at url: URL) throws {
