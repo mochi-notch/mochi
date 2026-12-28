@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Mochi
 
@@ -174,5 +175,19 @@ final class HeaderSpriteTests: XCTestCase {
         XCTAssertEqual(layer.contentsRect.minX, 0)
         XCTAssertEqual(layer.position, CGPoint(x: 16, y: 16))
         view.stop()
+    }
+
+    func testMascotStillTakesClicksForItsSession() throws {
+        let host = NSHostingView(rootView: SessionSpriteView(state: .init(task: .working), isPrimarySprite: true)
+            .contextMenu { Button("Timer") {} })
+        host.frame = NSRect(x: 0, y: 0, width: 32, height: 32)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.alphaValue = 0.01
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let click = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: CGPoint(x: 16, y: 16), modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        XCTAssertEqual(host.menu(for: click)?.items.map(\.title), ["Timer"])
     }
 }

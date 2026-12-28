@@ -66,6 +66,8 @@ struct SessionSpriteView: View {
                     reduceMotion: reduceMotion, paused: isAnimationPaused
                 )
                 .frame(width: 32, height: 32)
+                // The layer view takes no clicks itself; this keeps the mascot's click and right-click working.
+                .contentShape(Rectangle())
             } else {
                 petSprite(state: state, custom: custom, emblem: emblem)
             }
