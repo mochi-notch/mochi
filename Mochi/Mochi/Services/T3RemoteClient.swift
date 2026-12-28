@@ -108,7 +108,7 @@ nonisolated struct T3RemoteClient: Sendable {
         return renewed
     }
 
-    func threads(on server: T3RemoteServer, now: Date = Date()) async throws -> [T3RemoteThread] {
+    func threads(on server: T3RemoteServer, now: Date = Date()) async throws -> T3RemoteThreadList {
         let key = try P256.Signing.PrivateKey(rawRepresentation: server.key)
         let url = server.address.appending(path: "api/orchestration/shell")
         // Leaves out finished subagents and old settled threads, which Mochi would not show.
@@ -123,7 +123,12 @@ nonisolated struct T3RemoteClient: Sendable {
             forHTTPHeaderField: "DPoP"
         )
         let snapshot: Snapshot = try await decoded(request)
-        return snapshot.threads.compactMap(\.value)
+        let unreadable = snapshot.threads.filter { $0.value == nil }
+        return T3RemoteThreadList(
+            threads: snapshot.threads.compactMap(\.value),
+            unreadableIDs: Set(unreadable.compactMap(\.id)),
+            hasUnknownThreads: unreadable.contains { $0.id == nil }
+        )
     }
 
     // MARK: Requests
@@ -141,8 +146,15 @@ nonisolated struct T3RemoteClient: Sendable {
     private struct Snapshot: Decodable {
         /// One thread Mochi can't read must not hide the others.
         struct Element: Decodable {
+            private struct Identity: Decodable { let id: String }
+
             let value: T3RemoteThread?
-            init(from decoder: Decoder) throws { value = try? T3RemoteThread(from: decoder) }
+            let id: String?
+
+            init(from decoder: Decoder) throws {
+                value = try? T3RemoteThread(from: decoder)
+                id = value?.id ?? (try? Identity(from: decoder))?.id
+            }
         }
         let threads: [Element]
     }
@@ -253,6 +265,14 @@ nonisolated struct T3RemoteClient: Sendable {
     private static let defaultSend: Send = { try await session.data(for: $0) }
 }
 
+/// A server's threads, and which ones it listed in a way Mochi can't read.
+nonisolated struct T3RemoteThreadList: Sendable {
+    let threads: [T3RemoteThread]
+    let unreadableIDs: Set<String>
+    /// Some of them didn't even have an ID.
+    let hasUnknownThreads: Bool
+}
+
 /// The parts of T3 Code's thread summary Mochi shows.
 nonisolated struct T3RemoteThread: Decodable, Equatable, Sendable {
     struct Lineage: Decodable, Equatable, Sendable {
@@ -306,7 +326,7 @@ nonisolated struct T3RemoteThread: Decodable, Equatable, Sendable {
     let archivedAt: String?
     let updatedAt: String?
 
-    private static let liveStatuses: Set<String> = ["preparing", "queued", "starting", "running", "waiting"]
+    private static let liveStatuses: Set<String> = ["preparing", "queued", "starting", "pending", "running", "waiting"]
 
     /// Working for another chat, on the same machine or on the one that handed it over.
     var isSubagent: Bool { lineage.relationshipToParent == "subagent" || delegatedFrom != nil }

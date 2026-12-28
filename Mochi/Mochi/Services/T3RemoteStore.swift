@@ -49,6 +49,8 @@ final class T3RemoteStore {
     @ObservationIgnored private var monitors: [String: T3CodeSessionMonitor] = [:]
     @ObservationIgnored private var pollTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var lastReached: [String: Date] = [:]
+    /// Each server's threads as last read, for when it lists one Mochi can't read.
+    @ObservationIgnored private var lastThreads: [String: [String: (thread: T3RemoteThread, readAt: Date)]] = [:]
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var hasLoaded = false
     @ObservationIgnored private let pollsAutomatically: Bool
@@ -123,6 +125,7 @@ final class T3RemoteStore {
         servers.removeAll { $0.id == id }
         statuses[id] = nil
         lastReached[id] = nil
+        lastThreads[id] = nil
         monitors.removeValue(forKey: id)?.applyPollResult(serverRunning: false, snapshots: nil)
         save()
     }
@@ -151,17 +154,17 @@ final class T3RemoteStore {
                 server = renewed
                 hasRenewed = true
             }
-            let all: [T3RemoteThread]
+            let list: T3RemoteThreadList
             do {
-                all = try await client.threads(on: server, now: now())
+                list = try await client.threads(on: server, now: now())
             } catch T3RemoteError.notAuthorized where !hasRenewed {
                 // The token may have run out on the way, or by the server's clock. Only a refused renewal is final.
                 guard let renewed = try await renew(server) else { return nil }
                 server = renewed
-                all = try await client.threads(on: server, now: now())
+                list = try await client.threads(on: server, now: now())
             }
-            let threads = all.filter(\.isShown)
             guard !Task.isCancelled, servers.contains(where: { $0.id == id }) else { return nil }
+            let threads = addingUnreadable(to: list, from: id).filter(\.isShown)
             statuses[id] = .connected
             lastReached[id] = now()
             show(threads, from: server)
@@ -191,7 +194,24 @@ final class T3RemoteStore {
         return Task.isCancelled ? nil : renewed
     }
 
+    /// A thread the server still lists hasn't ended, so one that can't be read stays as it was.
+    private func addingUnreadable(to list: T3RemoteThreadList, from id: String) -> [T3RemoteThread] {
+        let now = now()
+        var known = Dictionary(list.threads.map { ($0.id, (thread: $0, readAt: now)) }, uniquingKeysWith: { $1 })
+        var kept: [T3RemoteThread] = []
+        for (threadId, last) in lastThreads[id] ?? [:] where known[threadId] == nil {
+            // Without an ID it could be any missing thread, so those only get a short grace.
+            guard list.unreadableIDs.contains(threadId)
+                || (list.hasUnknownThreads && now.timeIntervalSince(last.readAt) < Self.outageGrace) else { continue }
+            known[threadId] = last
+            kept.append(last.thread)
+        }
+        lastThreads[id] = known
+        return list.threads + kept
+    }
+
     private func hideThreads(of id: String) {
+        lastThreads[id] = nil
         monitors[id]?.applyPollResult(serverRunning: false, snapshots: nil)
     }
 

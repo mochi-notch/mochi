@@ -65,8 +65,53 @@ final class T3RemoteTests: XCTestCase {
         let server = FakeServer()
         server.threads = [["id": "broken"], Self.thread("chat")]
         let paired = try await server.client.pair(address: Self.address, code: "CODE")
-        let threads = try await server.client.threads(on: paired)
-        XCTAssertEqual(threads.map(\.id), ["chat"])
+        let list = try await server.client.threads(on: paired)
+        XCTAssertEqual(list.threads.map(\.id), ["chat"])
+        XCTAssertEqual(list.unreadableIDs, ["broken"])
+        XCTAssertFalse(list.hasUnknownThreads)
+    }
+
+    func testAThreadThatBecomesUnreadableStaysUntilTheServerDropsIt() async throws {
+        let server = FakeServer()
+        server.threads = [Self.thread("chat"), Self.thread("other")]
+        let clock = Clock()
+        let remote = makeStore(server, now: { clock.now })
+        try await remote.connect(linkText: "CODE", addressText: "http://127.0.0.1:3773")
+        defer { remote.stop() }
+        _ = await remote.refresh("env-1")
+        let key = ProviderSessionKey(provider: .claude, rawSessionId: "t3:remote:env-1:chat")
+        let chat = try XCTUnwrap(SessionStore.shared.session(for: key))
+
+        server.threads = [["id": "chat", "title": 5], Self.thread("other")]
+        for _ in 0..<2 {
+            clock.now += T3RemoteStore.outageGrace
+            _ = await remote.refresh("env-1")
+            XCTAssertTrue(SessionStore.shared.session(for: key) === chat)
+            XCTAssertTrue(chat.isProcessing)
+        }
+
+        server.threads = [Self.thread("other")]
+        _ = await remote.refresh("env-1")
+        XCTAssertNil(SessionStore.shared.session(for: key))
+        XCTAssertEqual(SessionStore.shared.sessions.count, 1)
+    }
+
+    func testAnUnreadableThreadWithoutAnIDKeepsMissingOnesForAShortWhile() async throws {
+        let server = FakeServer()
+        server.threads = [Self.thread("chat")]
+        let clock = Clock()
+        let remote = makeStore(server, now: { clock.now })
+        try await remote.connect(linkText: "CODE", addressText: "http://127.0.0.1:3773")
+        defer { remote.stop() }
+        _ = await remote.refresh("env-1")
+
+        server.threads = [["title": "no ID"]]
+        clock.now += T3RemoteStore.outageGrace / 2
+        _ = await remote.refresh("env-1")
+        XCTAssertEqual(SessionStore.shared.sessions.count, 1)
+        clock.now += T3RemoteStore.outageGrace / 2
+        _ = await remote.refresh("env-1")
+        XCTAssertTrue(SessionStore.shared.sessions.isEmpty)
     }
 
     func testOnlyChatsAndWorkingSubagentsAreShown() throws {
@@ -75,6 +120,7 @@ final class T3RemoteTests: XCTestCase {
         XCTAssertTrue(try isShown([:]))
         XCTAssertTrue(try isShown(["status": "completed"]))
         XCTAssertTrue(try isShown(subagent))
+        XCTAssertTrue(try isShown(subagent.merging(["status": "pending"]) { $1 }))
         XCTAssertFalse(try isShown(subagent.merging(["status": "completed"]) { $1 }))
         XCTAssertFalse(try isShown(["settledOverride": "settled", "status": "completed"]))
         XCTAssertFalse(try isShown(["archivedAt": "2026-12-25T04:00:00.000Z"]))
