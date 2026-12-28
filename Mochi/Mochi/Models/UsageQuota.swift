@@ -20,7 +20,7 @@ nonisolated struct UsageResponse: Decodable {
     var modelWeekly: (name: String, period: QuotaPeriod)? {
         if let entry = limits?.first(where: { $0.kind == "weekly_scoped" && $0.scope?.model != nil }) {
             let name = entry.scope?.model?.displayName ?? String(localized: "Model")
-            return (name, QuotaPeriod(utilization: entry.percent, resetsAt: entry.resetsAt))
+            return (name, entry.period)
         }
         if let sevenDayOpus {
             return ("Opus", sevenDayOpus)
@@ -34,8 +34,7 @@ nonisolated struct UsageResponse: Decodable {
 
 nonisolated struct UsageLimitEntry: Decodable {
     let kind: String
-    let percent: Double
-    let resetsAt: String?
+    let period: QuotaPeriod
     let scope: Scope?
 
     struct Scope: Decodable {
@@ -56,6 +55,15 @@ nonisolated struct UsageLimitEntry: Decodable {
         case resetsAt = "resets_at"
         case scope
     }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try values.decode(String.self, forKey: .kind)
+        let percent = try values.decode(Double.self, forKey: .percent)
+        let resetsAt = try values.decodeIfPresent(String.self, forKey: .resetsAt)
+        period = QuotaPeriod(utilization: percent, resetsAt: resetsAt)
+        scope = try values.decodeIfPresent(Scope.self, forKey: .scope)
+    }
 }
 
 nonisolated struct ExtraUsage: Codable, Equatable {
@@ -75,19 +83,29 @@ nonisolated struct ExtraUsage: Codable, Equatable {
 nonisolated struct QuotaPeriod: Codable, Equatable, Sendable {
     let utilization: Double
     let resetsAt: String?
+    let resetDate: Date?
 
     enum CodingKeys: String, CodingKey {
         case utilization
         case resetsAt = "resets_at"
     }
 
-    var usagePercentage: Int {
-        Int(utilization.rounded())
+    init(utilization: Double, resetsAt: String?) {
+        self.utilization = utilization
+        self.resetsAt = resetsAt
+        self.resetDate = resetsAt.flatMap { ISO8601Timestamps.date(from: $0) }
     }
 
-    var resetDate: Date? {
-        guard let resetsAt else { return nil }
-        return ISO8601Timestamps.date(from: resetsAt)
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            utilization: values.decode(Double.self, forKey: .utilization),
+            resetsAt: values.decodeIfPresent(String.self, forKey: .resetsAt)
+        )
+    }
+
+    var usagePercentage: Int {
+        Int(utilization.rounded())
     }
 
     var isExpired: Bool {
@@ -114,7 +132,9 @@ nonisolated struct QuotaPeriod: Codable, Equatable, Sendable {
 
 extension QuotaPeriod {
     nonisolated init(utilization: Double, resetDate: Date?) {
-        self.utilization = utilization
-        self.resetsAt = resetDate.map { ISO8601Timestamps.fractional.string(from: $0) }
+        self.init(
+            utilization: utilization,
+            resetsAt: resetDate.map { ISO8601Timestamps.fractional.string(from: $0) }
+        )
     }
 }

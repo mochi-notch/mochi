@@ -3,6 +3,40 @@ import XCTest
 @testable import Mochi
 
 final class UsageBarViewTests: XCTestCase {
+    func testQuotaDatePreservesItsRawJSONAndHandlesInvalidDates() throws {
+        let decoder = JSONDecoder()
+        let timestamp = "2040-06-01T12:00:00+00:00"
+        let input = Data(#"{"utilization":42,"resets_at":"\#(timestamp)"}"#.utf8)
+        let quota = try decoder.decode(QuotaPeriod.self, from: input)
+        XCTAssertEqual(quota.resetsAt, timestamp)
+        XCTAssertEqual(quota.resetDate, ISO8601Timestamps.date(from: timestamp))
+        XCTAssertFalse(quota.isExpired)
+        XCTAssertNotNil(quota.formattedResetTime)
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(quota)) as? [String: Any])
+        XCTAssertEqual(Set(encoded.keys), ["utilization", "resets_at"])
+        XCTAssertEqual(encoded["resets_at"] as? String, timestamp)
+
+        let invalid = QuotaPeriod(utilization: 42, resetsAt: "invalid")
+        XCTAssertTrue(invalid.isExpired)
+        XCTAssertNil(invalid.formattedResetTime)
+        XCTAssertEqual(try decoder.decode(QuotaPeriod.self, from: JSONEncoder().encode(invalid)), invalid)
+        XCTAssertNil(try decoder.decode(QuotaPeriod.self, from: Data(#"{"utilization":42}"#.utf8)).resetDate)
+    }
+
+    func testScopedQuotaRetainsItsResetDateAndExpires() throws {
+        let input = Data(#"""
+        {"limits":[{"kind":"weekly_scoped","percent":24,"resets_at":"2024-06-01T12:00:00.125Z",
+                    "scope":{"model":{"display_name":"Example Model"}}}]}
+        """#.utf8)
+        let response = try JSONDecoder().decode(UsageResponse.self, from: input)
+        let quota = try XCTUnwrap(response.modelWeekly)
+        XCTAssertEqual(quota.name, "Example Model")
+        XCTAssertEqual(quota.period.utilization, 24)
+        XCTAssertNotNil(quota.period.resetDate)
+        XCTAssertTrue(quota.period.isExpired)
+        XCTAssertNil(quota.period.formattedResetTime)
+    }
+
     func testUnlimitedLabelRequiresExplicitFlagAndNoQuota() {
         let quota = QuotaPeriod(utilization: 42, resetDate: Date(timeIntervalSinceNow: 3_600))
         for (usage, unlimited, expected) in [(nil, true, true), (quota, true, false), (quota, false, false), (nil, false, false)] as [(QuotaPeriod?, Bool, Bool)] {
