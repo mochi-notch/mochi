@@ -420,7 +420,7 @@ final class MusicService: ObservableObject {
 
     /// Reads the full current state from one player. Does nothing if it is off or not running.
     func refresh(_ source: MusicSource) async {
-        guard enabledSources.contains(source) else { return }
+        guard !Task.isCancelled, enabledSources.contains(source) else { return }
         refreshGeneration &+= 1
         let requestGeneration = refreshGeneration
         let requestRevision = playbackRevision
@@ -433,7 +433,7 @@ final class MusicService: ObservableObject {
             return
         }
         guard let output = await executeScript(Self.refreshScript(for: source)),
-              enabledSources.contains(source),
+              !Task.isCancelled, enabledSources.contains(source),
               requestGeneration == refreshGeneration,
               requestRevision == playbackRevision else { return }
         switch Self.parseRefresh(output, source: source) {

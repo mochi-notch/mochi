@@ -20,13 +20,17 @@ nonisolated enum LyricsPresentation {
 struct LyricsColumnView: View {
     @ObservedObject var music: MusicService = .shared
     @ObservedObject var lyrics: LyricsService = .shared
+    @Environment(\.isAnimationPaused) private var isAnimationPaused
 
     var body: some View {
         Group {
             switch lyrics.state {
             case .synced(let lines):
+                let shouldSync = music.isPlaying && !isAnimationPaused
                 SyncedLyricsView(lines: lines)
-                    .task(id: music.isPlaying) { await keepPositionInSync() }
+                    .task(id: shouldSync) {
+                        await Self.keepPositionInSync(music: music, isAnimationPaused: isAnimationPaused)
+                    }
             case .plain(let lines):
                 PlainLyricsView(lines: lines)
             case .loading:
@@ -42,13 +46,19 @@ struct LyricsColumnView: View {
 
     /// The position the player's notification gave drifts over a song; reading it again every few
     /// seconds keeps the highlight on the word being sung.
-    private func keepPositionInSync() async {
-        guard music.isPlaying else { return }
-        await music.refresh()
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled, music.isPlaying else { return }
+    static func keepPositionInSync(
+        music: MusicService,
+        isAnimationPaused: Bool,
+        sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) async {
+        guard !isAnimationPaused else { return }
+        while !Task.isCancelled, music.isPlaying {
             await music.refresh()
+            do {
+                try await sleep(.seconds(5))
+            } catch {
+                return
+            }
         }
     }
 }

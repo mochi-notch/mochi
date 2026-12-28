@@ -298,6 +298,29 @@ final class MusicActiveSourceTests: XCTestCase {
         XCTAssertNil(service.track)
     }
 
+    func testLyricsSynchronizeOnReturnThenWaitFiveSecondsBetweenReads() async {
+        let log = ScriptLog()
+        let service = makeService(log: log)
+        let track = MusicTrack(id: "spotify:track:abc", title: "T", artist: "A", album: "B",
+                               durationSeconds: 100, source: .spotify)
+        service.updateTrack(track, playing: true)
+
+        await LyricsColumnView.keepPositionInSync(music: service, isAnimationPaused: true) { _ in
+            XCTFail("Paused lyrics should not schedule another read")
+            throw CancellationError()
+        }
+        XCTAssertTrue(log.all.isEmpty)
+
+        var waits = 0
+        await LyricsColumnView.keepPositionInSync(music: service, isAnimationPaused: false) { length in
+            waits += 1
+            XCTAssertEqual(length, .seconds(5))
+            XCTAssertEqual(log.all.count, waits, "Read the position before starting the wait")
+            if waits == 2 { throw CancellationError() }
+        }
+        XCTAssertEqual(log.all, Array(repeating: MusicService.refreshScript(for: .spotify), count: 2))
+    }
+
     func testEnablingAPlayerStartsTheServiceWhenEveryPlayerWasOff() async {
         let defaults = makeDefaults()
         for source in MusicSource.allCases { defaults.set(false, forKey: source.integrationEnabledKey) }
