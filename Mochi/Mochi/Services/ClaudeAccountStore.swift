@@ -72,8 +72,8 @@ final class ClaudeAccountStore {
 
     func refreshForSettings() {
         // The launch scan will publish the accounts once the shell has answered.
-        // Scanning a guessed default can start polling the wrong login.
-        guard ClaudeConfigDirectoryResolver.knownResolution != nil else { return }
+        // Scanning a guessed default before that can start polling the wrong login.
+        guard ClaudeConfigDirectoryResolver.knownResolution != nil || !accounts.isEmpty else { return }
         refresh()
     }
 

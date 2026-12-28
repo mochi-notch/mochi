@@ -165,6 +165,25 @@ final class ClaudeAccountStoreTests: XCTestCase {
         XCTAssertEqual(published.count, 2)
     }
 
+    func testOpeningSettingsStillRescansWhenTheLoginShellNeverAnswered() async throws {
+        try makeAccount(".claude")
+        ClaudeConfigDirectoryResolver.resetTestingHooks()
+        defer { ClaudeConfigDirectoryResolver.resetTestingHooks() }
+        ClaudeConfigDirectoryResolver.testHooks = .init(
+            environment: { ["SHELL": "/mock/zsh"] },
+            isExecutableFile: { _ in true },
+            runProcess: { _, _, _ in nil }
+        )
+        _ = ClaudeConfigDirectoryResolver.resolve()
+        XCTAssertNil(ClaudeConfigDirectoryResolver.knownResolution)
+        let store = makeStore()
+        try makeAccount(".claude-new")
+
+        store.refreshForSettings()
+
+        XCTAssertTrue(store.accounts.contains { $0.directory.lastPathComponent == ".claude-new" })
+    }
+
     func testBackgroundRefreshListsTheAccountsRunningMochi() async throws {
         try makeAccount(".claude")
         try makeAccount(Self.accountRunningMochi)
