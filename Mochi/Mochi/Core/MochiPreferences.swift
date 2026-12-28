@@ -1,8 +1,6 @@
 import Foundation
 import Observation
 
-/// Settings added for the personal build: hover timing, what the closed notch shows,
-/// haptics, full-screen hiding, the volume keys, the calendar and glass strength.
 /// Each reads with its default when unset, so @AppStorage defaults in views must match.
 nonisolated enum MochiPreferences {
     // MARK: Hover timing
@@ -108,10 +106,6 @@ nonisolated enum MochiPreferences {
         defaults.object(forKey: key) as? Bool ?? value
     }
 
-    static func glassStrength(in defaults: UserDefaults = .standard) -> Double {
-        min(1, max(0, defaults.object(forKey: glassStrengthKey) as? Double ?? defaultGlassStrength))
-    }
-
     static func hiddenCalendarIDs(in defaults: UserDefaults = .standard) -> Set<String> {
         Set(defaults.stringArray(forKey: hiddenCalendarIDsKey) ?? [])
     }
@@ -133,7 +127,6 @@ nonisolated enum MochiPreferences {
 
 /// Whether an agent is connected: installed on this Mac and switched on in Settings › Providers.
 /// Anything for a provider that isn't connected stays out of the notch.
-@MainActor
 enum ProviderVisibility {
     private static var availability: [AgentProvider: Bool] = [:]
     /// Claude's last answer, shown again while a new one is on its way.

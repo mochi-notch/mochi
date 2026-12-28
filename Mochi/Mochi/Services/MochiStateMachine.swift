@@ -312,10 +312,10 @@ final class MochiStateMachine {
 
     private func applyReplyUsage(_ result: ParseResult, for sessionKey: ProviderSessionKey) {
         if let isFastMode = result.isFastMode {
-            sessionStore.updateFastMode(isFastMode, for: sessionKey)
+            sessionStore.session(for: sessionKey)?.updateFastMode(isFastMode)
         }
         if let contextTokens = result.contextTokens {
-            sessionStore.updateContextTokens(contextTokens, peak: result.peakContextTokens, for: sessionKey)
+            sessionStore.session(for: sessionKey)?.updateContextTokens(contextTokens, peak: result.peakContextTokens)
         }
     }
 

@@ -3,7 +3,6 @@ import os.log
 
 private let logger = Logger(subsystem: "com.mktaher.mochi", category: "EmotionState")
 
-@MainActor
 @Observable
 final class EmotionState {
     private(set) var currentEmotion: MochiEmotion = .neutral
@@ -29,8 +28,6 @@ final class EmotionState {
             .map { "\($0.key.rawValue): \(String(format: "%.2f", $0.value))" }
             .joined(separator: ", ")
     }
-
-    init() {}
 
     nonisolated deinit {}
 

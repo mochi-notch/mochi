@@ -54,7 +54,6 @@ struct CalendarTabView: View {
         let cells = MonthGrid.cells(for: month, weekStartsOnMonday: weekStartsOnMonday, calendar: calendar)
         let eventDays = calendarService.daysWithEvents(inMonthOf: month, calendar: calendar)
         let isTodaySelected = calendar.isDateInToday(selectedDay)
-        let _ = calendarService.revision
         let _ = showAllDay
         let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
         return VStack(alignment: .leading, spacing: 6 * panelScale) {
@@ -149,8 +148,6 @@ struct CalendarTabView: View {
 
     private var dayEvents: some View {
         let events = calendarService.events(on: selectedDay, calendar: calendar)
-        let _ = calendarService.revision
-        let _ = showAllDay
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(dayTitle)

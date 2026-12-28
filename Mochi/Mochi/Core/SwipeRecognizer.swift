@@ -55,9 +55,6 @@ nonisolated struct SwipeRecognizer {
         }
     }
 
-    /// True once this gesture has produced a swipe, until it ends.
-    var hasFiredInCurrentGesture: Bool { hasFired }
-
     mutating func feed(_ event: NSEvent) -> Swipe? {
         guard event.hasPreciseScrollingDeltas else { return nil }
         return feed(

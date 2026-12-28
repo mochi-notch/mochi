@@ -109,8 +109,6 @@ struct NotchContentView: View {
     @State private var usageDetailProvider: AgentProvider?
     @State private var usageDetailClaudeAccountId: String?
     @State private var showingSessionActivity = false
-    // Sound pickers also write this key, so read it live rather than caching it at launch.
-    @AppStorage(AppSettings.isMutedKey) private var isMuted = false
     @State private var isActivityCollapsed = false
     @AppStorage(AppSettings.showGrassIslandKey) private var showGrassIsland = true
     @State private var hoveredSessionId: String?
@@ -513,10 +511,6 @@ struct NotchContentView: View {
         notchSize.height * panelScale + expandedPanelHeight * panelScale + 12
     }
 
-    private var hasPendingAgentQuestion: Bool {
-        pendingAnswerSession != nil
-    }
-
     /// The session that has waited longest for an answer, if any.
     private var pendingAnswerSession: SessionData? {
         sessionStore.approvalQueue.first
@@ -837,8 +831,6 @@ struct NotchContentView: View {
                 showingFullPlayer = false
                 approvalPeekSessionId = nil
                 openedForApproval = false
-            }
-            if !expanded {
                 showingSessionActivity = false
                 showingUsageDetail = false
                 usageDetailProvider = nil
@@ -1500,11 +1492,6 @@ struct NotchContentView: View {
 
     private func makePanelKey() {
         NSApp.windows.first(where: { $0 is NotchPanel })?.makeKey()
-    }
-
-    private func toggleMute() {
-        haptics.playToggle()
-        AppSettings.toggleMute()
     }
 }
 

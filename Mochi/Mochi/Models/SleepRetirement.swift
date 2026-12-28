@@ -53,22 +53,4 @@ enum SleepRetirement: String, CaseIterable, Identifiable {
         case .never: String(localized: "Never")
         }
     }
-
-    /// The label that fits a chip in the settings row.
-    var shortName: String {
-        switch self {
-        case .oneMinute: String(localized: "1m")
-        case .twoMinutes: String(localized: "2m")
-        case .fiveMinutes: String(localized: "5m")
-        case .tenMinutes: String(localized: "10m")
-        case .fifteenMinutes: String(localized: "15m")
-        case .thirtyMinutes: String(localized: "30m")
-        case .oneHour: String(localized: "1h")
-        case .twoHours: String(localized: "2h")
-        case .fiveHours: String(localized: "5h")
-        case .twelveHours: String(localized: "12h")
-        case .oneDay: String(localized: "24h")
-        case .never: String(localized: "Off")
-        }
-    }
 }

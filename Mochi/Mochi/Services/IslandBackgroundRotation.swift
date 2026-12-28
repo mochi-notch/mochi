@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 
-@MainActor
 @Observable
 final class IslandBackgroundRotation {
     static let shared = IslandBackgroundRotation()

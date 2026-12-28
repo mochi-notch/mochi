@@ -21,9 +21,6 @@ final class FullScreenMonitor {
                 MainActor.assumeIsolated { self?.scheduleCheck() }
             })
         }
-        observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.update() }
-        })
         update()
     }
 

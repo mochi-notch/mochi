@@ -43,7 +43,6 @@ struct DailyTask: Identifiable, Codable, Equatable {
     }
 }
 
-@MainActor
 final class DailyTaskStore: ObservableObject {
     // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
     nonisolated deinit {}

@@ -27,7 +27,7 @@ struct ClaudeProviderAdapter: AgentProviderAdapter {
     }
 
     nonisolated func normalize(_ envelope: AgentHookEnvelope) -> HookEvent? {
-        guard let event = NormalizedAgentEvent.claudeEvent(named: envelope.event) else {
+        guard let event = NormalizedAgentEvent(rawValue: envelope.event) else {
             return nil
         }
         let prompt = UserPromptContentParser.parse(

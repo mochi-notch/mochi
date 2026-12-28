@@ -21,7 +21,6 @@ struct PendingQuestion {
     }
 }
 
-@MainActor
 @Observable
 final class SessionData: Identifiable {
     let id: String
@@ -295,10 +294,6 @@ final class SessionData: Identifiable {
               isProcessing,
               let signal = codexCompactionSignal,
               signal.tokenLimitReached else {
-            return false
-        }
-
-        if let promptSubmitTime, signal.observedAt < promptSubmitTime {
             return false
         }
 
@@ -622,10 +617,6 @@ final class SessionData: Identifiable {
     func hasBeenInactive(for duration: TimeInterval, now: Date) -> Bool {
         guard !isProcessing, pendingQuestions.isEmpty, task == .idle || task == .sleeping else { return false }
         return now.timeIntervalSince(inactiveSince ?? lastActivity) >= duration
-    }
-
-    func hasSlept(for duration: TimeInterval, now: Date) -> Bool {
-        task == .sleeping && now.timeIntervalSince(lastActivity) >= duration
     }
 
     func endSession() {

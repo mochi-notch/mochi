@@ -49,10 +49,6 @@ enum SpriteMirrorPolicy {
     }
 
     static func timedInterval(seed: String, range: ClosedRange<UInt64>) -> TimeInterval {
-        guard range.lowerBound < range.upperBound else {
-            return TimeInterval(range.lowerBound)
-        }
-
         let spread = range.upperBound - range.lowerBound
         let divisor = spread == UInt64.max ? UInt64.max : spread + 1
         return TimeInterval(range.lowerBound + (hash(seed) % divisor))

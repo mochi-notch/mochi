@@ -218,7 +218,6 @@ nonisolated final class VolumeKeyTapThread: @unchecked Sendable {
     let gate: VolumeKeyGate
     private(set) var tap: CFMachPort?
     private var runLoop: CFRunLoop?
-    private var thread: Thread?
 
     private init(gate: VolumeKeyGate) {
         self.gate = gate
@@ -251,7 +250,6 @@ nonisolated final class VolumeKeyTapThread: @unchecked Sendable {
         }
         thread.name = "com.mktaher.mochi.volume-key-tap"
         thread.qualityOfService = .userInteractive
-        owner.thread = thread
         thread.start()
         ready.wait()
         return owner
@@ -265,7 +263,6 @@ nonisolated final class VolumeKeyTapThread: @unchecked Sendable {
         if let runLoop { CFRunLoopStop(runLoop) }
         tap = nil
         runLoop = nil
-        thread = nil
     }
 }
 

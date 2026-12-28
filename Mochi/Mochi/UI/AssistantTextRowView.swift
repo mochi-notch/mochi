@@ -1,10 +1,3 @@
-//
-//  AssistantTextRowView.swift
-//  mochi
-//
-//  Displays assistant text messages as bullet-pointed items in the activity panel.
-//
-
 import SwiftUI
 
 struct AssistantTextRowView: View {
@@ -71,12 +64,10 @@ struct AssistantTextRowView: View {
     private var truncatedText: String {
         var text = cleanedText
 
-        // Truncate at first newline if present
         if let newlineIndex = text.firstIndex(of: "\n") {
             text = String(text[..<newlineIndex])
         }
 
-        // Truncate at max length if still too long
         if text.count > Self.maxDisplayLength {
             let index = text.index(text.startIndex, offsetBy: Self.maxDisplayLength)
             text = String(text[..<index]) + "..."

@@ -51,7 +51,6 @@ final class AppUpdateService {
     /// Read each time, because the update helper records it after this app has launched.
     var rollbackApp: URL? { UserDefaults.standard.string(forKey: AppInstaller.rollbackPathKey).map { URL(fileURLWithPath: $0) } }
     private var downloadedChecksum: String?
-    private var installerProcess: Process?
     private(set) var lastChecked: Date?
     let currentVersion: String
     private let transport: Transport?
@@ -208,7 +207,6 @@ final class AppUpdateService {
             process.standardError = FileHandle.nullDevice
             process.standardInput = FileHandle.nullDevice
             try process.run()
-            installerProcess = process
             let ready = URL(fileURLWithPath: prepared.receipt.path + ".installer-ready")
             for _ in 0..<60 {
                 if FileManager.default.fileExists(atPath: ready.path) { break }
@@ -221,7 +219,6 @@ final class AppUpdateService {
             }
             NSApplication.shared.terminate(nil)
         } catch {
-            installerProcess = nil
             message = error.localizedDescription
             installError = message
         }

@@ -9,7 +9,6 @@ struct CodexPetPickerView: View {
     @State private var message: String?
     @State private var showingCodexPets = false
     @State private var removal: ImportedCodexPet?
-    @State private var previousPin: Bool?
     private var selectedID: String { library.selectedID(selection, legacy: legacy, provider: provider) }
 
     init(provider: AgentProvider = .codex) {
@@ -51,8 +50,6 @@ struct CodexPetPickerView: View {
         .sheet(isPresented: $showingCodexPets) {
             CodexPetImportView { folder in importPet(folder) }
         }
-        .onChange(of: showingCodexPets) { _, presented in holdPanel(presented || removal != nil) }
-        .onChange(of: removal?.id) { _, _ in holdPanel(showingCodexPets || removal != nil) }
         .alert("Remove this pet from Mochi?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } })) {
             Button("Cancel", role: .cancel) { removal = nil }
             Button("Remove", role: .destructive) {
@@ -105,24 +102,8 @@ struct CodexPetPickerView: View {
         panel.allowsMultipleSelection = false
         panel.prompt = "Import & Use"
         if FileManager.default.fileExists(atPath: CodexPetLibrary.codexDirectory.path) { panel.directoryURL = CodexPetLibrary.codexDirectory }
-        // Hold the notch open while the native file picker owns focus.
-        let manager = NotchPanelManager.shared
-        let wasPinned = manager.isPinned
-        if !wasPinned { manager.togglePin() }
         panel.begin { response in
             if response == .OK, let folder = panel.url { importPet(folder) }
-            if manager.isPinned != wasPinned { manager.togglePin() }
-        }
-    }
-
-    private func holdPanel(_ hold: Bool) {
-        let manager = NotchPanelManager.shared
-        if hold, previousPin == nil {
-            previousPin = manager.isPinned
-            if !manager.isPinned { manager.togglePin() }
-        } else if !hold, let previousPin {
-            if manager.isPinned != previousPin { manager.togglePin() }
-            self.previousPin = nil
         }
     }
 

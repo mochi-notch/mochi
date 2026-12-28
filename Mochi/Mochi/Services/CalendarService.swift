@@ -7,7 +7,6 @@ private let logger = Logger(subsystem: "com.mktaher.mochi", category: "CalendarS
 
 /// Reads events from the Mac's own calendar store (iCloud, Google and anything else set up in
 /// Calendar.app). macOS asks once for access; nothing is fetched from the internet.
-@MainActor
 final class CalendarService: ObservableObject {
     static let shared = CalendarService()
 

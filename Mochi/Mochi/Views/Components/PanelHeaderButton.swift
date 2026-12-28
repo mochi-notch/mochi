@@ -5,7 +5,6 @@ struct PanelHeaderButton: View {
 
     let sfSymbol: String
     let label: String
-    var showsIndicator: Bool = false
     let action: () -> Void
     @Environment(\.panelScale) private var panelScale
     @State private var isHovered = false
@@ -22,14 +21,6 @@ struct PanelHeaderButton: View {
                     highlighted: isHovered,
                     fallback: isHovered ? TerminalColors.hoverBackground : TerminalColors.subtleBackground
                 )
-                .overlay(alignment: .topTrailing) {
-                    if showsIndicator {
-                        Circle()
-                            .fill(TerminalColors.red)
-                            .frame(width: 6 * buttonScale, height: 6 * buttonScale)
-                            .offset(x: -6 * buttonScale, y: 6 * buttonScale)
-                    }
-                }
         }
         .buttonStyle(.pressable)
         .animation(MochiMotion.quick, value: isHovered)

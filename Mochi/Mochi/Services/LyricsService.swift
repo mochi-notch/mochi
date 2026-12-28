@@ -21,14 +21,6 @@ nonisolated enum LyricsState: Equatable, Sendable {
         default: false
         }
     }
-
-    /// Settled with nothing to show: lyrics mode closes.
-    var isSettledWithoutLyrics: Bool {
-        switch self {
-        case .idle, .instrumental, .unavailable: true
-        case .loading, .synced, .plain: false
-        }
-    }
 }
 
 /// What LRCLIB said about a track. Cached on disk so a song is only looked up once.

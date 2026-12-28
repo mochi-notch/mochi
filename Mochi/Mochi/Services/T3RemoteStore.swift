@@ -13,7 +13,6 @@ nonisolated struct T3LinkedEnvironment: Equatable, Identifiable, Sendable {
 }
 
 /// Shows threads and subagents that run on other machines' T3 Code servers.
-@MainActor
 @Observable
 final class T3RemoteStore {
     // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.

@@ -102,9 +102,6 @@ enum MusicRefreshResult: Equatable {
 final class MusicService: ObservableObject {
     // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
     nonisolated deinit {}
-    /// The Spotify key, kept so existing callers and stored settings keep working.
-    nonisolated static let integrationEnabledKey = MusicSource.spotify.integrationEnabledKey
-    static var integrationEnabled: Bool { MusicSource.spotify.isEnabled() }
     static let shared = MusicService()
 
     @Published private(set) var track: MusicTrack?

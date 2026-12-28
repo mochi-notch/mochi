@@ -60,7 +60,6 @@ enum CostStatFormatter {
     }
 }
 
-@MainActor
 struct CostDashboardView: View {
     let report: DailyCostReport?
     var sizingPeerReports: [DailyCostReport] = []

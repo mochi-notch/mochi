@@ -63,40 +63,6 @@ private struct ApprovalGlow: ViewModifier {
     }
 }
 
-/// Left wing for the volume: a speaker and the level as a number ("Off" when muted).
-struct VolumeWingIcon: View {
-    let level: Float
-    let isMuted: Bool
-
-    private var isSilent: Bool { isMuted || level <= 0.001 }
-
-    var body: some View {
-        HStack(spacing: 5) {
-            ZStack(alignment: .bottomTrailing) {
-                Image(systemName: isSilent ? "speaker.fill" : (level < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.2.fill"))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(isSilent ? MochiInk.tertiary : .white)
-                    .contentTransition(.symbolEffect(.replace))
-                if isSilent {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 7, weight: .black))
-                        .foregroundColor(MochiAccent.warning)
-                        .offset(x: 3, y: 1)
-                }
-            }
-            Text(isSilent ? String(localized: "Off") : "\(Int((level * 100).rounded()))")
-                .font(.system(size: PanelTextStyle.body.rawValue, weight: .semibold, design: .monospaced))
-                .foregroundColor(isSilent ? MochiInk.tertiary : .white)
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()
-                .contentTransition(.numericText())
-        }
-        .animation(MochiMotion.quick, value: level)
-        .accessibilityLabel(Text(isSilent ? "Volume off" : "Volume \(Int((level * 100).rounded())) percent"))
-    }
-}
-
 /// Right wing for the volume: the level bar, empty when muted.
 struct VolumeWingBar: View {
     let level: Float

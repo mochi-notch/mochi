@@ -11,10 +11,6 @@ enum NormalizedAgentEvent: String, CaseIterable, Codable, Sendable {
     case subagentStop = "SubagentStop"
     case sessionEnded = "SessionEnd"
 
-    nonisolated static func claudeEvent(named rawValue: String) -> Self? {
-        Self(rawValue: rawValue)
-    }
-
     nonisolated static func codexEvent(named rawValue: String) -> Self? {
         switch rawValue {
         case "SessionStart":
@@ -146,10 +142,6 @@ struct HookEvent: Sendable {
     let inactiveSinceOverride: Date?
     let suppressNotificationSound: Bool
     let isWaitingForProviderAction: Bool
-
-    nonisolated var sessionId: String {
-        sessionKey.stableId
-    }
 
     nonisolated var rawSessionId: String {
         sessionKey.rawSessionId

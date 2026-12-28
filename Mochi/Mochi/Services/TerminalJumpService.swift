@@ -1,7 +1,6 @@
 import AppKit
 import Darwin
 
-@MainActor
 struct TerminalJumpService {
     struct ProcessSnapshot {
         let parentProcessId: pid_t
@@ -89,10 +88,6 @@ struct TerminalJumpService {
                 return currentProcessId
             }
 
-            guard snapshot.parentProcessId > 0 else {
-                return nil
-            }
-
             currentProcessId = snapshot.parentProcessId
         }
 
@@ -112,8 +107,6 @@ struct TerminalJumpService {
     private nonisolated static let maxProcessAncestryDepth = 12
 
     private nonisolated static func defaultProcessSnapshot(for processId: pid_t) -> ProcessSnapshot? {
-        guard processId > 1 else { return nil }
-
         var info = proc_bsdshortinfo()
         let size = MemoryLayout<proc_bsdshortinfo>.size
         let result = proc_pidinfo(Int32(processId), Int32(PROC_PIDT_SHORTBSDINFO), 0, &info, Int32(size))

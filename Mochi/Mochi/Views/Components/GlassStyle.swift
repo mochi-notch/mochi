@@ -157,39 +157,6 @@ struct ExpandedGlassBackground: View {
     }
 }
 
-/// Translucent glass card used inside the panel.
-struct GlassCardModifier: ViewModifier {
-    var cornerRadius: CGFloat = 20
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        content
-            .background(
-                Group {
-                    if reduceTransparency {
-                        shape.fill(Color(white: 0.13))
-                    } else {
-                        shape.fill(
-                            LinearGradient(
-                                colors: [MochiFill.secondary, MochiFill.tertiary],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                    }
-                }
-            )
-            .overlay(shape.strokeBorder(MochiFill.separator, lineWidth: 1))
-    }
-}
-
-extension View {
-    func glassCard(cornerRadius: CGFloat = 20) -> some View {
-        modifier(GlassCardModifier(cornerRadius: cornerRadius))
-    }
-}
-
 // MARK: - Liquid Glass controls
 
 /// Groups nearby glass controls so they sample the backdrop together and blend as they move.

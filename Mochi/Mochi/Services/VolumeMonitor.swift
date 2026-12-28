@@ -26,7 +26,6 @@ final class VolumeMonitor: ObservableObject {
     private var deviceID = AudioObjectID(kAudioObjectUnknown)
     private var started = false
     private var hideTask: Task<Void, Never>?
-    private var deviceListener: AudioObjectPropertyListenerBlock?
     private var controlsListener: AudioObjectPropertyListenerBlock?
 
     private static var defaultDeviceAddress = AudioObjectPropertyAddress(
@@ -56,7 +55,6 @@ final class VolumeMonitor: ObservableObject {
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             MainActor.assumeIsolated { self?.attachToDefaultDevice() }
         }
-        deviceListener = listener
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &Self.defaultDeviceAddress, .main, listener)
         attachToDefaultDevice()
     }

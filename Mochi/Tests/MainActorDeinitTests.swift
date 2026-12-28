@@ -6,15 +6,6 @@ import XCTest
 // through Objective-C dealloc and don't hit it.
 @MainActor
 final class MainActorDeinitTests: XCTestCase {
-    func testSoundSelectorIsFreedWhenItsPickerGoesAway() {
-        weak var freed: SoundSelector?
-        autoreleasepool {
-            let selector = SoundSelector()
-            freed = selector
-        }
-        XCTAssertNil(freed)
-    }
-
     func testProcessExitWatcherIsFreedWhileWatching() {
         weak var freed: ProcessExitWatcher?
         autoreleasepool {

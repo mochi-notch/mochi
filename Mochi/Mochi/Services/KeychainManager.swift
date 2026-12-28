@@ -360,8 +360,6 @@ nonisolated enum KeychainManager {
 
     private static func parseExpiresAt(from rawValue: Any?) -> Date? {
         switch rawValue {
-        case let date as Date:
-            return date
         case let number as NSNumber:
             return parseEpoch(number.doubleValue)
         case let string as String:

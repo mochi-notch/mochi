@@ -90,7 +90,6 @@ nonisolated enum CodexUsageAPIClient {
     }
 }
 
-@MainActor
 @Observable
 final class CodexUsageService {
     // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.

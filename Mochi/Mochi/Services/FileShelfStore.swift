@@ -11,7 +11,6 @@ extension Notification.Name {
 
 /// Files dropped on the notch. Only their locations are remembered (nothing is copied),
 /// saved to a small JSON file in Application Support so the shelf survives relaunches.
-@MainActor
 final class FileShelfStore: ObservableObject {
     // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
     nonisolated deinit {}

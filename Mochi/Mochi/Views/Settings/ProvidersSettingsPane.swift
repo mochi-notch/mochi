@@ -78,7 +78,7 @@ struct ProvidersSettingsPane: View {
             isOn: hooksEnabled(for: provider),
             isAvailable: status != .providerUnavailable,
             toggle: { toggleHooks(for: provider) },
-            screen: provider == .codex ? .codexAppearance : provider == .gemini ? .geminiAppearance : nil
+            screen: provider == .codex ? .codexAppearance : .geminiAppearance
         )
     }
 
@@ -112,7 +112,7 @@ struct ProvidersSettingsPane: View {
         isOn: Bool,
         isAvailable: Bool,
         toggle: @escaping () -> Void,
-        screen: SettingsScreen?
+        screen: SettingsScreen
     ) -> some View {
         HStack(spacing: 10) {
             Circle()
@@ -138,21 +138,17 @@ struct ProvidersSettingsPane: View {
                 .toggleStyle(.switch)
                 .disabled(!isAvailable)
 
-            if let screen {
-                Button {
-                    navigation.path.append(screen)
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 16, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(String(localized: "Account settings"))
-                .accessibilityLabel(String(localized: "Account settings"))
-            } else {
-                Color.clear.frame(width: 16)
+            Button {
+                navigation.path.append(screen)
+            } label: {
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 16, height: 22)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help(String(localized: "Account settings"))
+            .accessibilityLabel(String(localized: "Account settings"))
         }
     }
 

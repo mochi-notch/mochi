@@ -174,18 +174,3 @@ private struct ShortcutCaptureView: NSViewRepresentable {
         }
     }
 }
-
-private struct HorizontalShake: GeometryEffect {
-    var travelDistance: CGFloat = 3
-    var cyclesPerUnit: CGFloat = 1
-    var animatableData: CGFloat
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(
-            CGAffineTransform(
-                translationX: travelDistance * sin(animatableData * .pi * 2 * cyclesPerUnit),
-                y: 0
-            )
-        )
-    }
-}

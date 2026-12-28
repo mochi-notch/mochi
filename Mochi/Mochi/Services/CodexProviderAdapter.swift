@@ -106,10 +106,4 @@ struct CodexProviderAdapter: AgentProviderAdapter {
     private nonisolated static func hasTranscriptPath(_ envelope: AgentHookEnvelope) -> Bool {
         !(envelope.transcriptPath?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }
-
-    nonisolated static func resetTranscriptBackedSessionTrackingForTests() {
-        transcriptBackedSessionLock.lock()
-        defer { transcriptBackedSessionLock.unlock() }
-        transcriptBackedSessionIDs.removeAll()
-    }
 }

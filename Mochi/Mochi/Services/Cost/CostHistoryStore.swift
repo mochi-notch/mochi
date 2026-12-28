@@ -22,9 +22,6 @@ final class CostHistoryStore {
     static let busyRefreshInterval: TimeInterval = 90
     /// Whether any session is working right now. Spend changes mostly then, so scans run more often.
     var isAnySessionProcessing: @MainActor () -> Bool = { false }
-    var currentRefreshInterval: TimeInterval {
-        isAnySessionProcessing() ? Self.busyRefreshInterval : Self.idleRefreshInterval
-    }
     /// Scheduled scans skip while the Mac or its display sleeps.
     var isIdleForBackgroundWork: @MainActor () -> Bool = { AnimationVisibility.shared.isIdleForBackgroundWork }
     private let newlyUnpricedRetryInterval: TimeInterval = 60 * 60
@@ -272,7 +269,6 @@ extension CostHistoryStore {
 }
 
 /// When a price list was last fetched. Stores sharing a price list share one, so it downloads once.
-@MainActor
 final class PricingRefreshClock {
     var lastRefresh: Date?
     /// Models that were unpriced when a fetch succeeded, so finding them unpriced again waits a day.

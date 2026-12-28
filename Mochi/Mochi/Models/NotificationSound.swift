@@ -113,16 +113,6 @@ enum NotificationSoundSelection: Codable, Hashable {
         }
     }
 
-    func displayName(customSounds: [CustomNotificationSound]) -> String {
-        switch self {
-        case .system(let sound):
-            sound.displayName
-        case .custom(let id):
-            customSounds.first { $0.id == id }?.displayName
-                ?? String(localized: "Custom Sound", comment: "Name shown for a custom notification sound whose file is missing.")
-        }
-    }
-
     func fallbackIfDeletingCustomSound(id deletedID: UUID) -> NotificationSoundSelection {
         self == .custom(deletedID) ? .defaultValue : self
     }

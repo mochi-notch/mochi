@@ -249,11 +249,6 @@ struct AppSettings {
         EmotionAnalysisCredentials.shared.apiKey(for: provider, allowInteraction: true)
     }
 
-    @discardableResult
-    static func setApiKey(_ key: String?, for provider: EmotionAnalysisProvider) -> Bool {
-        EmotionAnalysisCredentials.shared.setApiKey(key, for: provider)
-    }
-
     static func apiBaseURL(for provider: EmotionAnalysisProvider, in defaults: UserDefaults = .standard) -> String? {
         let value = defaults.string(forKey: apiBaseURLKey(for: provider))?
             .trimmingCharacters(in: .whitespacesAndNewlines)

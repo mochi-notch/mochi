@@ -4,7 +4,6 @@ import os.log
 
 private let globalShortcutLogger = Logger(subsystem: "com.mktaher.mochi", category: "GlobalShortcutService")
 
-@MainActor
 final class GlobalShortcutService {
     static let shared = GlobalShortcutService()
 

@@ -13,7 +13,6 @@ struct ClaudeSettingsConfig {
     nonisolated static let defaultModel = EmotionAnalysisModel.claudeHaiku45.rawValue
 
     nonisolated static func load(from settingsURL: URL) -> ClaudeSettingsConfig? {
-        let logger = Logger(subsystem: "com.mktaher.mochi", category: "EmotionAnalyzer")
         guard let data = try? Data(contentsOf: settingsURL) else {
             return nil
         }
@@ -51,7 +50,6 @@ struct ClaudeSettingsConfig {
 
     nonisolated static func buildMessagesURL(from baseURL: String) -> URL? {
         guard let url = EmotionAnalysisProvider.claude.endpointURL(fromBaseURL: baseURL) else {
-            let logger = Logger(subsystem: "com.mktaher.mochi", category: "EmotionAnalyzer")
             // The address can carry a password or a private host name.
             logger.error("Invalid ANTHROPIC_BASE_URL: \(baseURL, privacy: .private)")
             return nil

@@ -199,14 +199,7 @@ struct MochiState: Equatable {
     }
 
     private func spriteSheetName(for task: MochiTask, emotion: MochiEmotion) -> String {
-        "\(spriteFamily.rawValue)_\(task.spritePrefix)_\(emotion.rawValue)"
-    }
-
-    func selectingCodexMascot(_ mascot: CodexMascot) -> Self {
-        guard spriteFamily == .codex else { return self }
-        var selected = self
-        selected.spriteFamily = mascot.spriteFamily
-        return selected
+        "\(spriteFamily.rawValue)_\(task.rawValue)_\(emotion.rawValue)"
     }
 
     var animationFPS: Double {
@@ -259,7 +252,6 @@ struct MochiState: Equatable {
     var frameCount: Int { inferredFrameCount ?? task.frameCount }
     var columns: Int { inferredFrameCount ?? task.columns }
 
-    @MainActor
     func spriteSheetPresentation(isMirrored: Bool) -> SpriteSheetPresentation {
         let name = spriteSheetName
         guard isMirrored else {

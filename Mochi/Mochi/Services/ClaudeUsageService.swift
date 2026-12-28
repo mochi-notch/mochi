@@ -1270,7 +1270,6 @@ final class ClaudeUsageService {
     }
 
     private func resetHeadersFallbackProbeWindowFromWake() {
-        guard isHeadersFallbackActive else { return }
         oauthHeadersFallbackProbeUntil = dependencies.now().addingTimeInterval(Self.headersFallbackOAuthProbeInterval)
         persistRecoverySnapshotIfNeeded()
     }

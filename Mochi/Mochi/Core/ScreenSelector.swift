@@ -34,7 +34,6 @@ final class ScreenSelector: ObservableObject {
     @Published private(set) var availableScreens: [NSScreen] = []
     @Published private(set) var selectedScreen: NSScreen?
     @Published var selectionMode: ScreenSelectionMode = .automatic
-    @Published var isPickerExpanded: Bool = false
 
     private let modeKey = "screenSelectionMode"
     private let screenIdentifierKey = "selectedScreenIdentifier"

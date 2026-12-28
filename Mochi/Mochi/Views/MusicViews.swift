@@ -169,8 +169,6 @@ struct MusicPanelView: View {
                     player(for: track)
                         .overlay(alignment: .topTrailing) { collapseButton }
                 }
-            } else {
-                emptyState
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -339,36 +337,6 @@ struct MusicPanelView: View {
             controlButton("forward.fill", size: 17) { music.nextTrack() }
             Spacer()
             toggleButton("repeat", isOn: music.isRepeating, action: music.toggleRepeat)
-        }
-    }
-
-    private var emptyState: some View {
-        HStack(spacing: 16) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(MochiFill.tertiary)
-                .frame(width: Self.artworkSize, height: Self.artworkSize)
-                .overlay {
-                    WaveformView(isPlaying: false, barCount: 7)
-                        .frame(width: 56, height: 14)
-                }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Nothing playing")
-                    .foregroundColor(TerminalColors.primaryText)
-                    .panelFont(.title, weight: .bold)
-                Text("Play something in Spotify or Apple Music and it shows up here.")
-                    .foregroundColor(TerminalColors.secondaryText)
-                    .panelFont(.body)
-                Button(action: music.openActivePlayer) {
-                    Text(openPlayerLabel)
-                        .foregroundColor(.black)
-                        .panelFont(.body, weight: .semibold)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(Self.accent(for: playerToOpen)))
-                }
-                .buttonStyle(.plain)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

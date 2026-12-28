@@ -104,7 +104,6 @@ extension NSScreen {
             if inNotch {
                 notchElements.append((element, Array(points.prefix(3))))
                 if endPoint.y >= screenTop - 1 {
-                    inNotch = false
                     break
                 }
             }

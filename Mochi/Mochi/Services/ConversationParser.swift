@@ -97,10 +97,6 @@ actor ConversationParser {
     func parseIncremental(sessionKey: ProviderSessionKey, transcriptPath: String) -> ParseResult {
         let stateKey = Self.stateKey(for: sessionKey)
 
-        guard FileManager.default.fileExists(atPath: transcriptPath) else {
-            return Self.emptyResult
-        }
-
         guard let fileHandle = FileHandle(forReadingAtPath: transcriptPath) else {
             return Self.emptyResult
         }
@@ -320,7 +316,6 @@ actor ConversationParser {
     /// Streams the transcript from the start and stops at the first main-thread reply above `threshold`.
     private static func firstContextTokens(in fileHandle: FileHandle, upTo end: UInt64, above threshold: Int) -> Int? {
         guard (try? fileHandle.seek(toOffset: 0)) != nil else { return nil }
-        let newline = UInt8(ascii: "\n")
         var remaining = end
         var pending = Data()
         while remaining > 0 {

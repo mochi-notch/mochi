@@ -91,24 +91,6 @@ struct SettingsRowView<Trailing: View>: View {
     }
 }
 
-struct ToggleSwitch: View {
-    let isOn: Bool
-
-    var body: some View {
-        ZStack(alignment: isOn ? .trailing : .leading) {
-            Capsule()
-                .fill(isOn ? TerminalColors.green : MochiFill.primary)
-                .frame(width: 32, height: 18)
-
-            Circle()
-                .fill(Color.white)
-                .frame(width: 14, height: 14)
-                .padding(2)
-        }
-        .animation(MochiMotion.quick, value: isOn)
-    }
-}
-
 struct SettingsPicker<Content: View>: View {
     let rowCount: Int
     @ViewBuilder let content: () -> Content
@@ -187,7 +169,6 @@ struct SettingsPickerHeader: View {
 struct SettingsPickerOption: View {
     let title: String
     let isSelected: Bool
-    var hint: String?
     let action: () -> Void
 
     var body: some View {
@@ -201,11 +182,6 @@ struct SettingsPickerOption: View {
                     .foregroundColor(isSelected ? TerminalColors.primaryText : TerminalColors.secondaryText)
                     .lineLimit(1)
                 Spacer()
-                if let hint {
-                    Text(hint)
-                        .panelFont(.caption)
-                        .foregroundColor(TerminalColors.dimmedText)
-                }
             }
             .padding(.horizontal, SettingsLayout.pickerOptionHorizontalPadding)
             .padding(.vertical, SettingsLayout.pickerOptionVerticalPadding)

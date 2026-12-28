@@ -150,7 +150,6 @@ private func parseBlocks(_ text: String) -> [MarkdownBlock] {
             continue
         }
 
-        // Paragraph: collect consecutive non-block-level lines
         var paraLines: [String] = [line]
         i += 1
         while i < lines.count && !isBlockLevelLine(lines[i]) {

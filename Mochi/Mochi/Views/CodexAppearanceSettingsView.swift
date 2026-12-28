@@ -6,17 +6,6 @@ enum CodexMascot: String, CaseIterable {
 
     static let preferenceKey = "codexMascot"
     static let defaultChoice: Self = .terminal
-
-    var title: LocalizedStringKey {
-        switch self {
-        case .terminal: "Terminal Buddy"
-        case .rocky: "Rocky"
-        }
-    }
-
-    var spriteFamily: MochiSpriteFamily {
-        self == .terminal ? .terminal : .codex
-    }
 }
 
 enum CodexAppearance {
@@ -29,7 +18,6 @@ enum CodexAppearance {
 }
 
 struct CodexAppearanceSettingsView: View {
-    @AppStorage(CodexMascot.preferenceKey) private var mascot = CodexMascot.defaultChoice
     @AppStorage(CodexAppearance.colorKey) private var accent = ""
 
     var body: some View {

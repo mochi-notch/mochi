@@ -2,7 +2,6 @@ import Foundation
 
 /// One cost history per Claude account running mochi, read from that account's own folder.
 /// The account in `~/.claude` reuses the shared store, which already reads that folder.
-@MainActor
 final class ClaudeCostStores {
     static let shared = ClaudeCostStores()
 

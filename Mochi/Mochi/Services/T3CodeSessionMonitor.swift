@@ -1,10 +1,6 @@
-import AppKit
 import Darwin
 import Foundation
 import SQLite3
-import os.log
-
-private nonisolated let t3MonitorLogger = Logger(subsystem: "com.mktaher.mochi", category: "T3CodeMonitor")
 
 nonisolated struct T3CodeToolItemSnapshot: Equatable, Sendable {
     let id: String
@@ -746,7 +742,6 @@ nonisolated final class T3CodeSnapshotReader: @unchecked Sendable {
     }
 }
 
-@MainActor
 final class T3CodeSessionMonitor {
     // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
     nonisolated deinit {}
@@ -1676,7 +1671,6 @@ final class T3CodeSessionMonitor {
                 return true
             }
         }
-        // Check NSWorkspace on main or via running processes if runtime JSON is missing/stale.
         return false
     }
 

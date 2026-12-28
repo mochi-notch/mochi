@@ -437,8 +437,6 @@ struct SoundsSettingsPane: View {
         panel.allowedContentTypes = [.audio]
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let isAccessing = url.startAccessingSecurityScopedResource()
-        defer { if isAccessing { url.stopAccessingSecurityScopedResource() } }
         do {
             let sound = try AppSettings.importCustomNotificationSound(from: url)
             customSounds = AppSettings.customNotificationSounds

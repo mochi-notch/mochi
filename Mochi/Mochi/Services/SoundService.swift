@@ -5,14 +5,11 @@ import os.log
 private let logger = Logger(subsystem: "com.mktaher.mochi", category: "SoundService")
 
 @MainActor
-@Observable
 final class SoundService {
     static let shared = SoundService()
 
     private static let cooldown: TimeInterval = 2.0
-    @ObservationIgnored
     private var lastSoundTimes: [ProviderSessionKey: Date] = [:]
-    @ObservationIgnored
     private var activeCustomPlayers: [UUID: AVAudioPlayer] = [:]
 
     private init() {}

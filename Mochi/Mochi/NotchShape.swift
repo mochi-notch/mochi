@@ -4,14 +4,6 @@ nonisolated struct NotchShape: Shape {
     var topCornerRadius: CGFloat
     var bottomCornerRadius: CGFloat
 
-    init(
-        topCornerRadius: CGFloat = 6,
-        bottomCornerRadius: CGFloat = 14
-    ) {
-        self.topCornerRadius = topCornerRadius
-        self.bottomCornerRadius = bottomCornerRadius
-    }
-
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { .init(topCornerRadius, bottomCornerRadius) }
         set {

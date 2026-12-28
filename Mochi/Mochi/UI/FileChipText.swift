@@ -64,7 +64,6 @@ enum FileChipText {
 
     static func isFilenameShaped(_ text: String) -> Bool {
         text.wholeMatch(of: filenamePattern) != nil
-            && !text.hasSuffix(".")
     }
 
     private static let knownExtensionPattern: Regex<AnyRegexOutput>? = {

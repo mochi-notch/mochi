@@ -197,7 +197,7 @@ struct EmotionAnalysisSettingsView: View {
     @ViewBuilder
     private var apiKeyStatusView: some View {
         if !hasApiKey, provider == .claude, hasClaudeCodeFallback {
-            statusBadge("Claude Code", color: TerminalColors.green)
+            SettingsStatusBadge(text: "Claude Code", color: TerminalColors.green)
         }
     }
 
@@ -336,7 +336,7 @@ struct EmotionAnalysisSettingsView: View {
                     .panelFont(.headline)
                     .foregroundColor(TerminalColors.dimmedText)
             } else {
-                statusBadge(String(localized: "Missing key"), color: TerminalColors.red)
+                SettingsStatusBadge(text: String(localized: "Missing key"), color: TerminalColors.red)
             }
         case .testing:
             ProgressView()
@@ -347,7 +347,7 @@ struct EmotionAnalysisSettingsView: View {
                 .panelFont(.headline)
                 .foregroundColor(TerminalColors.green)
         case .failure(let label, _):
-            statusBadge(label, color: TerminalColors.red)
+            SettingsStatusBadge(text: label, color: TerminalColors.red)
         }
     }
 
@@ -531,7 +531,6 @@ struct EmotionAnalysisSettingsView: View {
         guard !trimmed.isEmpty else { return }
         selectModel(EmotionAnalysisModel.resolve(trimmed, for: provider))
         customModelInput = ""
-        isCustomModelFocused = false
     }
 
     private func refreshModelCatalog() {
@@ -584,7 +583,7 @@ struct EmotionAnalysisSettingsView: View {
         let trimmed = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
         AppSettings.keepEmotionAnalysisOffIfUnset(isShownOn: isEnabled)
         // A failed write stays an edit, so the next save tries again.
-        if AppSettings.setApiKey(trimmed.isEmpty ? nil : trimmed, for: provider) {
+        if EmotionAnalysisCredentials.shared.setApiKey(trimmed.isEmpty ? nil : trimmed, for: provider) {
             savedApiKeyInput = trimmed
         }
         isEnabled = AppSettings.isEmotionAnalysisEnabled
@@ -684,13 +683,9 @@ struct EmotionAnalysisSettingsView: View {
 
         return String(localized: "Failed")
     }
-
-    private func statusBadge(_ text: String, color: Color) -> some View {
-        SettingsStatusBadge(text: text, color: color)
-    }
 }
 
-private struct HorizontalShake: GeometryEffect {
+struct HorizontalShake: GeometryEffect {
     var travelDistance: CGFloat = 3
     var cyclesPerUnit: CGFloat = 1
     var animatableData: CGFloat
