@@ -298,6 +298,31 @@ final class MusicActiveSourceTests: XCTestCase {
         XCTAssertNil(service.track)
     }
 
+    /// Each read supersedes the one before it, so dropping a finished read because its view
+    /// went away would lose both, and with them a new song's cover.
+    func testReadStillAppliesWhenItsCallerIsCancelled() async {
+        let (started, signalStart) = AsyncStream<Void>.makeStream()
+        let (results, sendResult) = AsyncStream<String>.makeStream()
+        let service = MusicService(isRunning: { $0 == .spotify }, executeScript: { _ in
+            signalStart.yield()
+            // Like osascript, the read finishes even when the caller is cancelled.
+            return await Task.detached {
+                var reads = results.makeAsyncIterator()
+                return await reads.next()
+            }.value
+        }, defaults: makeDefaults())
+        let refresh = Task { await service.refresh(.spotify) }
+        var starts = started.makeAsyncIterator()
+        _ = await starts.next()
+        refresh.cancel()
+        let spotifyRead = ["playing", "spotify:track:abc", "Song", "Artist", "Album", "180000", "10", "", "false", "false"]
+            .joined(separator: "\u{1F}")
+        sendResult.yield(spotifyRead)
+        sendResult.finish()
+        await refresh.value
+        XCTAssertEqual(service.track?.id, "spotify:track:abc")
+    }
+
     func testLyricsSynchronizeOnReturnThenWaitFiveSecondsBetweenReads() async {
         let log = ScriptLog()
         let service = makeService(log: log)

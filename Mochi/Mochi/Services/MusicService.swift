@@ -433,7 +433,7 @@ final class MusicService: ObservableObject {
             return
         }
         guard let output = await executeScript(Self.refreshScript(for: source)),
-              !Task.isCancelled, enabledSources.contains(source),
+              enabledSources.contains(source),
               requestGeneration == refreshGeneration,
               requestRevision == playbackRevision else { return }
         switch Self.parseRefresh(output, source: source) {
