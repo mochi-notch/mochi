@@ -260,6 +260,20 @@ final class CodexCostScannerTests: XCTestCase {
         XCTAssertEqual(scanner.scan(cache: restored, now: now()), restored)
     }
 
+    func testLinesRepeatedInAnotherLogAreCountedOnce() throws {
+        let shared = [turnContextLine(model: "gpt-5.5"), tokenCountLine(lastUsage: (input: 300, cached: 0, output: 0))]
+        let url = try writeFile(shared)
+        let root = url.deletingLastPathComponent().deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let own = tokenCountLine(timestamp: "2026-06-24T13:00:00.000Z", lastUsage: (input: 20, cached: 0, output: 0))
+        try Data(((shared + [own]).joined(separator: "\n") + "\n").utf8)
+            .write(to: url.deletingLastPathComponent().appendingPathComponent("fork.jsonl"))
+
+        let cache = scanner(root: root).scan(cache: emptyCache(), now: now())
+        XCTAssertEqual(cache.buckets["2026-06-24"]?["gpt-5.5"]?.input, 320)
+        XCTAssertEqual(cache.buckets["2026-06-24"]?["gpt-5.5"]?.requestCount, 2)
+    }
+
     func testDeletedSessionsCostStaysInHistory() throws {
         let keptInput = 300
         let deletedInput = 200

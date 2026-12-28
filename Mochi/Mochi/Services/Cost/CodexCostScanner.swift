@@ -31,20 +31,24 @@ nonisolated final class CodexCostScanner {
         let sinceKey = DailyCostReport.dayKey(windowStart, calendar: calendar)
         let cutoffDay = CostLogLine.cutoffDay(forWindowStart: windowStart, timeZone: calendar.timeZone)
         let logs = CostLogFiles.list(in: projectsRoots)
+        // Shared by all logs: a forked session or copied home can repeat another log's lines.
+        var seen = Set<String>()
         var models = ModelPricingLookup(pricing: pricing, normalize: CostPricing.normalizeOpenAIModel)
         cache.scanLogs(logs, windowStart: windowStart, sinceKey: sinceKey) { log, state, buckets in
             try parseFile(log, state: &state, sinceKey: sinceKey, cutoffDay: cutoffDay,
-                          models: &models, into: &buckets)
-        } resetParser: {}
+                          seen: &seen, models: &models, into: &buckets)
+        } resetParser: {
+            seen.removeAll()
+        }
         return cache
     }
 
     nonisolated private func parseFile(_ log: CostLogFile, state: inout CostUsageCache.FileState,
-                                       sinceKey: String, cutoffDay: [UInt8],
+                                       sinceKey: String, cutoffDay: [UInt8], seen: inout Set<String>,
                                        models: inout ModelPricingLookup, into buckets: inout DayModelBuckets) throws {
         let startOffset = state.offset
         let resume = startOffset > 0 ? state.codexResume : nil
-        var seen = Set(startOffset > 0 ? state.recentDedupKeys ?? [] : [])
+        if startOffset > 0 { seen.formUnion(state.recentDedupKeys ?? []) }
         var currentModel = resume?.model
         var runningBaseline: (input: Int, cached: Int, output: Int)?
         if let i = resume?.baseInput, let c = resume?.baseCached, let o = resume?.baseOutput {
