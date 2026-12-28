@@ -363,7 +363,7 @@ final class MochiStateMachineTests: XCTestCase {
         stateMachine.reconcileProcessLivenessForTesting()
         XCTAssertNotNil(SessionStore.shared.session(for: sessionKey))
 
-        stateMachine.reconcileProcessLivenessForTesting()
+        stateMachine.reconcileProcessLivenessForTesting(at: .now + .seconds(60))
         XCTAssertNil(SessionStore.shared.session(for: sessionKey))
     }
 
@@ -387,7 +387,7 @@ final class MochiStateMachineTests: XCTestCase {
         stateMachine.reconcileProcessLivenessForTesting()
         XCTAssertNotNil(SessionStore.shared.session(for: sessionKey))
 
-        stateMachine.reconcileProcessLivenessForTesting()
+        stateMachine.reconcileProcessLivenessForTesting(at: .now + .seconds(60))
         XCTAssertNil(SessionStore.shared.session(for: sessionKey))
     }
 
@@ -456,7 +456,7 @@ final class MochiStateMachineTests: XCTestCase {
         stateMachine.reconcileProcessLivenessForTesting()
         XCTAssertNotNil(SessionStore.shared.session(for: sessionKey))
 
-        stateMachine.reconcileProcessLivenessForTesting()
+        stateMachine.reconcileProcessLivenessForTesting(at: .now + .seconds(60))
         XCTAssertNil(SessionStore.shared.session(for: sessionKey))
     }
 
@@ -475,8 +475,46 @@ final class MochiStateMachineTests: XCTestCase {
         wakeCenter.post(name: .mochiDidWake, object: nil)
         XCTAssertNotNil(SessionStore.shared.session(for: sessionKey), "one missed check is not yet an exit")
 
-        stateMachine.reconcileProcessLivenessForTesting()
+        stateMachine.reconcileProcessLivenessForTesting(at: .now + .seconds(60))
         XCTAssertNil(SessionStore.shared.session(for: sessionKey))
+    }
+
+    func testPairedWakeMissesCountOnceAndRealExitStillEndsSession() {
+        let stateMachine = MochiStateMachine.shared
+        let center = NotificationCenter()
+        stateMachine.observeWake(on: center)
+        let watcher = FakeProcessExitWatcher()
+        stateMachine.processExitWatcher = watcher
+        stateMachine.isProcessAlive = { _ in false }
+        let first = makeClaudeEvent(sessionId: UUID().uuidString, processId: 23458)
+        let second = makeClaudeEvent(sessionId: UUID().uuidString, processId: 23459)
+        stateMachine.handleEvent(first)
+        stateMachine.handleEvent(second)
+
+        center.post(name: .mochiDidWake, object: nil)
+        center.post(name: .mochiDidWake, object: nil)
+        XCTAssertNotNil(SessionStore.shared.session(for: first.sessionKey))
+        XCTAssertNotNil(SessionStore.shared.session(for: second.sessionKey))
+        watcher.fireExit(pid: 23458)
+        XCTAssertNil(SessionStore.shared.session(for: first.sessionKey))
+        stateMachine.reconcileProcessLivenessForTesting(at: .now + .seconds(60))
+        XCTAssertNil(SessionStore.shared.session(for: second.sessionKey))
+    }
+
+    func testProcessMissDoesNotCarryOverToAReplacementProcess() {
+        let stateMachine = MochiStateMachine.shared
+        stateMachine.processExitWatcher = FakeProcessExitWatcher()
+        stateMachine.isProcessAlive = { _ in false }
+        let id = UUID().uuidString
+        let event = makeClaudeEvent(sessionId: id, processId: 23458)
+        stateMachine.handleEvent(event)
+        let now = ContinuousClock.now
+        stateMachine.reconcileProcessLivenessForTesting(at: now)
+        stateMachine.handleEvent(makeClaudeEvent(sessionId: id, processId: 23459))
+        stateMachine.reconcileProcessLivenessForTesting(at: now + .seconds(60))
+        XCTAssertNotNil(SessionStore.shared.session(for: event.sessionKey))
+        stateMachine.reconcileProcessLivenessForTesting(at: now + .seconds(120))
+        XCTAssertNil(SessionStore.shared.session(for: event.sessionKey))
     }
 
     func testClaudeSessionWithoutProcessIdIsNotRemovedByProcessMonitor() {
@@ -492,7 +530,7 @@ final class MochiStateMachineTests: XCTestCase {
             userPrompt: "hello"
         ))
         stateMachine.reconcileProcessLivenessForTesting()
-        stateMachine.reconcileProcessLivenessForTesting()
+        stateMachine.reconcileProcessLivenessForTesting(at: .now + .seconds(60))
 
         XCTAssertNotNil(SessionStore.shared.session(for: sessionKey))
     }
@@ -514,7 +552,7 @@ final class MochiStateMachineTests: XCTestCase {
         ))
 
         stateMachine.reconcileProcessLivenessForTesting()
-        stateMachine.reconcileProcessLivenessForTesting()
+        stateMachine.reconcileProcessLivenessForTesting(at: .now + .seconds(60))
 
         XCTAssertNotNil(SessionStore.shared.session(for: sessionKey))
     }
@@ -542,7 +580,7 @@ final class MochiStateMachineTests: XCTestCase {
         stateMachine.reconcileProcessLivenessForTesting()
         XCTAssertNotNil(SessionStore.shared.session(for: sessionKey))
 
-        stateMachine.reconcileProcessLivenessForTesting()
+        stateMachine.reconcileProcessLivenessForTesting(at: .now + .seconds(60))
         XCTAssertNil(SessionStore.shared.session(for: sessionKey))
     }
 

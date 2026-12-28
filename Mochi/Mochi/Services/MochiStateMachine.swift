@@ -28,7 +28,7 @@ final class MochiStateMachine {
     private var lastCodexCompactionSignalRefreshAt: ContinuousClock.Instant?
     private var codexThreadMetadataImmediateRefreshKeys: Set<ProviderSessionKey> = []
     private var codexThreadMetadataAutoRefreshEnabled = true
-    private var processMissCounts: [ProviderSessionKey: Int] = [:]
+    private var processMisses: [ProviderSessionKey: (pid: Int, time: ContinuousClock.Instant)] = [:]
     private var watchedProcessIds: Set<Int32> = []
     private var fileWatchers: [ProviderSessionKey: (source: DispatchSourceFileSystemObject, fd: Int32)] = [:]
     var handleClaudeUsageResumeTrigger: (ClaudeUsageResumeTrigger) -> Void = { trigger in
@@ -60,7 +60,8 @@ final class MochiStateMachine {
     private static let codexThreadMetadataIdleMonitorInterval: Duration = .seconds(45)
     private nonisolated static let codexCompactionSignalRefreshDebounce: Duration = .milliseconds(150)
     private nonisolated static let codexCompactionSignalMinRefreshInterval: Duration = .seconds(2)
-    private static let processMissLimit = 2
+    // The system and display can each post a wake for the same resume.
+    private static let processMissSeparation: Duration = .seconds(2)
     private static let sleepRetirementCheckInterval: Duration = .seconds(15)
     private static let defaultSleepRetirementAge: () -> TimeInterval? = {
         AppSettings.sleepRetirement.duration
@@ -398,10 +399,10 @@ final class MochiStateMachine {
         }
     }
 
-    private func reconcileProcessLiveness() {
+    private func reconcileProcessLiveness(at now: ContinuousClock.Instant = .now) {
         let trackedSessions = sessionStore.sessions.values.filter { $0.monitoredProcessId != nil }
         let trackedKeys = Set(trackedSessions.map(\.sessionKey))
-        processMissCounts = processMissCounts.filter { trackedKeys.contains($0.key) }
+        processMisses = processMisses.filter { trackedKeys.contains($0.key) }
 
         var endedSessions: [SessionData] = []
 
@@ -409,15 +410,16 @@ final class MochiStateMachine {
             guard let processId = session.monitoredProcessId else { continue }
 
             if isProcessAlive(processId) {
-                processMissCounts.removeValue(forKey: session.sessionKey)
+                processMisses.removeValue(forKey: session.sessionKey)
                 continue
             }
 
-            let missCount = (processMissCounts[session.sessionKey] ?? 0) + 1
-            processMissCounts[session.sessionKey] = missCount
-
-            if missCount >= Self.processMissLimit {
-                endedSessions.append(session)
+            if let miss = processMisses[session.sessionKey], miss.pid == processId {
+                if now - miss.time >= Self.processMissSeparation {
+                    endedSessions.append(session)
+                }
+            } else {
+                processMisses[session.sessionKey] = (processId, now)
             }
         }
 
@@ -431,7 +433,7 @@ final class MochiStateMachine {
 
     private func endSessionsWhoseProcessExited(_ sessions: [SessionData]) {
         for session in sessions {
-            processMissCounts.removeValue(forKey: session.sessionKey)
+            processMisses.removeValue(forKey: session.sessionKey)
             handleEvent(
                 HookEvent(
                     provider: session.provider,
@@ -483,6 +485,7 @@ final class MochiStateMachine {
     }
 
     private func stopTrackingSession(_ sessionKey: ProviderSessionKey, keepingTranscriptPosition: Bool = false) {
+        processMisses.removeValue(forKey: sessionKey)
         pendingSessionStartTimes.removeValue(forKey: sessionKey)
         codexThreadMetadataImmediateRefreshKeys.remove(sessionKey)
         stopFileWatcher(sessionKey: sessionKey)
@@ -595,7 +598,7 @@ final class MochiStateMachine {
         } else {
             processMonitorTask?.cancel()
             processMonitorTask = nil
-            processMissCounts.removeAll()
+            processMisses.removeAll()
         }
     }
 
@@ -803,15 +806,15 @@ final class MochiStateMachine {
         lastCodexCompactionSignalRefreshAt = nil
         codexThreadMetadataImmediateRefreshKeys.removeAll()
         codexThreadMetadataAutoRefreshEnabled = true
-        processMissCounts.removeAll()
+        processMisses.removeAll()
         pendingSessionStartTimes.removeAll()
         sleepRetirementAge = Self.defaultSleepRetirementAge
         observeWake(on: .default)
     }
 
 #if DEBUG
-    func reconcileProcessLivenessForTesting() {
-        reconcileProcessLiveness()
+    func reconcileProcessLivenessForTesting(at now: ContinuousClock.Instant = .now) {
+        reconcileProcessLiveness(at: now)
     }
 
     func reconcileCodexThreadMetadataForTesting() {
@@ -858,7 +861,7 @@ final class MochiStateMachine {
         (fileWatchers[sessionKey] != nil ? 1 : 0)
             + (pendingSyncTasks[sessionKey] != nil ? 1 : 0)
             + (pendingPositionMarks[sessionKey] != nil ? 1 : 0)
-            + (processMissCounts[sessionKey] != nil ? 1 : 0)
+            + (processMisses[sessionKey] != nil ? 1 : 0)
             + (pendingSessionStartTimes[sessionKey] != nil ? 1 : 0)
     }
 #endif
