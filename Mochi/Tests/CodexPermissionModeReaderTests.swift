@@ -170,6 +170,28 @@ final class CodexPermissionModeReaderTests: XCTestCase {
         XCTAssertEqual(reader.mode(forTranscriptAt: rollout.path), CodexPermissionMode.fullAccess)
     }
 
+    func testColdScanKeepsLastNewlineBeforeLargeUnfinishedRecord() throws {
+        try write([Self.readOnlyTurn] + Array(repeating: Self.filler, count: 6_000))
+        let partial = #"{"type":"turn_context","payload":{"approvals_reviewer":"user","approval_policy":"on-request","padding":""#
+            + String(repeating: "x", count: 600 * 1024)
+        try append(partial)
+        XCTAssertEqual(reader.mode(forTranscriptAt: rollout.path), CodexPermissionMode.readOnly)
+        let bytes = reader.bytesReadForTesting()
+
+        let ending = "\"}}\n"
+        try append(ending)
+        XCTAssertTrue(reader.requiresManualApproval(forTranscriptAt: rollout.path))
+        XCTAssertLessThanOrEqual(reader.bytesReadForTesting() - bytes, partial.utf8.count + ending.utf8.count + 512)
+        XCTAssertEqual(reader.mode(forTranscriptAt: rollout.path), CodexPermissionMode.standard)
+    }
+
+    func testColdScanJoinsAContextSpanningMultipleChunksAndSkipsMalformedNewerLines() throws {
+        let context = #"{"type":"turn_context","payload":{"padding":"\#(String(repeating: "x", count: 800 * 1024))","approvals_reviewer":"user","approval_policy":"on-request"}}"#
+        try write([Self.fullAccessTurn, context, "", #"{"type":"turn_context"}"#, Self.filler])
+        XCTAssertTrue(reader.requiresManualApproval(forTranscriptAt: rollout.path))
+        XCTAssertEqual(reader.mode(forTranscriptAt: rollout.path), CodexPermissionMode.standard)
+    }
+
     func testTruncatedRolloutIsRescanned() throws {
         try write([Self.sessionMeta, Self.filler, Self.filler, Self.fullAccessTurn])
         XCTAssertEqual(reader.mode(forTranscriptAt: rollout.path), CodexPermissionMode.fullAccess)

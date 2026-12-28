@@ -111,27 +111,37 @@ nonisolated final class CodexPermissionModeReader: @unchecked Sendable {
 
     private func scanBackward(_ handle: FileHandle, size: UInt64) -> CacheEntry {
         var end = size
-        var tail = Data()
+        var fragments: [Data] = []
         var scannedThrough: UInt64 = 0
-        while true {
+        while end > 0 {
             let start = end > UInt64(Self.chunkSize) ? end - UInt64(Self.chunkSize) : 0
-            tail = read(handle, from: start, count: Int(end - start)) + tail
-            if end == size, let lastNewline = tail.lastIndex(of: Self.newline) {
-                scannedThrough = start + UInt64(lastNewline - tail.startIndex + 1)
+            let chunk = read(handle, from: start, count: Int(end - start))
+            guard chunk.count == Int(end - start) else { return CacheEntry(scannedThrough: 0, mode: nil) }
+
+            var lines = chunk.split(separator: Self.newline, omittingEmptySubsequences: false)
+            let suffix = lines.removeLast()
+            if scannedThrough == 0 {
+                // Ignore the unfinished record, even if it spans several chunks.
+                if !lines.isEmpty { scannedThrough = end - UInt64(suffix.count) }
+            } else if lines.isEmpty && start > 0 {
+                fragments.append(suffix)
+            } else {
+                var line = Data(suffix)
+                for fragment in fragments.reversed() { line.append(fragment) }
+                fragments.removeAll()
+                lines.append(line)
             }
 
-            var lines = tail.split(separator: Self.newline, omittingEmptySubsequences: false)
-            if !lines.isEmpty { lines.removeLast() }
-            if start > 0, !lines.isEmpty { lines.removeFirst() }
+            if start > 0, !lines.isEmpty {
+                fragments.append(lines.removeFirst())
+            }
             if var entry = Self.latestContext(inLines: lines) {
                 entry.scannedThrough = scannedThrough
                 return entry
             }
-            if start == 0 {
-                return CacheEntry(scannedThrough: scannedThrough, mode: nil)
-            }
             end = start
         }
+        return CacheEntry(scannedThrough: scannedThrough, mode: nil)
     }
 
     private static func latestContext(inLines lines: [Data]) -> CacheEntry? {
