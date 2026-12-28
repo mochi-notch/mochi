@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.13.0 — 2026-12-27
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+This update is about speed: Mochi does the same work with far less battery and memory.
+
+### Changed
+- Mochi uses far less battery. With nothing running, it now uses about 0.2% of one CPU core instead of 3.5%. With music playing, about 2% instead of 10%.
+- Mochi uses much less memory at launch and when you open the notch.
+- A second approval request in the same T3 Code chat now makes a sound, and brings the chat back if you had dismissed it.
+- Approval cards now also show fields an agent wants to set to nothing, so you can see when a request clears something.
+- The daily budget now includes every Claude account Mochi is on for, and spend from separate Codex homes.
+- Codex setup now checks all of Mochi's hooks, including the ones for approvals. If it asks you to approve hooks again, run /hooks in Codex.
+
+### Fixed
+- **T3 Code**
+  - A chat keeps its place while its subagents are still working, instead of each subagent showing up as its own chat.
+  - A chat keeps showing that it needs you while an approval is open, even if a tool runs meanwhile.
+  - Claude's replies now show up.
+  - A chat that switches to another provider shows up correctly.
+  - A chat on a connected server no longer disappears when Mochi can't read one of its updates.
+  - Connecting a server no longer erases the ones you connected before if Mochi couldn't read them at launch.
+- **Costs**
+  - Codex costs are no longer too high. Codex sometimes logs the same usage twice, and Mochi counted both. Your recent Codex costs will be recounted and may go down.
+  - GPT pro models no longer look too cheap. Their cached input was counted as free.
+  - Costs no longer miss lines from logs that are still being written.
+- Claude's question card stays open when another tool finishes while you're answering.
+- Links to a line in a file, like `app.swift:42`, now show the file in Finder. Before, clicking them did nothing.
+- Mochi no longer crashes when mood analysis gets a badly formed reply.
+- Closing Settings while recording a shortcut no longer turns your shortcuts off.
+- Sound names you were editing are saved when you close Settings.
+- Media keys Mochi doesn't handle now reach macOS.
+
 ## 1.12.1 — 2026-12-27
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
