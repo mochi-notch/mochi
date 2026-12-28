@@ -41,6 +41,20 @@ final class MochiStateMachineTests: XCTestCase {
         }
     }
 
+    func testClaudeT3StopUsesTheSuppliedReplyWithoutADerivedTranscript() throws {
+        for prefix in ["t3:", "t3:remote:host:"] {
+            let event = HookEvent(
+                provider: .claude, rawSessionId: prefix + UUID().uuidString, transcriptPath: nil,
+                cwd: "/tmp", event: .stop, status: "waiting_for_input",
+                lastAssistantMessage: " Done.\n", suppressNotificationSound: true
+            )
+            MochiStateMachine.shared.handleEvent(event)
+            let session = try XCTUnwrap(SessionStore.shared.session(for: event.sessionKey))
+            XCTAssertEqual(session.recentAssistantMessages.map(\.text), ["Done."])
+            XCTAssertEqual(session.task, .idle)
+        }
+    }
+
     func testAssistantMessagesDoNotWakeIdleSessionAfterStopWithoutWatcher() {
         let stateMachine = MochiStateMachine.shared
         let sessionId = "stop-\(UUID().uuidString)"

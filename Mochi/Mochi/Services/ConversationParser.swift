@@ -86,7 +86,8 @@ actor ConversationParser {
             return trimmedPath
         }
 
-        guard provider.capabilities.supportsDerivedTranscriptFallback else {
+        // T3 supplies its own reply. Its thread ID is not a Claude transcript ID.
+        guard provider.capabilities.supportsDerivedTranscriptFallback, !sessionId.hasPrefix("t3:") else {
             return nil
         }
 
