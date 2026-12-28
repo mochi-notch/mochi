@@ -359,7 +359,7 @@ final class SessionStore {
                 session.updateTask(.waiting)
                 session.setPendingQuestions(
                     Self.parseQuestions(from: event.toolInput),
-                    responseContext: Self.buildQuestionResponseContext(for: event, kind: .askUserQuestion)
+                    responseContext: Self.buildQuestionResponseContext(for: event, kind: .askUserQuestion, in: session)
                 )
             } else if !Self.isWaitingOnAnotherTool(session, than: event) {
                 session.clearPendingQuestions()
@@ -373,7 +373,7 @@ final class SessionStore {
             } else if event.tool == "AskUserQuestion" {
                 session.setPendingQuestions(
                     Self.parseQuestions(from: event.toolInput),
-                    responseContext: Self.buildQuestionResponseContext(for: event, kind: .askUserQuestion)
+                    responseContext: Self.buildQuestionResponseContext(for: event, kind: .askUserQuestion, in: session)
                 )
             } else {
                 let question = Self.buildPermissionQuestion(
@@ -387,7 +387,7 @@ final class SessionStore {
                     responseContext: Self.buildQuestionResponseContext(
                         for: event,
                         kind: .permissionRequest,
-                        toolUseIds: event.toolUseId.map { [$0] } ?? session.toolCallIds(tool: event.tool, input: event.toolInput)
+                        in: session
                     )
                 )
             }
@@ -1133,7 +1133,7 @@ final class SessionStore {
     private static func buildQuestionResponseContext(
         for event: HookEvent,
         kind: PendingQuestionResponseContext.Kind,
-        toolUseIds: Set<String> = []
+        in session: SessionData
     ) -> PendingQuestionResponseContext? {
         guard event.provider == .claude || (event.provider == .codex && kind == .permissionRequest),
               let requestId = event.interactionRequestId else {
@@ -1149,11 +1149,11 @@ final class SessionStore {
             kind: kind,
             tool: event.tool,
             provider: event.provider,
-            toolUseIds: toolUseIds
+            toolUseIds: event.toolUseId.map { [$0] } ?? session.toolCallIds(tool: event.tool, input: event.toolInput)
         )
     }
 
-    /// True when `event` is about a tool running alongside the one waiting for approval, so the card must stay.
+    /// True when `event` is about a tool running alongside the one waiting for an answer, so the card must stay.
     private static func isWaitingOnAnotherTool(_ session: SessionData, than event: HookEvent) -> Bool {
         guard let context = session.pendingQuestionResponseContext, !context.toolUseIds.isEmpty,
               let toolUseId = event.toolUseId else { return false }

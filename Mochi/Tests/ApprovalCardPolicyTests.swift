@@ -125,6 +125,28 @@ final class ApprovalCardPolicyTests: XCTestCase {
         XCTAssertFalse(broker.isWaitingForResponse(requestId: request))
     }
 
+    func testAQuestionStaysWhileAnotherToolFinishes() {
+        let sessionId = UUID().uuidString, request = UUID().uuidString
+        let input = ["questions": AnyCodable([["question": "Which path?", "options": [["label": "Fast"], ["label": "Careful"]]]])]
+        _ = tool(.preToolUse, sessionId, tool: "Read", id: "other", input: ["file_path": AnyCodable("/a")])
+        _ = tool(.preToolUse, sessionId, tool: "AskUserQuestion", id: "question", input: input)
+        broker.registerRequest(request)
+        // Claude's request doesn't say which call it's for.
+        let session = store.process(HookEvent(
+            rawSessionId: sessionId, transcriptPath: nil, cwd: "/tmp", event: .permissionRequest, status: "waiting_for_input",
+            tool: "AskUserQuestion", toolInput: input, interactive: true, interactionRequestId: request
+        ))
+
+        _ = tool(.postToolUse, sessionId, tool: "Read", id: "other")
+        XCTAssertFalse(session.pendingQuestions.isEmpty)
+        XCTAssertEqual(session.task, .waiting)
+        XCTAssertTrue(broker.isWaitingForResponse(requestId: request))
+
+        _ = tool(.postToolUse, sessionId, tool: "AskUserQuestion", id: "question")
+        XCTAssertTrue(session.pendingQuestions.isEmpty)
+        XCTAssertFalse(broker.isWaitingForResponse(requestId: request))
+    }
+
     func testARequestThatMatchesNoToolCallIsClearedByAnyTool() {
         let sessionId = UUID().uuidString, request = UUID().uuidString
         _ = ask(sessionId, command: "make", requestId: request)
