@@ -1,4 +1,5 @@
 import XCTest
+import os
 @testable import Mochi
 
 final class BudgetAlertTests: XCTestCase {
@@ -76,6 +77,36 @@ final class BudgetAlertTests: XCTestCase {
             timerVisible: true, agentWorking: true, musicPlaying: false
         )
         XCTAssertEqual(ranked, [.volume, .budget, .timer, .agent])
+    }
+
+    nonisolated private final class CountingDefaults: UserDefaults {
+        private let writes = OSAllocatedUnfairLock(initialState: 0)
+        var firedKeyWrites: Int { writes.withLock { $0 } }
+
+        override func set(_ value: Any?, forKey defaultName: String) {
+            if defaultName == BudgetAlertCenter.firedKeysKey { writes.withLock { $0 += 1 } }
+            super.set(value, forKey: defaultName)
+        }
+    }
+
+    @MainActor
+    func testCenterWritesFiredKeysOnlyWhenTheyChange() throws {
+        let suite = "BudgetAlertWrites-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(CountingDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(10, forKey: MochiPreferences.dailyBudgetUSDKey)
+        let center = BudgetAlertCenter(defaults: defaults)
+        center.check(.init(todaySpendUSD: 0, day: "2026-12-09"))
+        XCTAssertEqual(defaults.firedKeyWrites, 0)
+
+        center.check(.init(todaySpendUSD: 12, day: "2026-12-09"))
+        center.check(.init(todaySpendUSD: 14, day: "2026-12-09"))
+        XCTAssertEqual(defaults.firedKeyWrites, 1)
+
+        center.check(.init(todaySpendUSD: 0, day: "2026-12-10"))
+        center.check(.init(todaySpendUSD: 0, day: "2026-12-10"))
+        XCTAssertEqual(defaults.firedKeyWrites, 2)
+        XCTAssertEqual(defaults.stringArray(forKey: BudgetAlertCenter.firedKeysKey), [])
     }
 
     @MainActor

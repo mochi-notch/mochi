@@ -20,7 +20,7 @@ final class BudgetAlertCenter: ObservableObject {
     private var hideTask: Task<Void, Never>?
     private var pending: [BudgetAlert] = []
 
-    static let firedKeysKey = "budgetAlertFiredKeys"
+    nonisolated static let firedKeysKey = "budgetAlertFiredKeys"
     static let checkInterval: TimeInterval = 60
 
     /// Checks skip while the Mac or its display sleeps; usage can't change much then.
@@ -103,7 +103,8 @@ final class BudgetAlertCenter: ObservableObject {
 
     func check(_ snapshot: Snapshot? = nil) {
         let snapshot = snapshot ?? .current()
-        var fired = Set(defaults.stringArray(forKey: Self.firedKeysKey) ?? [])
+        let saved = Set(defaults.stringArray(forKey: Self.firedKeysKey) ?? [])
+        var fired = saved
         var found: [BudgetAlert] = []
 
         let usageAlertsOn = MochiPreferences.bool(MochiPreferences.usageAlertsEnabledKey, in: defaults)
@@ -150,7 +151,9 @@ final class BudgetAlertCenter: ObservableObject {
         }
         fired = BudgetAlert.pruned(fired, today: snapshot.day, liveUsageKeys: keep)
 
-        defaults.set(Array(fired).sorted(), forKey: Self.firedKeysKey)
+        if fired != saved {
+            defaults.set(fired.sorted(), forKey: Self.firedKeysKey)
+        }
         // Most urgent first; the rest follow one after another.
         pending.append(contentsOf: found.sorted { $0.isUrgent && !$1.isUrgent })
         showNextIfIdle()
