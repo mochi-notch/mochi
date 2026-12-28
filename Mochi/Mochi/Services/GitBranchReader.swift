@@ -21,6 +21,11 @@ enum GitBranchReader {
         return String(trimmed.prefix(shortShaLength))
     }
 
+    /// The same for every folder in a checkout, and different for each repository and linked worktree.
+    nonisolated static func gitDirectory(forRepositoryAt path: String) -> URL? {
+        path.isEmpty ? nil : findGitDirectory(startingAt: URL(fileURLWithPath: path))
+    }
+
     /// The branch `origin/HEAD` points at, or nil when the clone doesn't record one.
     nonisolated static func defaultBranch(forRepositoryAt path: String) -> String? {
         guard !path.isEmpty, let gitDirectory = findGitDirectory(startingAt: URL(fileURLWithPath: path)) else {

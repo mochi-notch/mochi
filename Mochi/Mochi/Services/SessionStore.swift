@@ -47,7 +47,7 @@ final class SessionStore {
         var invalidated = false
     }
     private var pendingPullRequests: [PullRequestKey: PendingPullRequest] = [:]
-    private var gitBranchRequests: [ProviderSessionKey: (cwd: String, generation: Int)] = [:]
+    private var gitBranchRequests: [ProviderSessionKey: (cwd: String, generation: Int, repository: URL?)] = [:]
     private var codexPermissionModeGenerations: [ProviderSessionKey: Int] = [:]
     private var claudeSessionNameGenerations: [ProviderSessionKey: Int] = [:]
     private var noteClaudeAccountSession: @MainActor (URL?, String?) -> Void = { directory, configDir in
@@ -543,19 +543,20 @@ final class SessionStore {
 
     private func refreshGitBranch(for session: SessionData, sessionKey: ProviderSessionKey, cwd: String) {
         guard !sessionKey.isRemote else { return }
-        if let previous = gitBranchRequests[sessionKey], previous.cwd != cwd {
-            session.updateGitPullRequest(nil)
-        }
-        let generation = (gitBranchRequests[sessionKey]?.generation ?? 0) + 1
-        gitBranchRequests[sessionKey] = (cwd, generation)
+        let previous = gitBranchRequests[sessionKey]
+        let generation = (previous?.generation ?? 0) + 1
+        gitBranchRequests[sessionKey] = (cwd, generation, previous?.repository)
         Task.detached(priority: .utility) {
             let branch = GitBranchReader.branch(forRepositoryAt: cwd)
+            let repository = GitBranchReader.gitDirectory(forRepositoryAt: cwd)
             await MainActor.run {
                 guard self.sessions[sessionKey] === session,
                       self.gitBranchRequests[sessionKey]?.generation == generation else { return }
-                if session.gitBranch != branch {
+                // Moving to another folder of the same checkout keeps the badge while it is looked up again.
+                if session.gitBranch != branch || self.gitBranchRequests[sessionKey]?.repository != repository {
                     session.updateGitPullRequest(nil)
                 }
+                self.gitBranchRequests[sessionKey]?.repository = repository
                 session.updateGitBranch(branch)
                 guard let branch else { return }
                 let key = PullRequestKey(cwd: cwd, branch: branch)

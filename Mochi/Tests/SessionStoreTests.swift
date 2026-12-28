@@ -146,6 +146,48 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertNil(session.gitPullRequest, "old branch's PR must not stay paired with the new branch")
     }
 
+    func testPullRequestStaysWhenTheAgentMovesWithinItsRepositoryButNotToAnother() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repo = root.appendingPathComponent("one")
+        let subfolder = repo.appendingPathComponent("Sources")
+        let otherRepo = root.appendingPathComponent("two")
+        try FileManager.default.createDirectory(at: subfolder, withIntermediateDirectories: true)
+        for repository in [repo, otherRepo] {
+            let git = repository.appendingPathComponent(".git")
+            try FileManager.default.createDirectory(at: git, withIntermediateDirectories: true)
+            try "ref: refs/heads/topic\n".write(to: git.appendingPathComponent("HEAD"), atomically: true, encoding: .utf8)
+        }
+
+        let store = SessionStore.shared
+        let pr = GitPullRequest(number: 3, url: "https://github.com/example/project/pull/3")
+        let lookups = Counter()
+        let repoPath = repo.path
+        store.setGitPullRequestResolverForTesting { _, cwd in
+            if cwd == repoPath { return .resolved(pr) }
+            lookups.increment()
+            return .pending
+        }
+        let sessionId = UUID().uuidString
+        func move(to folder: URL) -> SessionData {
+            store.process(makeEvent(sessionId: sessionId, cwd: folder.path, event: .preToolUse, status: "running_tool"))
+        }
+        let session = move(to: repo)
+        let shown = await waitUntil(timeout: 5) { session.gitPullRequest == pr }
+        XCTAssertTrue(shown)
+
+        _ = move(to: subfolder)
+        XCTAssertEqual(session.gitPullRequest, pr, "changing folder must not blink the badge")
+        let lookedUp = await waitUntil(timeout: 5) { lookups.value == 1 }
+        XCTAssertTrue(lookedUp)
+        XCTAssertEqual(session.gitPullRequest, pr)
+
+        _ = move(to: otherRepo)
+        let cleared = await waitUntil(timeout: 5) { session.gitPullRequest == nil }
+        XCTAssertTrue(cleared, "another repository's branch of the same name has its own pull request")
+        XCTAssertEqual(session.gitBranch, "topic")
+    }
+
     func testSlowLookupStillPublishesWhenALaterEventArrivesFirst() async throws {
         let repo = FileManager.default.temporaryDirectory
             .appendingPathComponent("SessionStorePRRace-\(UUID().uuidString)")
