@@ -276,6 +276,28 @@ final class MusicActiveSourceTests: XCTestCase {
         XCTAssertNil(service.activeSource)
     }
 
+    func testSourceDisabledDuringRefreshCannotRestoreItsTrack() async {
+        let (started, signalStart) = AsyncStream<Void>.makeStream()
+        let (results, sendResult) = AsyncStream<String>.makeStream()
+        let defaults = makeDefaults()
+        let service = MusicService(isRunning: { $0 == .spotify }, executeScript: { _ in
+            signalStart.yield()
+            var reads = results.makeAsyncIterator()
+            return await reads.next()
+        }, defaults: defaults)
+        let refresh = Task { await service.refresh(.spotify) }
+        var starts = started.makeAsyncIterator()
+        _ = await starts.next()
+        service.setEnabled(false, for: .spotify)
+        let spotifyRead = ["playing", "spotify:track:abc", "Song", "Artist", "Album", "180000", "10", "", "false", "false"]
+            .joined(separator: "\u{1F}")
+        sendResult.yield(spotifyRead)
+        sendResult.finish()
+        await refresh.value
+        XCTAssertNil(service.activeSource)
+        XCTAssertNil(service.track)
+    }
+
     func testEnablingAPlayerStartsTheServiceWhenEveryPlayerWasOff() async {
         let defaults = makeDefaults()
         for source in MusicSource.allCases { defaults.set(false, forKey: source.integrationEnabledKey) }

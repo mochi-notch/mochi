@@ -122,6 +122,7 @@ final class MusicService: ObservableObject {
     private var positionUpdatedAt = Date()
     private var playbackRevision: UInt64 = 0
     private var refreshGeneration: UInt64 = 0
+    private var refreshingSource: MusicSource?
 
     private let isRunning: @MainActor (MusicSource) -> Bool
     private let executeScript: @Sendable (String) async -> String?
@@ -229,6 +230,10 @@ final class MusicService: ObservableObject {
             if isRunning(source) { Task { await refresh(source) } }
         } else {
             enabledSources.remove(source)
+            if refreshingSource == source {
+                refreshGeneration &+= 1
+                refreshingSource = nil
+            }
             stopObserving(source)
             if activeSource == source { sourceStopped(source) }
         }
@@ -419,11 +424,16 @@ final class MusicService: ObservableObject {
         refreshGeneration &+= 1
         let requestGeneration = refreshGeneration
         let requestRevision = playbackRevision
+        refreshingSource = source
+        defer {
+            if requestGeneration == refreshGeneration { refreshingSource = nil }
+        }
         guard isRunning(source) else {
             sourceStopped(source)
             return
         }
         guard let output = await executeScript(Self.refreshScript(for: source)),
+              enabledSources.contains(source),
               requestGeneration == refreshGeneration,
               requestRevision == playbackRevision else { return }
         switch Self.parseRefresh(output, source: source) {
@@ -441,6 +451,7 @@ final class MusicService: ObservableObject {
     private func clear() {
         playbackRevision &+= 1
         refreshGeneration &+= 1
+        refreshingSource = nil
         trackChangeTask?.cancel()
         isShowingTrackChange = false
         track = nil
