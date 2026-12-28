@@ -149,6 +149,62 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertGreaterThan(checks.withLock { $0 }, before)
     }
 
+    func testSteadyWritingDoesNotHoldOffReading() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-busy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent(".t3/userdata"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let monitor = T3CodeSessionMonitor(
+            homeURL: home,
+            isServerRunning: { true },
+            hooksEnabled: { _ in false },
+            readSnapshots: { _ in reads.withLock { $0 += 1 }; return [] }
+        )
+        monitor.start()
+        defer { monitor.stop() }
+        // Restarting the timer on every change would never read: the calls are far closer together than its delay.
+        let deadline = ContinuousClock.now + .seconds(20)
+        while reads.withLock({ $0 }) < 2, ContinuousClock.now < deadline {
+            monitor.scheduleRefresh()
+            await Task.yield()
+        }
+        XCTAssertGreaterThanOrEqual(reads.withLock { $0 }, 2)
+    }
+
+    func testPollingSpeedsUpAsSoonAsAChatAppears() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-interval-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent(".t3/userdata"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let chat = Self.thread()
+        let monitor = T3CodeSessionMonitor(
+            homeURL: home,
+            isServerRunning: { true },
+            hooksEnabled: { _ in true },
+            activeHookSessionIDs: { [:] },
+            hasSessionInStore: { _ in true },
+            emitEvent: { _ in },
+            updateSessionDetails: { _, _, _, _ in },
+            updateLineage: { _, _, _ in },
+            readSnapshots: { _ in [chat] },
+            codexHomeForInstance: { _ in nil }
+        )
+        monitor.start()
+        defer { monitor.stop() }
+        XCTAssertEqual(monitor.pollIntervalForTesting, T3CodeSessionMonitor.idlePollInterval)
+
+        // The first wait started before the first scan, and lasts longer than this one.
+        let deadline = ContinuousClock.now + .seconds(20)
+        while monitor.pollIntervalForTesting != .seconds(2), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(monitor.pollIntervalForTesting, .seconds(2))
+        XCTAssertTrue(monitor.isPollingForTesting)
+    }
+
     func testAChatKeepsWaitingUntilNoRequestIsLeft() throws {
         let store = SessionStore.shared
         let key = ProviderSessionKey(provider: .gemini, rawSessionId: "t3:chat")

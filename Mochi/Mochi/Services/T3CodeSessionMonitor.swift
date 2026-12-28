@@ -811,6 +811,7 @@ final class T3CodeSessionMonitor {
     private var isRefreshInFlight = false
     private var needsAnotherRefresh = false
     private var pollTask: Task<Void, Never>?
+    private var pollInterval = T3CodeSessionMonitor.idlePollInterval
     private var debounceTask: Task<Void, Never>?
     private var walSource: DispatchSourceFileSystemObject?
     private var dirSource: DispatchSourceFileSystemObject?
@@ -874,6 +875,7 @@ final class T3CodeSessionMonitor {
     }
 
     var isPollingForTesting: Bool { pollTask != nil }
+    var pollIntervalForTesting: Duration { pollInterval }
 
     func stop() {
         isStarted = false
@@ -903,11 +905,12 @@ final class T3CodeSessionMonitor {
     }
 
     func scheduleRefresh() {
-        guard isStarted else { return }
-        debounceTask?.cancel()
+        // Later changes join the refresh already on its way. Restarting its timer would let steady writing hold it off.
+        guard isStarted, debounceTask == nil else { return }
         debounceTask = Task { [weak self] in
             try? await Task.sleep(for: Self.walDebounceInterval)
             guard let self, !Task.isCancelled else { return }
+            self.debounceTask = nil
             self.refreshNow()
         }
     }
@@ -957,6 +960,10 @@ final class T3CodeSessionMonitor {
 
         reconcile(snapshots: snapshots)
         hasCompletedInitialScan = true
+        // The first chats appeared during a long wait, so start over with the short one.
+        if pollTask != nil, !trackedThreads.isEmpty, pollInterval != Self.activePollInterval {
+            startPollLoop()
+        }
     }
 
     func reconcile(snapshots: [T3CodeThreadSnapshot]) {
@@ -1581,12 +1588,17 @@ final class T3CodeSessionMonitor {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                let interval = self?.trackedThreads.isEmpty == false ? Self.activePollInterval : Self.idlePollInterval
+                guard let interval = self?.choosePollInterval() else { return }
                 try? await Task.sleep(for: interval)
                 guard let self, !Task.isCancelled else { return }
                 self.refreshNow()
             }
         }
+    }
+
+    private func choosePollInterval() -> Duration {
+        pollInterval = trackedThreads.isEmpty ? Self.idlePollInterval : Self.activePollInterval
+        return pollInterval
     }
 
     nonisolated static func defaultIsServerRunning(runtimeJSONURL: URL) -> Bool {
