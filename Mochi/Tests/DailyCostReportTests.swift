@@ -227,11 +227,11 @@ final class CostHistoryStoreTests: XCTestCase {
         XCTAssertEqual(fetches, 1)
     }
 
-    private static let unpricedRequest = ModelTokenTotals(input: 10, output: 5, requestCount: 1, pricedCount: 0)
+    nonisolated private static let unpricedRequest = ModelTokenTotals(input: 10, output: 5, requestCount: 1, pricedCount: 0)
     private static let pastHourlyRetry: TimeInterval = 2 * 60 * 60
     private static let pastDailyRetry: TimeInterval = 25 * 60 * 60
     // The anchors pass the plausibility guard, so a fetch returning this succeeds without pricing the test's models.
-    private static let plausibleModelsDev = Data("""
+    nonisolated private static let plausibleModelsDev = Data("""
         {"anthropic":{"models":{
           "claude-sonnet-4-6":{"cost":{"input":3,"output":15}},
           "claude-opus-4-8":{"cost":{"input":5,"output":25}}
@@ -395,7 +395,6 @@ final class CostHistoryStoreTests: XCTestCase {
 
     @MainActor
     func testTimerRefreshesDuringAScanDoNotMakeItRepeat() async throws {
-        let launchScanPlusPostFetchRescan = 2
         let scanCount = OSAllocatedUnfairLock(initialState: 0)
         let counter = FetchCounter()
         let (launchScanStarted, launchScanStartedContinuation) = AsyncStream<Void>.makeStream()
@@ -421,9 +420,28 @@ final class CostHistoryStoreTests: XCTestCase {
         launchScanReleaseContinuation.finish()
         await launchRefresh.value
 
-        XCTAssertEqual(scanCount.withLock { $0 }, launchScanPlusPostFetchRescan)
+        XCTAssertEqual(scanCount.withLock { $0 }, 1)
         let fetches = await counter.count
         XCTAssertEqual(fetches, 1)
+    }
+
+    @MainActor
+    func testAcceptedEqualCatalogRecordsUnpricedModelsWithoutASecondScan() async {
+        let catalog = PricingCatalog(fallbackBundle: .main, fetchCatalog: { Self.plausibleModelsDev })
+        XCTAssertTrue(catalog.processNetworkData(Self.plausibleModelsDev))
+        let scans = OSAllocatedUnfairLock(initialState: 0)
+        let clock = PricingRefreshClock()
+        let day = DailyCostReport.dayKey(Date(), calendar: .current)
+        let store = CostHistoryStore(windowDays: 30, calendar: .current, provider: .claude,
+                                     pricingCatalog: catalog, pricingClock: clock) { _ in
+            scans.withLock { $0 += 1 }
+            return [day: ["proxy-model": Self.unpricedRequest]]
+        }
+
+        await store.refresh()
+
+        XCTAssertEqual(scans.withLock { $0 }, 1)
+        XCTAssertEqual(clock.fetchedUnpricedModels, ["proxy-model"])
     }
 
     @MainActor
@@ -433,22 +451,20 @@ final class CostHistoryStoreTests: XCTestCase {
         let priced = ModelTokenTotals(input: 10, output: 5, costNanos: pricedCostNanos,
                                       requestCount: 1, pricedCount: 1)
         let dayKey = DailyCostReport.dayKey(Date(), calendar: .current)
-        let catalogFetched = OSAllocatedUnfairLock(initialState: false)
         let scanCount = OSAllocatedUnfairLock(initialState: 0)
         let (fetchStarted, fetchStartedContinuation) = AsyncStream<Void>.makeStream()
         let (fetchRelease, fetchReleaseContinuation) = AsyncStream<Void>.makeStream()
         let (timerScanStarted, timerScanStartedContinuation) = AsyncStream<Void>.makeStream()
         let (timerScanRelease, timerScanReleaseContinuation) = AsyncStream<Void>.makeStream()
-        let catalog = PricingCatalog(fallbackBundle: .main, fetchCatalog: {
+        let catalog = PricingCatalog(fallbackBundle: Bundle(for: Self.self), fetchCatalog: {
             fetchStartedContinuation.yield()
             for await _ in fetchRelease {}
-            catalogFetched.withLock { $0 = true }
-            return nil
+            return Self.plausibleModelsDev
         })
         let store = CostHistoryStore(windowDays: 30, calendar: .current, provider: .claude,
                                      pricingCatalog: catalog) { _ in
             // A scan prices the model only if it started after the catalog fetch landed.
-            let sawFetchedCatalog = catalogFetched.withLock { $0 }
+            let sawFetchedCatalog = catalog.pricing(model: "claude-opus-4-8") != nil
             let scan = scanCount.withLock { $0 += 1; return $0 }
             if scan == 2 {
                 timerScanStartedContinuation.yield()

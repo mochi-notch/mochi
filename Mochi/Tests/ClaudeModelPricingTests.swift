@@ -129,6 +129,46 @@ final class ClaudeModelPricingTests: XCTestCase {
         XCTAssertEqual(catalog.signature(), Self.previousSonnetSignature)
     }
 
+    func testOverlappingProvidersShareOneRequestAndDecodedResult() async throws {
+        let (release, finish) = AsyncStream<Void>.makeStream()
+        let firstFetch = OSAllocatedUnfairLock(initialState: true)
+        let source = ModelsDevPricingSource {
+            let wait = firstFetch.withLock { first in
+                defer { first = false }
+                return first
+            }
+            if wait { for await _ in release {} }
+            return Data(#"""
+            {"unrelated":{"text":"a brace } and escaped quote \" with [\u263a]","nested":[{"a":2e-3},true,null]},
+             "anthropic":{"models":{"claude-opus-4":{"cost":{"input":1,"output":2}}}},
+             "openai":{"models":{"gpt-5":{"cost":{"input":3,"output":4}}}},
+             "google":{"models":{"gemini-3":{"cost":{"input":5,"output":6}}}}}
+            """#.utf8)
+        }
+        let claude = await source.request()
+        let codex = await source.request()
+        let gemini = await source.request()
+        XCTAssertEqual(claude, codex)
+        XCTAssertEqual(claude, gemini)
+        finish.finish()
+
+        let value = await claude.value
+        let decoded = try XCTUnwrap(value)
+        XCTAssertEqual(decoded.anthropic?.models["claude-opus-4"]?.entry?.cost?.input, 1)
+        XCTAssertEqual(decoded.openai?.models["gpt-5"]?.entry?.cost?.input, 3)
+        XCTAssertEqual(decoded.google?.models["gemini-3"]?.entry?.cost?.input, 5)
+        let retry = await source.request()
+        XCTAssertNotEqual(retry, claude)
+        _ = await retry.value
+    }
+
+    func testPricingDecodeFallsBackForEscapedProviderNamesAndRejectsInvalidSkippedJSON() {
+        let escaped = Data(#"{"anthr\u006fpic":{"models":{"claude-opus-4":{"cost":{"input":1,"output":2}}}}}"#.utf8)
+        XCTAssertNotNil(ModelsDev.decode(escaped)?.anthropic?.models["claude-opus-4"])
+        let malformed = Data(#"{"unrelated":{"x":[1 2]},"anthropic":{"models":{}}}"#.utf8)
+        XCTAssertNil(ModelsDev.decode(malformed))
+    }
+
     // MARK: - T3: disk snapshot round-trips and overlays fallback
 
     func testSnapshotPersistsAndOverlaysFallback() throws {

@@ -154,10 +154,13 @@ final class CostHistoryStore {
         guard shouldRefreshPricing(unpricedModels: unpricedModels, now: now) else { return }
         // The fetch runs outside isScanning so a slow models.dev never blocks timer scans.
         pricingClock.lastRefresh = now
-        if await catalog.refreshFromNetwork() {
+        let result = await catalog.refreshFromNetwork()
+        if result != .failed {
             pricingClock.fetchedUnpricedModels.formUnion(unpricedModels)
         }
-        await scanAndPublish(rescanIfBusy: true)
+        if result == .changed {
+            await scanAndPublish(rescanIfBusy: true)
+        }
     }
 
     /// Overlapping timer ticks are dropped. The post-fetch call instead makes a running scan
