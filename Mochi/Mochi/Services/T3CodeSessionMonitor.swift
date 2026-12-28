@@ -1002,7 +1002,9 @@ final class T3CodeSessionMonitor {
         }
         for (threadId, snapshot) in oldestFirst {
             let phase = Self.phase(for: snapshot)
-            if let existing = trackedThreads[threadId] {
+            if let existing = trackedThreads[threadId], existing.sessionKey != sessionKey(for: snapshot) {
+                switchProvider(of: existing, to: snapshot, phase: phase, now: currentNow)
+            } else if let existing = trackedThreads[threadId] {
                 updateExistingThread(existing, with: snapshot, phase: phase, now: currentNow)
             } else {
                 handleNewThread(snapshot, phase: phase, idleWindow: idleWindow, now: currentNow)
@@ -1161,6 +1163,27 @@ final class T3CodeSessionMonitor {
             emittedToolStatuses: toolStatuses,
             emittedAssistantMessageId: phase == .idle ? snapshot.assistantMessageId : nil
         )
+    }
+
+    /// Sessions belong to one provider, so a chat that changes provider gets a new one.
+    private func switchProvider(
+        of previous: TrackedThread,
+        to snapshot: T3CodeThreadSnapshot,
+        phase: RunPhase,
+        now: Date
+    ) {
+        let wasShown = hasSessionInStore(previous.sessionKey)
+        if previous.isActiveInStore { emitEnd(for: previous) }
+        guard wasShown || Self.isNews(snapshot, phase: phase, since: previous) else {
+            // Nothing happened that would bring back a chat the user dismissed or that was too old to show.
+            var hidden = previous
+            hidden.snapshot = snapshot
+            hidden.sessionKey = sessionKey(for: snapshot)
+            trackedThreads[snapshot.threadId] = hidden
+            return
+        }
+        trackedThreads[snapshot.threadId] = nil
+        handleNewThread(snapshot, phase: phase, idleWindow: .greatestFiniteMagnitude, now: now)
     }
 
     /// Whether a chat without a session has something new to show: a new run, state or request.
@@ -1463,7 +1486,7 @@ final class T3CodeSessionMonitor {
         guard hasSessionInStore(tracked.sessionKey) else { return }
         emitEvent(
             HookEvent(
-                provider: tracked.snapshot.provider,
+                provider: tracked.sessionKey.provider,
                 rawSessionId: tracked.sessionKey.rawSessionId,
                 transcriptPath: nil,
                 cwd: tracked.snapshot.cwd,

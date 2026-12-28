@@ -266,6 +266,33 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertEqual(events.map(\.event), [.permissionRequest])
     }
 
+    func testSwitchingProviderReplacesTheSession() {
+        let store = SessionStore.shared
+        let before = Set(store.sessions.keys)
+        func added() -> Set<ProviderSessionKey> { Set(store.sessions.keys).subtracting(before) }
+        let claude = ProviderSessionKey(provider: .claude, rawSessionId: "t3:chat")
+        let gemini = ProviderSessionKey(provider: .gemini, rawSessionId: "t3:chat")
+        defer { [claude, gemini].forEach(store.dismissSession) }
+        let monitor = Self.monitor(emitEvent: { _ = store.process($0) })
+
+        monitor.applyPollResult(serverRunning: true, snapshots: [Self.thread()])
+        XCTAssertEqual(added(), [gemini])
+        // On the same run, and on a new one.
+        monitor.applyPollResult(serverRunning: true, snapshots: [Self.thread(provider: .claude)])
+        XCTAssertEqual(added(), [claude])
+        monitor.applyPollResult(serverRunning: true, snapshots: [Self.thread(run: "run-2")])
+        XCTAssertEqual(added(), [gemini])
+
+        // A chat the user dismissed stays away until something happens in it.
+        store.dismissSession(gemini)
+        monitor.applyPollResult(serverRunning: true, snapshots: [Self.thread(provider: .claude, run: "run-2")])
+        XCTAssertEqual(added(), [])
+        monitor.applyPollResult(serverRunning: true, snapshots: [Self.thread(provider: .claude, run: "run-3")])
+        XCTAssertEqual(added(), [claude])
+        monitor.applyPollResult(serverRunning: true, snapshots: [])
+        XCTAssertEqual(added(), [])
+    }
+
     func testSQLiteReaderReadsActiveThreadsToolsAndRequests() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -712,13 +739,15 @@ final class T3CodeSessionMonitorTests: XCTestCase {
     }
 
     private static func thread(
+        provider: AgentProvider = .gemini,
+        run: String = "run-1",
         request: String? = nil,
         kind: String? = nil,
         tools: [T3CodeToolItemSnapshot] = []
     ) -> T3CodeThreadSnapshot {
         T3CodeThreadSnapshot(
-            threadId: "chat", nativeThreadId: nil, provider: .gemini, title: "Chat", cwd: "/tmp/app",
-            runtimeMode: nil, interactionMode: nil, providerSessionStatus: "ready", runId: "run-1",
+            threadId: "chat", nativeThreadId: nil, provider: provider, title: "Chat", cwd: "/tmp/app",
+            runtimeMode: nil, interactionMode: nil, providerSessionStatus: "ready", runId: run,
             runStatus: "running", runRequestedAt: Date(), runStartedAt: Date(), runCompletedAt: nil,
             pendingRequestId: request, pendingRequestKind: kind, userPrompt: "Go", assistantMessageId: nil,
             assistantMessage: nil, toolItems: tools, updatedAt: Date()
