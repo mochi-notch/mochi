@@ -38,7 +38,16 @@ final class SessionStore {
     private var invalidateGitPullRequestCache: @Sendable (String) -> Void = { cwd in
         GitPullRequestResolver.shared.invalidate(repositoryAt: cwd)
     }
-    private var gitBranchGenerations: [ProviderSessionKey: Int] = [:]
+    private struct PullRequestKey: Hashable {
+        let cwd: String
+        let branch: String
+    }
+    private struct PendingPullRequest {
+        var subscribers: Set<ProviderSessionKey> = []
+        var invalidated = false
+    }
+    private var pendingPullRequests: [PullRequestKey: PendingPullRequest] = [:]
+    private var gitBranchRequests: [ProviderSessionKey: (cwd: String, generation: Int)] = [:]
     private var codexPermissionModeGenerations: [ProviderSessionKey: Int] = [:]
     private var claudeSessionNameGenerations: [ProviderSessionKey: Int] = [:]
     private var noteClaudeAccountSession: @MainActor (URL?, String?) -> Void = { directory, configDir in
@@ -253,6 +262,10 @@ final class SessionStore {
             }
             if consumedArm || eventCommandChangesPullRequests {
                 invalidateGitPullRequestCache(event.cwd)
+                // A result may already be on its way back from the resolver's cache.
+                for key in pendingPullRequests.keys where key.cwd == event.cwd {
+                    pendingPullRequests[key]?.invalidated = true
+                }
             }
         default:
             break
@@ -521,7 +534,8 @@ final class SessionStore {
                 }
                 let activityCutoff = Date().addingTimeInterval(-Self.gitRefreshActivityWindow)
                 for (sessionKey, session) in sessions where session.lastActivity > activityCutoff {
-                    refreshGitBranch(for: session, sessionKey: sessionKey, cwd: session.cwd)
+                    let cwd = gitBranchRequests[sessionKey]?.cwd ?? session.cwd
+                    refreshGitBranch(for: session, sessionKey: sessionKey, cwd: cwd)
                 }
             }
         }
@@ -529,25 +543,47 @@ final class SessionStore {
 
     private func refreshGitBranch(for session: SessionData, sessionKey: ProviderSessionKey, cwd: String) {
         guard !sessionKey.isRemote else { return }
-        let generation = (gitBranchGenerations[sessionKey] ?? 0) + 1
-        gitBranchGenerations[sessionKey] = generation
-        let resolvePullRequest = resolveGitPullRequest
+        if let previous = gitBranchRequests[sessionKey], previous.cwd != cwd {
+            session.updateGitPullRequest(nil)
+        }
+        let generation = (gitBranchRequests[sessionKey]?.generation ?? 0) + 1
+        gitBranchRequests[sessionKey] = (cwd, generation)
         Task.detached(priority: .utility) {
             let branch = GitBranchReader.branch(forRepositoryAt: cwd)
             await MainActor.run {
                 guard self.sessions[sessionKey] === session,
-                      self.gitBranchGenerations[sessionKey] == generation else { return }
+                      self.gitBranchRequests[sessionKey]?.generation == generation else { return }
                 if session.gitBranch != branch {
                     session.updateGitPullRequest(nil)
                 }
                 session.updateGitBranch(branch)
+                guard let branch else { return }
+                let key = PullRequestKey(cwd: cwd, branch: branch)
+                let isNew = self.pendingPullRequests[key] == nil
+                self.pendingPullRequests[key, default: PendingPullRequest()].subscribers.insert(sessionKey)
+                if isNew { self.fetchPullRequest(key) }
             }
-            let lookup = branch.map { resolvePullRequest($0, cwd) } ?? .resolved(nil)
+        }
+    }
+
+    private func fetchPullRequest(_ key: PullRequestKey) {
+        let resolve = resolveGitPullRequest
+        Task.detached(priority: .utility) {
+            let result = resolve(key.branch, key.cwd)
             await MainActor.run {
-                guard self.sessions[sessionKey] === session,
-                      session.gitBranch == branch,
-                      case .resolved(let pullRequest) = lookup else { return }
-                session.updateGitPullRequest(pullRequest)
+                guard let pending = self.pendingPullRequests.removeValue(forKey: key) else { return }
+                if pending.invalidated, !pending.subscribers.isEmpty {
+                    self.pendingPullRequests[key] = PendingPullRequest(subscribers: pending.subscribers)
+                    self.fetchPullRequest(key)
+                    return
+                }
+                guard case .resolved(let pullRequest) = result else { return }
+                // A newer event can still be reading HEAD for this same repository.
+                for sessionKey in pending.subscribers {
+                    guard self.gitBranchRequests[sessionKey]?.cwd == key.cwd,
+                          let session = self.sessions[sessionKey], session.gitBranch == key.branch else { continue }
+                    session.updateGitPullRequest(pullRequest)
+                }
             }
         }
     }
@@ -601,7 +637,10 @@ final class SessionStore {
 
     private func removeSession(_ sessionKey: ProviderSessionKey) {
         sessions.removeValue(forKey: sessionKey)
-        gitBranchGenerations.removeValue(forKey: sessionKey)
+        gitBranchRequests.removeValue(forKey: sessionKey)
+        for key in pendingPullRequests.keys {
+            pendingPullRequests[key]?.subscribers.remove(sessionKey)
+        }
         codexPermissionModeGenerations.removeValue(forKey: sessionKey)
         claudeSessionNameGenerations.removeValue(forKey: sessionKey)
         armedPullRequestInvalidations.removeValue(forKey: sessionKey)

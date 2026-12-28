@@ -157,9 +157,11 @@ final class SessionStoreTests: XCTestCase {
 
         let pr = GitPullRequest(number: 9, url: "https://github.com/example/project/pull/9")
         let firstLookup = FirstCallGate()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
         SessionStore.shared.setGitPullRequestResolverForTesting { _, _ in
             if firstLookup.claim() {
-                Thread.sleep(forTimeInterval: 0.2)
+                _ = release.wait(timeout: .now() + 20)
                 return .resolved(pr)
             }
             return .pending
@@ -172,10 +174,13 @@ final class SessionStoreTests: XCTestCase {
             event: .userPromptSubmitted,
             status: "processing"
         ))
-        for _ in 0..<100 where !firstLookup.hasClaimed {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTAssertTrue(firstLookup.hasClaimed, "the first event's lookup must be in flight before the second event fires")
+        let started = await waitUntil(timeout: 5) { firstLookup.hasClaimed }
+        XCTAssertTrue(started)
+        let sibling = SessionStore.shared.process(makeEvent(
+            sessionId: UUID().uuidString, cwd: repo.path, event: .preToolUse, status: "running_tool"
+        ))
+        let joined = await waitUntil(timeout: 5) { sibling.gitBranch == "feat/race" }
+        XCTAssertTrue(joined)
         _ = SessionStore.shared.process(makeEvent(
             sessionId: sessionId,
             cwd: repo.path,
@@ -183,10 +188,59 @@ final class SessionStoreTests: XCTestCase {
             status: "waiting_for_input"
         ))
 
-        for _ in 0..<100 where session.gitPullRequest == nil {
-            try await Task.sleep(for: .milliseconds(10))
+        release.signal()
+        let delivered = await waitUntil(timeout: 5) {
+            session.gitPullRequest == pr && sibling.gitPullRequest == pr
         }
-        XCTAssertEqual(session.gitPullRequest, pr, "slow lookup must publish even after a later event bumped the generation")
+        XCTAssertTrue(delivered, "both sessions must receive the original lookup after a later event")
+    }
+
+    func testSiblingSessionsShareAPendingPullRequestAndIgnoreInvalidatedResults() async throws {
+        let repo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let git = repo.appendingPathComponent(".git")
+        try FileManager.default.createDirectory(at: git, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: repo) }
+        try "ref: refs/heads/topic\n".write(to: git.appendingPathComponent("HEAD"), atomically: true, encoding: .utf8)
+
+        let store = SessionStore.shared
+        let started = FirstCallGate()
+        let release = DispatchSemaphore(value: 0)
+        let retry = DispatchSemaphore(value: 0)
+        defer { release.signal(); retry.signal() }
+        let calls = Counter()
+        let current = GitPullRequest(number: 2, url: "https://github.com/example/project/pull/2")
+        store.setGitPullRequestResolverForTesting { _, _ in
+            calls.increment()
+            if started.claim() {
+                _ = release.wait(timeout: .now() + 20)
+                return .resolved(GitPullRequest(number: 1, url: "https://github.com/example/project/pull/1"))
+            }
+            _ = retry.wait(timeout: .now() + 20)
+            return .resolved(current)
+        }
+        let first = store.process(makeEvent(
+            sessionId: UUID().uuidString, cwd: repo.path, event: .preToolUse, status: "running_tool"
+        ))
+        let fetching = await waitUntil(timeout: 5) { started.hasClaimed }
+        XCTAssertTrue(fetching)
+        let sibling = store.process(makeEvent(
+            sessionId: UUID().uuidString, cwd: repo.path, event: .postToolUse,
+            status: "processing", toolInput: ["command": AnyCodable("git push")]
+        ))
+        let joined = await waitUntil(timeout: 5) { sibling.gitBranch == "topic" }
+        XCTAssertTrue(joined)
+        XCTAssertEqual(calls.value, 1)
+        release.signal()
+        let refetching = await waitUntil(timeout: 5) { calls.value == 2 }
+        XCTAssertTrue(refetching)
+        XCTAssertNil(first.gitPullRequest)
+        XCTAssertNil(sibling.gitPullRequest)
+        retry.signal()
+        let delivered = await waitUntil(timeout: 5) {
+            first.gitPullRequest == current && sibling.gitPullRequest == current
+        }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(calls.value, 2)
     }
 
     func testPushLikeToolCommandsInvalidateThePullRequestCache() {
