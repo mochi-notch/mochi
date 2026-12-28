@@ -90,6 +90,47 @@ final class CodexAccountStoreTests: XCTestCase {
         XCTAssertEqual(store.account(forSession: nil)?.id, "work")
     }
 
+    func testCostStorePicksUpIndependentHomesAndCountsSharedFoldersOnce() async throws {
+        let primary = try signIn(".codex", account: "personal")
+        let shadow = try signIn(".codex_shadow", account: "shadow")
+        let work = try signIn("work-codex", account: "work")
+        let timestamp = ISO8601DateFormatter().string(from: Date())
+        func writeLog(home: URL, folder: String, tokens: Int) throws -> URL {
+            let directory = home.appendingPathComponent(folder, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let line = """
+            {"type":"event_msg","timestamp":"\(timestamp)","payload":{"type":"token_count",
+            "info":{"last_token_usage":{"input_tokens":\(tokens)}}}}
+            """
+            try Data((line.replacingOccurrences(of: "\n", with: "") + "\n").utf8)
+                .write(to: directory.appendingPathComponent("rollout.jsonl"))
+            return directory
+        }
+        let sessions = try writeLog(home: primary, folder: "sessions", tokens: 10)
+        let archives = try writeLog(home: primary, folder: "archived_sessions", tokens: 5)
+        for folder in [sessions, archives] {
+            try FileManager.default.createSymbolicLink(at: shadow.appendingPathComponent(folder.lastPathComponent),
+                                                       withDestinationURL: folder)
+        }
+        _ = try writeLog(home: work, folder: "sessions", tokens: 23)
+        _ = try writeLog(home: work, folder: "archived_sessions", tokens: 44)
+
+        let accounts = makeStore()
+        accounts.refreshAccounts()
+        let store = CostHistoryStore(provider: .codex,
+                                     pricing: PricingCatalog(config: .codex, fallbackBundle: .main, fetchCatalog: { nil }),
+                                     roots: { await CodexCostScanner.logRoots(homes: accounts.costLogHomes) },
+                                     cacheURL: home.appendingPathComponent("codex-cost.json"))
+        await store.refresh()
+        XCTAssertEqual(store.report?.todayTokens, 15)
+
+        accounts.noteSession(home: work.path)
+        await store.refresh()
+        XCTAssertEqual(store.report?.todayTokens, 82)
+        await store.refresh()
+        XCTAssertEqual(store.report?.todayTokens, 82)
+    }
+
     func testT3InstancesResolveToTheirOwnHomes() throws {
         try signIn(".codex", account: "personal")
         let business = try signIn(".codex_business", account: "business")

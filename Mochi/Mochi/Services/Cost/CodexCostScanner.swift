@@ -18,6 +18,12 @@ nonisolated final class CodexCostScanner {
     private static let turnContextMarker = LogLineMarker(#""turn_context""#)
     private static let tokenCountMarker = LogLineMarker(#""token_count""#)
 
+    static func logRoots(homes: [URL]) -> [URL] {
+        homes.flatMap { home in
+            ["sessions", "archived_sessions"].map { home.appendingPathComponent($0, isDirectory: true) }
+        }
+    }
+
     nonisolated func scan(cache input: CostUsageCache, now: Date) -> CostUsageCache {
         var cache = input
         let windowStart = calendar.date(byAdding: .day, value: -(windowDays - 1),

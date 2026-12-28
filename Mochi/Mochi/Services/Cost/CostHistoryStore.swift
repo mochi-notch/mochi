@@ -58,10 +58,8 @@ final class CostHistoryStore {
                      provider: CostProvider = .claude,
                      pricing: PricingCatalog,
                      pricingClock: PricingRefreshClock = PricingRefreshClock(),
-                     roots: @escaping @Sendable () -> [URL],
+                     roots: @escaping @Sendable () async -> [URL],
                      cacheURL: URL) {
-        let scan = Self.makeScan(provider: provider, roots: roots,
-                                 pricing: pricing, windowDays: windowDays, calendar: calendar)
         // Only this store uses its cache file, so after the first load it keeps the latest cache in memory,
         // along with the copy last written, to write the file only when the two differ.
         let caches = OSAllocatedUnfairLock<(latest: CostUsageCache, saved: CostUsageCache)?>(initialState: nil)
@@ -74,7 +72,10 @@ final class CostHistoryStore {
                     let loaded = CostUsageCacheStore.load(url: cacheURL)
                     return (loaded, loaded)
                 }()
-                var scanned = scan(latest.reconciled(withPricingSignature: sig, timeZoneIdentifier: timeZoneID), now)
+                let directories = await roots()
+                let cache = latest.reconciled(withPricingSignature: sig, timeZoneIdentifier: timeZoneID)
+                var scanned = Self.scan(cache: cache, now: now, provider: provider, roots: directories,
+                                        pricing: pricing, windowDays: windowDays, calendar: calendar)
                 scanned.pricingSignature = sig
                 scanned.timeZoneIdentifier = timeZoneID
                 let updated = scanned
@@ -85,22 +86,19 @@ final class CostHistoryStore {
         }
     }
 
-    private static func makeScan(provider: CostProvider, roots: @escaping @Sendable () -> [URL],
-                                 pricing: PricingCatalog,
-                                 windowDays: Int, calendar: Calendar) -> @Sendable (CostUsageCache, Date) -> CostUsageCache {
+    nonisolated private static func scan(cache: CostUsageCache, now: Date, provider: CostProvider,
+                                         roots: [URL], pricing: PricingCatalog,
+                                         windowDays: Int, calendar: Calendar) -> CostUsageCache {
         switch provider {
         case .claude:
-            let scanner = ClaudeCostScanner(projectsRoots: roots(), pricing: pricing,
-                                            windowDays: windowDays, calendar: calendar)
-            return { scanner.scan(cache: $0, now: $1) }
+            return ClaudeCostScanner(projectsRoots: roots, pricing: pricing, windowDays: windowDays, calendar: calendar)
+                .scan(cache: cache, now: now)
         case .codex:
-            let scanner = CodexCostScanner(projectsRoots: roots(), pricing: pricing,
-                                           windowDays: windowDays, calendar: calendar)
-            return { scanner.scan(cache: $0, now: $1) }
+            return CodexCostScanner(projectsRoots: roots, pricing: pricing, windowDays: windowDays, calendar: calendar)
+                .scan(cache: cache, now: now)
         case .gemini:
-            let scanner = GeminiCostScanner(roots: roots, pricing: pricing,
-                                            windowDays: windowDays, calendar: calendar)
-            return { scanner.scan(cache: $0, now: $1) }
+            return GeminiCostScanner(roots: { roots }, pricing: pricing, windowDays: windowDays, calendar: calendar)
+                .scan(cache: cache, now: now)
         }
     }
 
@@ -232,7 +230,7 @@ extension CostHistoryStore {
 
     static let sharedCodex = makeStore(
         provider: .codex, pricing: pricingCatalog(for: .codex),
-        projectsRoots: [homeURL(".codex/sessions"), homeURL(".codex/archived_sessions")],
+        roots: { await CodexCostScanner.logRoots(homes: CodexAccountStore.shared.costLogHomes) },
         cacheFile: "codex.json")
 
     static let sharedGemini = makeStore(
@@ -264,7 +262,7 @@ extension CostHistoryStore {
 
     private static func makeStore(provider: CostProvider, pricing: PricingCatalog,
                                   pricingClock: PricingRefreshClock = PricingRefreshClock(),
-                                  roots: @escaping @Sendable () -> [URL], cacheFile: String) -> CostHistoryStore {
+                                  roots: @escaping @Sendable () async -> [URL], cacheFile: String) -> CostHistoryStore {
         let store = CostHistoryStore(provider: provider, pricing: pricing, pricingClock: pricingClock,
                                      roots: roots, cacheURL: cacheURL(cacheFile))
         store.isAnySessionProcessing = { SessionStore.shared.sessions.values.contains { $0.isProcessing } }

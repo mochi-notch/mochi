@@ -52,6 +52,12 @@ final class CodexAccountStore {
 
     var showsAccountNames: Bool { accounts.count > 1 }
 
+    var costLogHomes: [URL] {
+        [home.appendingPathComponent(".codex", isDirectory: true), defaultHome] + accounts.flatMap { account in
+            account.homeKeys.sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
+        }
+    }
+
     var hasUsageData: Bool {
         defaultService.hasUsageData || services.values.contains { $0.hasUsageData }
     }
