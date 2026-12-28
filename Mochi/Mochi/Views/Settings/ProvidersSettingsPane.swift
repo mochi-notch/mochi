@@ -245,7 +245,7 @@ struct ProvidersSettingsPane: View {
 
     private func refreshHookStatuses() {
         ProviderVisibility.refresh()
-        ClaudeAccountStore.shared.refresh()
+        ClaudeAccountStore.shared.refreshForSettings()
         codexHooksStatus = IntegrationCoordinator.shared.installStatus(for: .codex)
         claudeHooksEnabled = AppSettings.areHooksEnabled(for: .claude)
         codexHooksEnabled = AppSettings.areHooksEnabled(for: .codex)

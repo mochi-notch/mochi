@@ -70,6 +70,13 @@ final class ClaudeAccountStore {
         accounts.filter(\.isMochiEnabled).count >= Self.minimumAccountsForBadges
     }
 
+    func refreshForSettings() {
+        // The launch scan will publish the accounts once the shell has answered.
+        // Scanning a guessed default can start polling the wrong login.
+        guard ClaudeConfigDirectoryResolver.knownResolution != nil else { return }
+        refresh()
+    }
+
     func refresh() {
         refreshGeneration &+= 1
         apply(Self.scanAccounts(

@@ -128,6 +128,43 @@ final class ClaudeAccountStoreTests: XCTestCase {
     nonisolated private static let accountRunningMochi = ".claude-work"
     private static let scanTimeout: TimeInterval = 5
 
+    func testOpeningSettingsDuringLaunchDoesNotPublishAGuessedDefault() async throws {
+        let work = try makeAccount(".claude-work")
+        let path = work.path
+        let started = expectation(description: "login shell started")
+        let release = DispatchSemaphore(value: 0)
+        ClaudeConfigDirectoryResolver.resetTestingHooks()
+        defer { ClaudeConfigDirectoryResolver.resetTestingHooks() }
+        ClaudeConfigDirectoryResolver.testHooks = .init(
+            environment: { ["SHELL": "/mock/zsh"] },
+            isExecutableFile: { $0 == "/mock/zsh" },
+            runProcess: { _, _, _ in
+                started.fulfill()
+                _ = release.wait(timeout: .now() + 10)
+                return path
+            }
+        )
+        var published: [[ClaudeUsageAccount]] = []
+        let store = ClaudeAccountStore(
+            home: home, defaults: defaults, hasMochiHooks: { $0.path == path },
+            accountsDidChange: { published.append($0) }, costAccountsDidChange: { _ in }
+        )
+        let launch = Task.detached { ClaudeConfigDirectoryResolver.resolve() }
+        await fulfillment(of: [started], timeout: 10)
+        store.refreshForSettings()
+        XCTAssertTrue(store.accounts.isEmpty)
+        XCTAssertTrue(published.isEmpty)
+        XCTAssertTrue(ClaudeAccountStore.preferences(in: defaults).isEmpty)
+        release.signal()
+        _ = await launch.value
+        await store.refreshInBackground()
+        XCTAssertEqual(store.accounts.map(\.directory.path), [path])
+        XCTAssertEqual(store.accounts.first?.isDefault, true)
+        XCTAssertEqual(published.count, 1)
+        store.refreshForSettings()
+        XCTAssertEqual(published.count, 2)
+    }
+
     func testBackgroundRefreshListsTheAccountsRunningMochi() async throws {
         try makeAccount(".claude")
         try makeAccount(Self.accountRunningMochi)
