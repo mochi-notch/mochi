@@ -11,8 +11,10 @@ nonisolated enum SafeLink {
         case block
     }
 
-    static func action(for url: URL) -> Action {
-        if let file = localFile(url) { return .reveal(file) }
+    static func action(
+        for url: URL, fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> Action {
+        if let file = localFile(url) { return .reveal(withoutLineNumber(file, fileExists: fileExists)) }
         switch url.scheme?.lowercased() {
         case "http", "https": return .open(url)
         default: return .block
@@ -26,6 +28,15 @@ nonisolated enum SafeLink {
         if url.isFileURL { return url }
         guard url.scheme == nil, url.path.hasPrefix("/") else { return nil }
         return URL(fileURLWithPath: url.path)
+    }
+
+    /// Agents link to lines as "file.swift:42" or "file.swift#L42", which Finder can't find.
+    private static func withoutLineNumber(_ file: URL, fileExists: (String) -> Bool) -> URL {
+        let path = file.path
+        if !fileExists(path), let line = path.range(of: #":\d+([:-]\d+)*$"#, options: .regularExpression) {
+            return URL(fileURLWithPath: String(path[..<line.lowerBound]))
+        }
+        return file.fragment == nil ? file : URL(fileURLWithPath: path)
     }
 
     @MainActor

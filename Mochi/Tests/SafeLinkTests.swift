@@ -15,6 +15,15 @@ final class SafeLinkTests: XCTestCase {
         XCTAssertEqual(SafeLink.action(for: try XCTUnwrap(URL(string: "/tmp/evil.command"))), .reveal(file))
     }
 
+    func testLinksToALineShowTheFile() throws {
+        let file = URL(fileURLWithPath: "/tmp/http.ts")
+        for link in ["/tmp/http.ts:42", "/tmp/http.ts:42:7", "/tmp/http.ts:42-50", "file:///tmp/http.ts:42", "file:///tmp/http.ts#L42"] {
+            XCTAssertEqual(SafeLink.action(for: try XCTUnwrap(URL(string: link)), fileExists: { _ in false }), .reveal(file), link)
+        }
+        let named = URL(fileURLWithPath: "/tmp/notes:42")
+        XCTAssertEqual(SafeLink.action(for: named, fileExists: { $0 == named.path }), .reveal(named))
+    }
+
     func testEverythingElseIsBlocked() throws {
         for link in ["smb://host/share", "ssh://host", "x-apple.systempreferences:x", "javascript:alert(1)",
                      "file://host/share/a.app", "//host/share", "relative.txt"] {
