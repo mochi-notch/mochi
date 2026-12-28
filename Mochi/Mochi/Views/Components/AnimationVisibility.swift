@@ -18,7 +18,8 @@ final class AnimationVisibility {
     private(set) var isSystemAsleep = false
     private(set) var isPanelOccluded = false
 
-    var isPaused: Bool { isDisplayAsleep || isSystemAsleep || isPanelOccluded }
+    var isHiddenForFullScreen = false
+    var isPaused: Bool { isIdleForBackgroundWork || isPanelOccluded || isHiddenForFullScreen }
     /// True while nobody is at the Mac, so scheduled refreshes can be skipped until `.mochiDidWake`.
     var isIdleForBackgroundWork: Bool { isDisplayAsleep || isSystemAsleep }
 

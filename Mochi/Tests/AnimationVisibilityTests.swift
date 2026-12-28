@@ -72,6 +72,23 @@ final class AnimationVisibilityTests: XCTestCase {
         notificationCenter.post(name: NSWindow.didChangeOcclusionStateNotification, object: offscreenPanel)
     }
 
+    func testFullScreenPausesOnlyVisualsAndRespectsOtherReasonsToStayPaused() {
+        isPanelVisible = true
+        let visibility = startedVisibilityWithControlledPanel()
+        visibility.isHiddenForFullScreen = true
+        XCTAssertTrue(visibility.isPaused)
+        XCTAssertFalse(visibility.isIdleForBackgroundWork)
+        setPanelVisible(false)
+        setPanelVisible(true)
+        XCTAssertTrue(visibility.isPaused)
+        visibility.isHiddenForFullScreen = false
+        XCTAssertFalse(visibility.isPaused)
+        visibility.isHiddenForFullScreen = true
+        workspaceNotificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        visibility.isHiddenForFullScreen = false
+        XCTAssertTrue(visibility.isPaused)
+    }
+
     func testPanelBecomingVisibleResumesAnimations() {
         let visibility = startedVisibilityWithControlledPanel()
         XCTAssertTrue(visibility.isPaused, "precondition: a hidden panel pauses animations")

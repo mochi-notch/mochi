@@ -45,6 +45,7 @@ final class FullScreenMonitor {
         guard shouldHide != isHidingPanel else { return }
         isHidingPanel = shouldHide
         NotchPanelManager.shared.setHiddenForFullScreen(shouldHide)
+        AnimationVisibility.shared.isHiddenForFullScreen = shouldHide
         panel.ignoresMouseEvents = shouldHide
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.2
