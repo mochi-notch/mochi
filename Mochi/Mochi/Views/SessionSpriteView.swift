@@ -58,6 +58,32 @@ struct SessionSpriteView: View {
         let custom = petLibrary.animation(selection: selectedPet, task: state.task)
         let emblem = petLibrary.emblem(selection: selectedPet, provider: state.spriteFamily.petProvider)
         let state = petLibrary.state(state, selection: selectedPet, legacy: codexMascot)
+        Group {
+            if custom == nil, emblem == nil {
+                HeaderSprite(
+                    state: state, seed: mirrorSeed, start: effectiveAnimationStartDate,
+                    repeats: repeatsAnimation, primary: isPrimarySprite, idleSince: state.task == .idle ? idleSince : nil,
+                    reduceMotion: reduceMotion, paused: isAnimationPaused
+                )
+                .frame(width: 32, height: 32)
+            } else {
+                petSprite(state: state, custom: custom, emblem: emblem)
+            }
+        }
+        .offset(y: custom == nil ? animatedVerticalOffset : 0)
+        .onAppear {
+            animatedVerticalOffset = spriteVerticalOffset
+        }
+        .onChange(of: spriteVerticalOffset) { _, newValue in
+            if reduceMotion {
+                animatedVerticalOffset = newValue
+            } else {
+                withAnimation(MochiMotion.quick) { animatedVerticalOffset = newValue }
+            }
+        }
+    }
+
+    private func petSprite(state: MochiState, custom: CodexPetAnimation?, emblem: BuiltInCodexPet?) -> some View {
         _ = settleCheck
         let bob = bobAmplitude(now: Date())
         let settleDate = settlesAt(bobAmplitude: bob)
@@ -80,21 +106,10 @@ struct SessionSpriteView: View {
                 x: trembleOffset(at: timeline.date, amplitude: trembleAmplitude),
                 y: bobOffset(at: timeline.date, duration: state.bobDuration, amplitude: bob)
             )
-            .offset(y: custom == nil ? animatedVerticalOffset : 0)
         }
         .spriteMirroring($mirroring, seed: mirrorSeed, state: state)
         .task(id: settleDate) {
             if await GrassSpriteMotion.sleep(until: settleDate) { settleCheck &+= 1 }
-        }
-        .onAppear {
-            animatedVerticalOffset = spriteVerticalOffset
-        }
-        .onChange(of: spriteVerticalOffset) { _, newValue in
-            if reduceMotion {
-                animatedVerticalOffset = newValue
-            } else {
-                withAnimation(MochiMotion.quick) { animatedVerticalOffset = newValue }
-            }
         }
     }
 

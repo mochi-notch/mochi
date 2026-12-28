@@ -27,14 +27,21 @@ enum SpriteMirrorPolicy {
     ) -> Bool {
         switch state.mirrorPolicy {
         case .timed(let range):
-            let interval = timedInterval(seed: "\(seed)|\(state.spriteSheetName)|interval", range: range)
-            let window = Int(date.timeIntervalSinceReferenceDate / interval)
+            let window = timedWindow(state: state, seed: seed, date: date, range: range).index
             return initialMirroring(seed: "\(seed)|\(state.spriteSheetName)|\(window)")
         case .stateEntry:
             return stateMirrored
         case .never:
             return false
         }
+    }
+
+    static func timedWindow(
+        state: MochiState, seed: String, date: Date, range: ClosedRange<UInt64>
+    ) -> (index: Int, end: Date) {
+        let interval = timedInterval(seed: "\(seed)|\(state.spriteSheetName)|interval", range: range)
+        let index = Int(date.timeIntervalSinceReferenceDate / interval)
+        return (index, Date(timeIntervalSinceReferenceDate: Double(index + 1) * interval))
     }
 
     static func initialMirroring(seed: String) -> Bool {
