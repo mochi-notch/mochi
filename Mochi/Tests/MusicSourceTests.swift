@@ -2,7 +2,7 @@ import XCTest
 @testable import Mochi
 
 /// Records the scripts a service would run, so tests never touch a real player.
-private final class ScriptLog: @unchecked Sendable {
+private nonisolated final class ScriptLog: @unchecked Sendable {
     private let lock = NSLock()
     private var scripts: [String] = []
     private let responder: @Sendable (String) -> String?
@@ -192,6 +192,77 @@ final class MusicActiveSourceTests: XCTestCase {
         log: ScriptLog = ScriptLog()
     ) -> MusicService {
         MusicService(isRunning: running, executeScript: { log.run($0) }, defaults: makeDefaults())
+    }
+
+    // MARK: - Spotify local files
+
+    private static let localID = "spotify:local:Artist:Album:Song:180"
+    private static let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+
+    /// A service whose Spotify plays or pauses a local file, with each cover lookup answered in turn.
+    private func makeLocalService(state: String = "playing", id: String = localID,
+                                  lookups: [SpotifyLocalCover.Lookup]) -> (MusicService, ScriptLog) {
+        let read = [state, id, "Song", "Artist", "Album", "180000", "10", "missing value", "false", "false"]
+            .joined(separator: "\u{1F}")
+        let log = ScriptLog()
+        let service = MusicService(isRunning: { $0 == .spotify }, executeScript: { _ in read }, findLocalCover: { _ in
+            _ = log.run("lookup")
+            return lookups[min(log.all.count, lookups.count) - 1]
+        }, localCoverRetryDelay: .milliseconds(5), defaults: makeDefaults())
+        return (service, log)
+    }
+
+    func testLocalFileShowsItsCoverAndLooksItUpOnce() async {
+        let (service, log) = makeLocalService(lookups: [.noFile, .found(Self.png)])
+        await service.refresh(.spotify)
+        XCTAssertNil(service.track?.artworkURL, "\"missing value\" is not a link")
+        await waitUntil { service.artwork != nil }
+        XCTAssertNotNil(service.artwork, "Spotify may open the file a moment after the song starts")
+
+        await service.refresh(.spotify)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(log.all.count, 2)
+        XCTAssertNotNil(service.artwork)
+    }
+
+    func testPausedLocalFileIsLookedUpAgainWhenItPlays() async {
+        let (service, log) = makeLocalService(state: "paused", lookups: [.noFile, .found(Self.png)])
+        await service.refresh(.spotify)
+        await waitUntil { log.all.count == 1 }
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(log.all.count, 1, "Spotify closes the file while paused, so don't keep looking")
+        XCTAssertNil(service.artwork)
+
+        service.apply(notificationInfo: spotifyInfo("Playing", id: Self.localID), from: .spotify)
+        await waitUntil { service.artwork != nil }
+        XCTAssertNotNil(service.artwork)
+    }
+
+    func testLocalCoverFoundAfterTheSongChangedIsDropped() async {
+        let read = ["playing", Self.localID, "Song", "Artist", "Album", "180000", "10", "missing value", "false", "false"]
+            .joined(separator: "\u{1F}")
+        let (started, signalStart) = AsyncStream<Void>.makeStream()
+        let (results, sendResult) = AsyncStream<SpotifyLocalCover.Lookup>.makeStream()
+        let service = MusicService(isRunning: { $0 == .spotify }, executeScript: { _ in read }, findLocalCover: { _ in
+            signalStart.yield()
+            var lookups = results.makeAsyncIterator()
+            return await lookups.next() ?? .noFile
+        }, defaults: makeDefaults())
+        await service.refresh(.spotify)
+        var starts = started.makeAsyncIterator()
+        _ = await starts.next()
+        service.updateTrack(MusicTrack(id: "spotify:track:abc", title: "Next", artist: "A", album: "B", durationSeconds: 100), playing: true)
+        sendResult.yield(.found(Self.png))
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(service.artwork)
+    }
+
+    func testStreamedSongsNeverLookForAFile() async {
+        let (service, log) = makeLocalService(id: "spotify:track:abc", lookups: [.found(Self.png)])
+        await service.refresh(.spotify)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(log.all, [])
+        XCTAssertNil(service.artwork)
     }
 
     func testPlayingNotificationFromEitherSourceBecomesActive() {

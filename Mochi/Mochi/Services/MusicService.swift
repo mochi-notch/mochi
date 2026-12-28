@@ -11,7 +11,7 @@ enum MusicSource: String, CaseIterable, Sendable {
     case spotify
     case appleMusic
 
-    var bundleIdentifier: String {
+    nonisolated var bundleIdentifier: String {
         switch self {
         case .spotify: "com.spotify.client"
         case .appleMusic: "com.apple.Music"
@@ -96,7 +96,8 @@ enum MusicRefreshResult: Equatable {
 /// notifications the players post locally, and controls go through AppleScript (macOS asks once
 /// to allow controlling each app). One player is "active" at a time; views just observe this
 /// object. The only network request is downloading Spotify's album art from its image CDN
-/// (Apple Music art is read from the app; lyrics are looked up separately by LyricsService).
+/// (Apple Music art is read from the app, and art for Spotify's local files from the file itself;
+/// lyrics are looked up separately by LyricsService).
 /// A player that is not running is never launched.
 @MainActor
 final class MusicService: ObservableObject {
@@ -123,16 +124,22 @@ final class MusicService: ObservableObject {
 
     private let isRunning: @MainActor (MusicSource) -> Bool
     private let executeScript: @Sendable (String) async -> String?
+    private let findLocalCover: @Sendable (MusicTrack) async -> SpotifyLocalCover.Lookup
+    private let localCoverRetryDelay: Duration
     private let defaults: UserDefaults
     private var enabledSources: Set<MusicSource>
 
     init(
         isRunning: @escaping @MainActor (MusicSource) -> Bool = { $0.isRunning },
         executeScript: @escaping @Sendable (String) async -> String? = { await MusicService.runAppleScript($0) },
+        findLocalCover: @escaping @Sendable (MusicTrack) async -> SpotifyLocalCover.Lookup = { await SpotifyLocalCover.lookup($0) },
+        localCoverRetryDelay: Duration = .milliseconds(500),
         defaults: UserDefaults = .standard
     ) {
         self.isRunning = isRunning
         self.executeScript = executeScript
+        self.findLocalCover = findLocalCover
+        self.localCoverRetryDelay = localCoverRetryDelay
         self.defaults = defaults
         self.enabledSources = Set(MusicSource.allCases.filter { $0.isEnabled(in: defaults) })
     }
@@ -168,7 +175,8 @@ final class MusicService: ObservableObject {
     private var observers: [MusicSource: [(NotificationCenter, NSObjectProtocol)]] = [:]
     private var terminateObserver: (NotificationCenter, NSObjectProtocol)?
     private var artworkTask: Task<Void, Never>?
-    /// What the shown artwork was loaded for: the URL for Spotify, the track id for Apple Music.
+    /// What the shown artwork was loaded for: the URL for Spotify, the track id for
+    /// Apple Music and Spotify's local files.
     private var loadedArtworkKey: String?
     private var started = false
 
@@ -399,6 +407,7 @@ final class MusicService: ObservableObject {
         if let repeating = snapshot.isRepeating { isRepeating = repeating }
         setPosition(snapshot.positionSeconds)
         switch source {
+        case .spotify where SpotifyLocalCover.isLocal(snapshot.track.id): loadLocalCover(for: snapshot.track)
         case .spotify: loadArtwork(from: snapshot.track.artworkURL)
         case .appleMusic: loadAppleMusicArtwork(for: snapshot.track.id)
         }
@@ -503,6 +512,29 @@ final class MusicService: ObservableObject {
             guard !Task.isCancelled, self.track?.id == trackID else { return }
             guard let (image, palette) = cover else { return self.showNoArtwork() }
             self.showArtwork(image, palette: palette)
+        }
+    }
+
+    /// Spotify can take a moment to open a song's file, and closes it while paused. If it isn't
+    /// open yet, this tries a few more times while the song plays, then again on the next play.
+    private func loadLocalCover(for track: MusicTrack) {
+        guard loadedArtworkKey != track.id else { return }
+        loadedArtworkKey = track.id
+        artworkTask?.cancel()
+        artworkTask = Task { [weak self, findLocalCover, localCoverRetryDelay] in
+            for attempt in 1...4 {
+                let lookup = await Task.detached(priority: .utility) { await findLocalCover(track) }.value
+                guard !Task.isCancelled else { return }
+                if case .found(let cover) = lookup {
+                    if let cover { await self?.showArtwork(cover) } else { self?.showNoArtwork() }
+                    return
+                }
+                guard attempt < 4, self?.isPlaying == true else { break }
+                try? await Task.sleep(for: localCoverRetryDelay)
+                guard !Task.isCancelled else { return }
+            }
+            self?.loadedArtworkKey = nil
+            self?.showNoArtwork()
         }
     }
 
@@ -661,7 +693,8 @@ final class MusicService: ObservableObject {
             let track = MusicTrack(
                 id: fields[1], title: fields[2], artist: fields[3], album: fields[4],
                 durationSeconds: number(fields[5]) / 1000,
-                artworkURL: URL(string: fields[7]),
+                // Local files have no link, which AppleScript prints as "missing value".
+                artworkURL: URL(string: fields[7]).flatMap { $0.scheme == nil ? nil : $0 },
                 source: .spotify
             )
             return .snapshot(MusicSnapshot(

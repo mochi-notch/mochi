@@ -19,5 +19,15 @@
 	<string>Mochi shows your calendar events in the notch. They stay on this Mac.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Mochi shows your calendar events in the notch. They stay on this Mac.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Mochi reads the cover art of local files you play in Spotify. It stays on this Mac.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Mochi reads the cover art of local files you play in Spotify. It stays on this Mac.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Mochi reads the cover art of local files you play in Spotify. It stays on this Mac.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Mochi reads the cover art of local files you play in Spotify. It stays on this Mac.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Mochi reads the cover art of local files you play in Spotify. It stays on this Mac.</string>
 </dict>
 </plist>
