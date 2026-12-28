@@ -2,8 +2,9 @@ import AppKit
 
 extension NSScreen {
     /// Returns the built-in MacBook display, falling back to the main screen
-    static var builtInOrMain: NSScreen {
-        screens.first { $0.isBuiltIn } ?? main!
+    static func builtInOrMain(in screens: [NSScreen], main: NSScreen?) -> NSScreen? {
+        guard let first = screens.first else { return nil }
+        return screens.first { $0.isBuiltIn } ?? main ?? first
     }
 
     /// Whether this screen is the built-in display (MacBook's internal screen)

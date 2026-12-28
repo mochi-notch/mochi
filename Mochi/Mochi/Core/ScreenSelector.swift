@@ -72,14 +72,14 @@ final class ScreenSelector: ObservableObject {
     private func resolveSelectedScreen() -> NSScreen? {
         switch selectionMode {
         case .automatic:
-            return NSScreen.builtInOrMain
+            return NSScreen.builtInOrMain(in: availableScreens, main: NSScreen.main)
 
         case .specificScreen:
             if let identifier = savedIdentifier,
                let match = availableScreens.first(where: { identifier.matches($0) }) {
                 return match
             }
-            return NSScreen.builtInOrMain
+            return NSScreen.builtInOrMain(in: availableScreens, main: NSScreen.main)
         }
     }
 

@@ -3,6 +3,12 @@ import XCTest
 @testable import Mochi
 
 final class NSScreenNotchTests: XCTestCase {
+    func testScreenFallbackCanResolveAgainAfterAnEmptyTopology() throws {
+        XCTAssertNil(NSScreen.builtInOrMain(in: [], main: nil))
+        guard let screen = NSScreen.screens.first else { throw XCTSkip("No display available for the recovery check") }
+        XCTAssertEqual(NSScreen.builtInOrMain(in: [screen], main: nil), screen)
+    }
+
     func testClosedHeightUsesMenuBarInsteadOfCameraDepth() {
         XCTAssertEqual(NSScreen.closedHeight(menuBarHeight: 32, safeAreaHeight: 38), 32)
         XCTAssertEqual(NSScreen.closedHeight(menuBarHeight: 0, safeAreaHeight: 38), 38)
