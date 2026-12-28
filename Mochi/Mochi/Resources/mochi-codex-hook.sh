@@ -10,10 +10,7 @@ export MOCHI_SOCKET_PATH="$SOCKET_PATH"
 import json
 import os
 import socket
-import subprocess
 import sys
-import time
-import uuid
 
 try:
     input_data = json.load(sys.stdin)
@@ -48,6 +45,7 @@ output = {
 }
 
 def process_table():
+    import subprocess
     try:
         ps_output = subprocess.check_output(
             ['/bin/ps', '-axo', 'pid=,ppid=,tty=,comm='],
@@ -197,11 +195,13 @@ def latest_transcript_user_message_has_attachments(path, prompt):
             return state
 
         if attempt < 4:
+            import time
             time.sleep(0.05)
 
     return False
 
 if hook_event == 'PermissionRequest' and not output['tool_use_id']:
+    import uuid
     output['tool_use_id'] = str(uuid.uuid4())
 
 context = codex_process_context() if hook_event in ('SessionStart', 'UserPromptSubmit', 'PermissionRequest') else None

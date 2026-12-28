@@ -120,6 +120,37 @@ final class HookScriptImportIsolationTests: XCTestCase {
         )
     }
 
+    func testCodexToolEventsSkipProcessAndIDImportsAndPreserveToolInput() async throws {
+        try skipUnlessStdlibPythonRuns()
+        let recorder = EventRecorder()
+        let socketPath = uniqueSocketPath()
+        try await startServer(at: socketPath, recorder: recorder)
+        let script = try stageScript(named: "mochi-codex-hook", socketPath: socketPath)
+        // Observe imports in the staged interpreter without relying on startup timing.
+        let source = try String(contentsOf: script, encoding: .utf8)
+        let instrumented = source.replacingOccurrences(
+            of: "sock.sendall(",
+            with: "assert 'subprocess' not in sys.modules and 'uuid' not in sys.modules\n    sock.sendall("
+        )
+        XCTAssertNotEqual(source, instrumented)
+        try instrumented.write(to: script, atomically: false, encoding: .utf8)
+        let workspace = try makeShadowedWorkspace()
+        for (event, status) in [("PreToolUse", "running_tool"), ("PostToolUse", "processing")] {
+            let result = try runHook(
+                script: script, workingDirectory: workspace.directory,
+                payload: #"{"hook_event_name":"\#(event)","session_id":"tools","tool_name":"Bash","tool_use_id":"call","tool_input":{"command":"echo 🌙"}}"#
+            )
+            XCTAssertEqual(result.standardOutput, "")
+            XCTAssertEqual(result.standardError, "")
+            _ = await waitUntil(timeout: 5) { await recorder.snapshot().contains { $0.event == event } }
+            let events = await recorder.snapshot()
+            let envelope = try XCTUnwrap(events.first { $0.event == event })
+            XCTAssertEqual(envelope.status, status)
+            XCTAssertEqual(envelope.toolUseId, "call")
+            XCTAssertEqual(envelope.toolInput?["command"]?.value as? String, "echo 🌙")
+        }
+    }
+
     func testCodexPermissionResponseReachesStdout() async throws {
         try skipUnlessStdlibPythonRuns()
         let decision = #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#
