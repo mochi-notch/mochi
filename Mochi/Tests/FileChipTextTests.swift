@@ -172,6 +172,35 @@ final class FileChipTextTests: XCTestCase {
         XCTAssertNil(hoveredLink(at: CGPoint(x: 60, y: 40)))
     }
 
+    func testPromptHoverCacheReusesLayoutAndInvalidatesForDisplayedGeometry() throws {
+        let cache = PromptBubbleCache()
+        let prompt = FileChipText.inlineAttributed(Self.hoverPrompt)
+        let key = PromptBubbleCache.LayoutKey(prompt: prompt, width: Self.hoverWidth, fontScale: 1)
+        let layout = try XCTUnwrap(cache.linkLayout(for: key, fontSize: Self.hoverFontSize))
+        XCTAssertTrue(cache.linkLayout(for: key, fontSize: Self.hoverFontSize) === layout)
+        XCTAssertEqual(layout.link(at: CGPoint(x: 60, y: 8)), Self.docsURL)
+        XCTAssertNil(layout.link(at: CGPoint(x: 3, y: 8)))
+        XCTAssertNil(layout.link(at: CGPoint(x: 60, y: 40)))
+
+        let narrower = PromptBubbleCache.LayoutKey(prompt: prompt, width: 120, fontScale: 1)
+        XCTAssertFalse(cache.linkLayout(for: narrower, fontSize: Self.hoverFontSize) === layout)
+        let resized = PromptBubbleCache.LayoutKey(prompt: prompt, width: 120, fontScale: 1.2)
+        let resizedLayout = try XCTUnwrap(cache.linkLayout(for: resized, fontSize: Self.hoverFontSize))
+        XCTAssertFalse(resizedLayout === cache.linkLayout(for: narrower, fontSize: Self.hoverFontSize))
+
+        let plain = PromptBubbleCache.LayoutKey(prompt: AttributedString("Plain text"), width: 120, fontScale: 1.2)
+        XCTAssertNil(cache.linkLayout(for: plain, fontSize: Self.hoverFontSize))
+    }
+
+    func testCachedImageLinkKeepsItsPreviewTarget() throws {
+        let url = try imageFileURL("one.png")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let prompt = FileChipText.displayAttributed(FileChipText.inlineAttributed(imageLink("one.png", to: url)))
+        let key = PromptBubbleCache.LayoutKey(prompt: prompt, width: Self.hoverWidth, fontScale: 1)
+        let layout = try XCTUnwrap(PromptBubbleCache().linkLayout(for: key, fontSize: Self.hoverFontSize))
+        XCTAssertEqual(layout.link(at: CGPoint(x: 8, y: 8)), url)
+    }
+
     func testSegmentsTurnImageFileLinksIntoImageSegments() throws {
         let attributed = try AttributedString(
             markdown: "see [shot one.png](file:///tmp/my%20shots/one.png) ok",

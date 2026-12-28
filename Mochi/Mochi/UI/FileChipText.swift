@@ -238,24 +238,39 @@ enum FileChipText {
         fontSize: CGFloat,
         fontScale: CGFloat = 1
     ) -> URL? {
-        guard width > 0 else { return nil }
-        let storage = NSTextStorage(
-            attributedString: measurementAttributedString(from: attributed, fontSize: fontSize, fontScale: fontScale)
-        )
-        let layoutManager = NSLayoutManager()
-        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
-        layoutManager.addTextContainer(container)
-        storage.addLayoutManager(layoutManager)
-        layoutManager.ensureLayout(for: container)
-        guard layoutManager.numberOfGlyphs > 0 else { return nil }
+        LinkLayout(attributed: attributed, width: width, fontSize: fontSize, fontScale: fontScale)?.link(at: point)
+    }
 
-        // glyphIndex(for:) snaps to the nearest glyph, so confirm the point is actually on it.
-        let glyphIndex = layoutManager.glyphIndex(for: point, in: container)
-        let glyphRect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1), in: container)
-        guard glyphRect.contains(point) else { return nil }
-        let characterIndex = layoutManager.characterIndexForGlyph(at: glyphIndex)
-        return storage.attribute(.link, at: characterIndex, effectiveRange: nil) as? URL
+    final class LinkLayout {
+        private let storage: NSTextStorage
+        private let layoutManager = NSLayoutManager()
+        private let container: NSTextContainer
+
+        nonisolated deinit {}
+
+        init?(attributed: AttributedString, width: CGFloat, fontSize: CGFloat, fontScale: CGFloat) {
+            guard width > 0, attributed.runs.contains(where: { $0.link != nil }) else { return nil }
+            storage = NSTextStorage(
+                attributedString: FileChipText.measurementAttributedString(
+                    from: attributed, fontSize: fontSize, fontScale: fontScale
+                )
+            )
+            container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+            container.lineFragmentPadding = 0
+            layoutManager.addTextContainer(container)
+            storage.addLayoutManager(layoutManager)
+            layoutManager.ensureLayout(for: container)
+            guard layoutManager.numberOfGlyphs > 0 else { return nil }
+        }
+
+        func link(at point: CGPoint) -> URL? {
+            // TextKit snaps to the nearest glyph, so check that it actually contains the pointer.
+            let glyphIndex = layoutManager.glyphIndex(for: point, in: container)
+            let glyphRect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1), in: container)
+            guard glyphRect.contains(point) else { return nil }
+            let characterIndex = layoutManager.characterIndexForGlyph(at: glyphIndex)
+            return storage.attribute(.link, at: characterIndex, effectiveRange: nil) as? URL
+        }
     }
 
     static func render(

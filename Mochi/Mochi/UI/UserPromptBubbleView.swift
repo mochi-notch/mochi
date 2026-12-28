@@ -26,6 +26,10 @@ struct UserPromptBubbleView: View {
     var body: some View {
         let displayedPrompt = displayedAttributed
         let renderedPrompt = displayedPrompt.map(promptText)
+        let linkLayout = displayedPrompt.flatMap { prompt in
+            let key = PromptBubbleCache.LayoutKey(prompt: prompt, width: renderedTextWidth, fontScale: fontScale)
+            return cache.linkLayout(for: key, fontSize: Self.fontSize)
+        }
 
         return VStack(alignment: .leading, spacing: renderedPrompt == nil ? 0 : 10 * panelScale) {
             imagePreviews
@@ -49,7 +53,7 @@ struct UserPromptBubbleView: View {
                         switch phase {
                         case .active(let location):
                             cache.hoverLocation = location
-                            let linkUnderPointer = displayedPrompt.flatMap { link(at: location, in: $0) }
+                            let linkUnderPointer = linkLayout?.link(at: location)
                             if linkUnderPointer != hoveredLink { hoveredLink = linkUnderPointer }
                         case .ended:
                             hoveredLink = nil
@@ -136,16 +140,6 @@ struct UserPromptBubbleView: View {
         )
     }
 
-    private func link(at location: CGPoint, in attributed: AttributedString) -> URL? {
-        FileChipText.link(
-            at: location,
-            in: attributed,
-            width: renderedTextWidth,
-            fontSize: Self.fontSize,
-            fontScale: fontScale
-        )
-    }
-
     private var promptAttributed: AttributedString? {
         let body = text.map { FileChipText.displayAttributed(FileChipText.inlineAttributed($0)) }
         guard hasOtherAttachments else { return body }
@@ -158,7 +152,7 @@ struct UserPromptBubbleView: View {
 
     private func collapsedPrompt(_ attributed: AttributedString) -> AttributedString {
         let textWidth = availableWidth - 2 * Self.horizontalPadding
-        let key = PromptBubbleCache.CollapsedKey(prompt: attributed, width: textWidth, fontScale: fontScale)
+        let key = PromptBubbleCache.LayoutKey(prompt: attributed, width: textWidth, fontScale: fontScale)
         return cache.collapsedPrompt(for: key) {
             let collapsed = PromptTailTruncation.collapsed(
                 attributed,
@@ -174,9 +168,9 @@ struct UserPromptBubbleView: View {
 
 /// Holds what the bubble reuses between renders. Writes here don't invalidate the view the way
 /// @State writes do, so the pointer can be tracked on every mouse move without re-running `body`.
-private final class PromptBubbleCache {
+final class PromptBubbleCache {
     // The prompt carries its image size labels, so a resized image still re-collapses.
-    struct CollapsedKey: Equatable {
+    struct LayoutKey: Equatable {
         let prompt: AttributedString
         let width: CGFloat
         let fontScale: CGFloat
@@ -184,12 +178,22 @@ private final class PromptBubbleCache {
 
     // Only read when an image link is clicked, to anchor its popover.
     var hoverLocation: CGPoint = .zero
-    private var collapsed: (key: CollapsedKey, prompt: AttributedString)?
+    private var collapsed: (key: LayoutKey, prompt: AttributedString)?
+    private var hoverLayout: (key: LayoutKey, layout: FileChipText.LinkLayout?)?
 
     // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
     nonisolated deinit {}
 
-    func collapsedPrompt(for key: CollapsedKey, compute: () -> AttributedString) -> AttributedString {
+    func linkLayout(for key: LayoutKey, fontSize: CGFloat) -> FileChipText.LinkLayout? {
+        if let hoverLayout, hoverLayout.key == key { return hoverLayout.layout }
+        let layout = FileChipText.LinkLayout(
+            attributed: key.prompt, width: key.width, fontSize: fontSize, fontScale: key.fontScale
+        )
+        hoverLayout = (key, layout)
+        return layout
+    }
+
+    func collapsedPrompt(for key: LayoutKey, compute: () -> AttributedString) -> AttributedString {
         if let collapsed, collapsed.key == key { return collapsed.prompt }
         let prompt = compute()
         collapsed = (key, prompt)
