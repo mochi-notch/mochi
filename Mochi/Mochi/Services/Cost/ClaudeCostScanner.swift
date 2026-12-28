@@ -1,6 +1,6 @@
 import Foundation
 
-final class ClaudeCostScanner {
+nonisolated final class ClaudeCostScanner {
     let projectsRoots: [URL]
     let pricing: any ClaudePricingProviding
     let windowDays: Int
@@ -8,8 +8,6 @@ final class ClaudeCostScanner {
 
     nonisolated private static let assistantMarker = LogLineMarker(#""type":"assistant""#)
     nonisolated private static let usageMarker = LogLineMarker(#""usage""#)
-
-    nonisolated(unsafe) private var seen = Set<String>()
 
     nonisolated init(projectsRoots: [URL], pricing: any ClaudePricingProviding, windowDays: Int, calendar: Calendar) {
         self.projectsRoots = projectsRoots
@@ -21,58 +19,37 @@ final class ClaudeCostScanner {
     nonisolated deinit {}
 
     nonisolated func scan(cache input: CostUsageCache, now: Date) -> CostUsageCache {
-        seen.removeAll()
         var cache = input
         let windowStart = calendar.date(byAdding: .day, value: -(windowDays - 1),
                                         to: calendar.startOfDay(for: now))!
         let sinceKey = DailyCostReport.dayKey(windowStart, calendar: calendar)
         let cutoffDay = CostLogLine.cutoffDay(forWindowStart: windowStart, timeZone: calendar.timeZone)
         let logs = CostLogFiles.list(in: projectsRoots)
-        cache.track(logs, windowStart: windowStart)
+        var seen = Set<String>()
         var models = ModelPricingLookup(pricing: pricing, normalize: CostPricing.normalizeClaudeModel)
-
-        for log in logs {
-            let url = log.url
-            let path = url.path
-            let tracked = cache.files[path]
-            var state = tracked ?? .init(size: 0, mtime: 0, offset: 0)
-            if state.size == log.size, state.mtime == log.mtime { continue }
-            // Nothing written before the window counts. Offset 0 makes a later write read the file from the top.
-            if tracked == nil, log.mtime < windowStart.timeIntervalSince1970 {
-                cache.files[path] = .init(size: log.size, mtime: log.mtime, offset: 0)
-                continue
-            }
-            // `track` rebuilt the cache if any file shrank, so every tracked offset is still valid.
+        cache.scanLogs(logs, windowStart: windowStart, sinceKey: sinceKey) { log, state, buckets in
             let startOffset = state.offset
             if startOffset > 0 { seen.formUnion(state.recentDedupKeys ?? []) }
-
-            let parsed = parseFile(url: url, startOffset: startOffset, sinceKey: sinceKey, cutoffDay: cutoffDay,
-                                   models: &models, into: &cache.buckets)
-            state.offset = parsed.offset
-            state.recentDedupKeys = state.dedupKeys(afterReadingFrom: startOffset, adding: parsed.dedupKeys)
-            state.size = log.size
-            state.mtime = log.mtime
-            cache.files[path] = state
+            var dedupKeys: [String] = []
+            let (offset, checkpoint) = try CostLogFiles.forEachLine(
+                in: log, from: startOffset, matching: state.logCheckpoint
+            ) { line in
+                if let key = handleLine(line, sinceKey: sinceKey, cutoffDay: cutoffDay,
+                                        seen: &seen, models: &models, into: &buckets) {
+                    dedupKeys.append(key)
+                }
+            }
+            state.offset = offset
+            state.logCheckpoint = checkpoint
+            state.recentDedupKeys = state.dedupKeys(afterReadingFrom: startOffset, adding: dedupKeys)
+        } resetParser: {
+            seen.removeAll()
         }
-        cache.buckets = cache.buckets.filter { $0.key >= sinceKey }
         return cache
     }
 
-    nonisolated private func parseFile(url: URL, startOffset: Int64, sinceKey: String, cutoffDay: [UInt8],
-                                       models: inout ModelPricingLookup,
-                                       into buckets: inout DayModelBuckets) -> (offset: Int64, dedupKeys: [String]) {
-        var dedupKeys: [String] = []
-        let consumed = CostLogFiles.forEachLine(in: url, from: startOffset) { line in
-            if let dedupKey = handleLine(line, sinceKey: sinceKey, cutoffDay: cutoffDay, models: &models,
-                                         into: &buckets) {
-                dedupKeys.append(dedupKey)
-            }
-        }
-        return (consumed, dedupKeys)
-    }
-
     nonisolated private func handleLine(_ line: UnsafeRawBufferPointer, sinceKey: String, cutoffDay: [UInt8],
-                                        models: inout ModelPricingLookup,
+                                        seen: inout Set<String>, models: inout ModelPricingLookup,
                                         into buckets: inout DayModelBuckets) -> String? {
         guard Self.assistantMarker.occurs(in: line),
               Self.usageMarker.occurs(in: line),

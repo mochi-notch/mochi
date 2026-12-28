@@ -1,84 +1,246 @@
 import Foundation
 
-/// A `.jsonl` log as it stood when a scan listed it.
+/// A log as it stood when a scan listed it.
 nonisolated struct CostLogFile {
     let url: URL
     let size: Int64
     let mtime: Double
+    var identity: Identity? = nil
+
+    struct Identity: Codable, Hashable {
+        let device: Int32
+        let inode: UInt64
+        let creationSeconds: Int
+        let creationNanoseconds: Int
+
+        init(_ info: stat) {
+            device = info.st_dev
+            inode = info.st_ino
+            creationSeconds = info.st_birthtimespec.tv_sec
+            creationNanoseconds = info.st_birthtimespec.tv_nsec
+        }
+    }
+
+    struct Checkpoint: Codable, Equatable {
+        let head: UInt64
+        let tail: UInt64
+    }
+
+    static func modificationTime(_ info: stat) -> Double {
+        Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1_000_000_000
+    }
 }
 
 nonisolated enum CostLogFiles {
-    /// Every log under `roots`, stat'ed once.
+    static func canonicalRoot(_ root: URL) -> URL {
+        root.standardizedFileURL.resolvingSymlinksInPath()
+    }
+
+    /// Every physical log under the roots, stat'ed once.
     static func list(in roots: [URL]) -> [CostLogFile] {
-        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
         var files: [CostLogFile] = []
-        for root in roots {
-            guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys))
+        var listedRoots = Set<String>()
+        var listedFiles = Set<CostLogFile.Identity>()
+        for directory in roots {
+            let root = canonicalRoot(directory)
+            guard listedRoots.insert(root.path).inserted,
+                  let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [])
             else { continue }
             for case let url as URL in enumerator where url.pathExtension == "jsonl" {
-                guard let values = try? url.resourceValues(forKeys: keys), let size = values.fileSize else { continue }
-                files.append(CostLogFile(url: url, size: Int64(size),
-                                         mtime: values.contentModificationDate?.timeIntervalSince1970 ?? 0))
+                var info = stat()
+                // The enumerator does not traverse directory symlinks. A symlink to a log can still
+                // be encountered, so follow it and deduplicate the resulting file identity.
+                guard stat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
+                let identity = CostLogFile.Identity(info)
+                guard listedFiles.insert(identity).inserted else { continue }
+                files.append(CostLogFile(url: url, size: info.st_size,
+                                         mtime: CostLogFile.modificationTime(info), identity: identity))
             }
         }
         return files
     }
-}
 
-extension CostUsageCache {
-    /// Lines up tracked file state with the logs on disk, so every tracked file can resume from its offset.
-    nonisolated mutating func track(_ logs: [CostLogFile], windowStart: Date) {
-        forgetMissingFiles(lastModifiedBefore: windowStart, keepingMovesTo: logs)
-        // A log rewritten shorter may have lost lines that are already counted, so rebuild from scratch.
-        if logs.contains(where: { log in files[log.url.path].map { log.size < $0.size } ?? false }) {
-            files = [:]
-            buckets = [:]
+    enum ReadError: Error {
+        case unavailable
+        case rewritten
+    }
+
+    /// Reads a stable listed version before delivering any complete lines to the parser.
+    static func forEachLine(in log: CostLogFile, from offset: Int64,
+                            matching previous: CostLogFile.Checkpoint? = nil,
+                            _ body: (UnsafeRawBufferPointer) -> Void) throws -> (Int64, CostLogFile.Checkpoint?) {
+        guard (0...log.size).contains(offset) else { throw ReadError.rewritten }
+        let handle = try FileHandle(forReadingFrom: log.url)
+        defer { try? handle.close() }
+        let fd = handle.fileDescriptor
+        func matchesListing() -> Bool {
+            var info = stat()
+            return fstat(fd, &info) == 0 && info.st_size == log.size
+                && CostLogFile.modificationTime(info) == log.mtime
+                && log.identity == CostLogFile.Identity(info)
+        }
+        guard matchesListing() else { throw ReadError.unavailable }
+        if let previous {
+            let current = try checkpoint(fd, at: offset)
+            guard previous == current else { throw ReadError.rewritten }
+        }
+        if offset > 0 { try handle.seek(toOffset: UInt64(offset)) }
+        let data = try handle.read(upToCount: Int(log.size - offset)) ?? Data()
+        guard data.count == log.size - offset else { throw ReadError.unavailable }
+        return try data.withUnsafeBytes { bytes in
+            let lastNewline = bytes.lastIndex(of: 0x0A)
+            let end = lastNewline.map { $0 + 1 } ?? 0
+            let consumed = offset + Int64(end)
+            let sampleSize = Int(min(256, consumed))
+            let next: CostLogFile.Checkpoint?
+            if consumed == 0 {
+                next = nil
+            } else if offset == 0 {
+                next = .init(head: hash(bytes.prefix(sampleSize)), tail: hash(bytes[..<end].suffix(sampleSize)))
+            } else if let previous, offset >= 256, end >= sampleSize {
+                next = .init(head: previous.head, tail: hash(bytes[..<end].suffix(sampleSize)))
+            } else {
+                next = try checkpoint(fd, at: consumed)
+            }
+            guard matchesListing() else { throw ReadError.unavailable }
+            if let base = bytes.baseAddress {
+                var start = 0
+                while start < end,
+                      let newline = memchr(base + start, Int32(0x0A), end - start) {
+                    let lineEnd = base.distance(to: UnsafeRawPointer(newline))
+                    body(UnsafeRawBufferPointer(rebasing: bytes[start..<lineEnd]))
+                    start = lineEnd + 1
+                }
+            }
+            return (consumed, next)
         }
     }
 
-    /// A missing log's counted cost stays in the buckets. Codex archives a session by moving it to another
-    /// folder under the same name, so a moved log keeps its state instead of being counted again from the top.
-    nonisolated private mutating func forgetMissingFiles(lastModifiedBefore windowStart: Date,
-                                                         keepingMovesTo logs: [CostLogFile]) {
-        let listedPaths = Set(logs.map(\.url.path))
-        let missingPaths = files.keys.filter { !listedPaths.contains($0) }
-        guard !missingPaths.isEmpty else { return }
-        var movedFrom = Dictionary(grouping: missingPaths) { URL(fileURLWithPath: $0).lastPathComponent }
-            .compactMapValues { $0.count == 1 ? $0[0] : nil }
+    // Verify both ends of the consumed prefix on growth without rereading the old log.
+    private static func checkpoint(_ fd: Int32, at offset: Int64) throws -> CostLogFile.Checkpoint {
+        let count = Int(min(256, offset))
+        func readHash(at start: Int64) throws -> UInt64 {
+            try withUnsafeTemporaryAllocation(of: UInt8.self, capacity: count) { buffer in
+                guard pread(fd, buffer.baseAddress, count, start) == count else { throw ReadError.unavailable }
+                return hash(buffer)
+            }
+        }
+        let head = try readHash(at: 0)
+        let tail = offset <= count ? head : try readHash(at: offset - Int64(count))
+        return CostLogFile.Checkpoint(head: head, tail: tail)
+    }
+
+    private static func hash(_ bytes: some Sequence<UInt8>) -> UInt64 {
+        bytes.reduce(0xcbf2_9ce4_8422_2325) { ($0 ^ UInt64($1)) &* 0x0000_0100_0000_01b3 }
+    }
+}
+
+extension CostUsageCache {
+    /// Keeps archive moves and aliases on the original offset, and remembers temporarily absent logs.
+    nonisolated private mutating func track(_ logs: [CostLogFile], windowStart: Date) {
+        let paths = Set(logs.map(\.url.path))
+        let missing = files.keys.filter { !paths.contains($0) }
+        guard !missing.isEmpty else { return }
+        var movedFrom: [CostLogFile.Identity: String] = [:]
+        for path in missing {
+            if let identity = files[path]?.logIdentity {
+                movedFrom[identity] = path
+            } else {
+                let resolved = CostLogFiles.canonicalRoot(URL(fileURLWithPath: path)).path
+                if paths.contains(resolved), files[resolved] == nil {
+                    files[resolved] = files.removeValue(forKey: path)
+                }
+            }
+        }
         for log in logs where files[log.url.path] == nil {
-            if let oldPath = movedFrom.removeValue(forKey: log.url.lastPathComponent) {
+            if let identity = log.identity, let oldPath = movedFrom.removeValue(forKey: identity) {
                 files[log.url.path] = files.removeValue(forKey: oldPath)
             }
         }
-        // A log that comes back, or a root that was briefly unreadable, resumes from its offset. Only a log that
-        // can't hold lines in the window is forgotten, since reading it again from the top counts nothing.
-        let windowStartTime = windowStart.timeIntervalSince1970
-        for path in missingPaths {
-            if let state = files[path], state.mtime < windowStartTime {
+
+        let cutoff = windowStart.timeIntervalSince1970
+        for path in missing {
+            if let state = files[path], state.mtime < cutoff {
                 files[path] = nil
             }
         }
     }
-}
 
-nonisolated extension CostLogFiles {
-    /// Calls `body` with each complete line from `startOffset` on and returns the offset just past the last one,
-    /// or `startOffset` when there's nothing to read.
-    static func forEachLine(in url: URL, from startOffset: Int64, _ body: (UnsafeRawBufferPointer) -> Void) -> Int64 {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return startOffset }
-        defer { try? handle.close() }
-        if startOffset > 0 { try? handle.seek(toOffset: UInt64(startOffset)) }
-        guard let data = try? handle.readToEnd() else { return startOffset }
-        return data.withUnsafeBytes { bytes in
-            guard let base = bytes.baseAddress else { return startOffset }
-            var lineStart = 0
-            while lineStart < bytes.count,
-                  let newline = memchr(base + lineStart, Int32(UInt8(ascii: "\n")), bytes.count - lineStart) {
-                let lineEnd = base.distance(to: UnsafeRawPointer(newline))
-                body(UnsafeRawBufferPointer(rebasing: bytes[lineStart..<lineEnd]))
-                lineStart = lineEnd + 1
+    /// On replacement the present logs must be reparsed together for cross-file deduplication.
+    /// Keep spend from missing logs whose contributions are known.
+    nonisolated private mutating func prepareToRebuildLogs(_ logs: [CostLogFile]) {
+        let paths = Set(logs.map(\.url.path))
+        files = files.filter { !paths.contains($0.key) && $0.value.logBuckets != nil }
+        buckets = DailyCostReport.merged(files.values.compactMap(\.logBuckets))
+    }
+
+    nonisolated mutating func scanLogs(
+        _ logs: [CostLogFile], windowStart: Date, sinceKey: String,
+        parse: (CostLogFile, inout FileState, inout DayModelBuckets) throws -> Void,
+        resetParser: () -> Void
+    ) {
+        track(logs, windowStart: windowStart)
+        let original = self
+        var rebuilding = false
+        while true {
+            do {
+                for log in logs {
+                    let path = log.url.path
+                    let tracked = files[path]
+                    var state = tracked ?? FileState(size: 0, mtime: 0, offset: 0)
+                    let sameTime = state.mtime == log.mtime
+                        || (state.logIdentity == nil && abs(state.mtime - log.mtime) < 0.000_001)
+                    let sameMetadata = state.size == log.size && sameTime
+                    if sameMetadata, state.logIdentity == log.identity { continue }
+                    if state.offset > 0 {
+                        if state.logIdentity != nil, state.logIdentity != log.identity {
+                            throw CostLogFiles.ReadError.rewritten
+                        }
+                        if log.size < state.size || (log.size == state.size && !sameMetadata)
+                            || (state.logCheckpoint == nil && !sameMetadata) {
+                            throw CostLogFiles.ReadError.rewritten
+                        }
+                    }
+
+                    var additions: DayModelBuckets = [:]
+                    if tracked != nil || log.mtime >= windowStart.timeIntervalSince1970
+                        || (rebuilding && original.files[path] != nil) {
+                        let hasKnownSpend = state.offset == 0 || state.logBuckets != nil
+                        do {
+                            try parse(log, &state, &additions)
+                        } catch CostLogFiles.ReadError.rewritten {
+                            throw CostLogFiles.ReadError.rewritten
+                        } catch {
+                            if rebuilding, original.files[path]?.offset ?? 0 > 0 {
+                                self = original
+                                return
+                            }
+                            continue
+                        }
+                        if hasKnownSpend {
+                            state.logBuckets = DailyCostReport.merged([state.logBuckets ?? [:], additions])
+                                .filter { $0.key >= sinceKey }
+                        }
+                        for (day, models) in additions {
+                            for (model, totals) in models {
+                                buckets[day, default: [:]][model, default: ModelTokenTotals()] += totals
+                            }
+                        }
+                    }
+                    state.size = log.size
+                    state.mtime = log.mtime
+                    state.logIdentity = log.identity
+                    files[path] = state
+                }
+                buckets = buckets.filter { $0.key >= sinceKey }
+                return
+            } catch {
+                self = original
+                if rebuilding { return }
+                prepareToRebuildLogs(logs)
+                rebuilding = true
+                resetParser()
             }
-            return startOffset + Int64(lineStart)
         }
     }
 }

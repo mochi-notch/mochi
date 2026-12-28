@@ -20,6 +20,10 @@ nonisolated struct CostUsageCache: Codable, Equatable {
         var recentDedupKeys: [String]? = nil
         /// Per-file bucket totals for scanners that re-read whole files instead of resuming from an offset.
         var buckets: DayModelBuckets? = nil
+        var logIdentity: CostLogFile.Identity? = nil
+        var logCheckpoint: CostLogFile.Checkpoint? = nil
+        /// Contributions from a JSONL file read from the start, kept if it later disappears.
+        var logBuckets: DayModelBuckets? = nil
 
         // One reply's duplicate lines share a key and are written back to back, so a scan can only
         // split the last reply or two; a few distinct keys per file keep the cache small.

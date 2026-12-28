@@ -212,6 +212,54 @@ final class CodexCostScannerTests: XCTestCase {
         XCTAssertEqual(secondCache.buckets["2026-06-24"]?["gpt-5"]?.input, 300)
     }
 
+    func testSameSizeReplacementWithTheSameModificationDateUsesNewModelAndSpend() throws {
+        let url = try writeFile([
+            turnContextLine(model: "gpt-5.5"),
+            tokenCountLine(lastUsage: (input: 300, cached: 0, output: 0)),
+        ])
+        let root = url.deletingLastPathComponent().deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let scanner = scanner(root: root)
+        let date = now()
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        let first = scanner.scan(cache: emptyCache(), now: date)
+
+        let replacement = [
+            turnContextLine(model: "gpt-5.6"),
+            tokenCountLine(lastUsage: (input: 900, cached: 0, output: 0)),
+        ]
+        try Data((replacement.joined(separator: "\n") + "\n").utf8).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        let second = scanner.scan(cache: first, now: date)
+
+        XCTAssertNil(second.buckets["2026-06-24"]?["gpt-5.5"])
+        XCTAssertEqual(second.buckets["2026-06-24"]?["gpt-5.6"]?.input, 900)
+        XCTAssertEqual(scanner.scan(cache: second, now: date), second)
+    }
+
+    func testUnreadableAppendKeepsSpendAndRetriesWithoutAnotherContentChange() throws {
+        let url = try writeFile([tokenCountLine(lastUsage: (input: 300, cached: 0, output: 0))])
+        let root = url.deletingLastPathComponent().deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let scanner = scanner(root: root)
+        let first = scanner.scan(cache: emptyCache(), now: now())
+        let handle = try FileHandle(forWritingTo: url)
+        _ = try handle.seekToEnd()
+        let later = tokenCountLine(timestamp: "2026-06-24T13:00:00.000Z",
+                                   lastUsage: (input: 200, cached: 0, output: 0))
+        try handle.write(contentsOf: Data((later + "\n").utf8))
+        try handle.close()
+
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        let denied = scanner.scan(cache: first, now: now())
+        XCTAssertEqual(denied, first)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+
+        let restored = scanner.scan(cache: denied, now: now())
+        XCTAssertEqual(restored.buckets["2026-06-24"]?["gpt-5"]?.input, 500)
+        XCTAssertEqual(scanner.scan(cache: restored, now: now()), restored)
+    }
+
     func testDeletedSessionsCostStaysInHistory() throws {
         let keptInput = 300
         let deletedInput = 200

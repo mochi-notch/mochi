@@ -101,6 +101,76 @@ final class ClaudeCostScannerTests: XCTestCase {
         XCTAssertEqual(second.buckets["2026-06-24"]?["claude-opus-4"]?.requestCount, 1)
     }
 
+    func testLegacyCacheAcquiresACheckpointThenDetectsASameSizeInPlaceRewrite() throws {
+        let url = try writeFile([line(msgId: "m1", reqId: "r1", input: 100, output: 0)])
+        let root = url.deletingLastPathComponent().deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let scanner = scanner(root: root)
+        let now = ISO8601DateFormatter().date(from: "2026-06-24T12:00:00Z")!
+        try FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+        let first = scanner.scan(cache: CostUsageCache(version: CostUsageCache.currentVersion, files: [:], buckets: [:]),
+                                 now: now)
+        var legacy = first
+        legacy.files = legacy.files.mapValues { state in
+            .init(size: state.size, mtime: state.mtime, offset: state.offset, recentDedupKeys: state.recentDedupKeys)
+        }
+        let updated = scanner.scan(cache: legacy, now: now)
+        XCTAssertEqual(updated.buckets, first.buckets)
+        XCTAssertNotNil(updated.files.values.first?.logCheckpoint)
+
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.write(contentsOf: Data((line(msgId: "m1", reqId: "r1", input: 900, output: 0) + "\n").utf8))
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(10)], ofItemAtPath: url.path)
+
+        let replaced = scanner.scan(cache: updated, now: now)
+        XCTAssertEqual(replaced.buckets["2026-06-24"]?["claude-opus-4"]?.input, 900)
+        XCTAssertEqual(replaced.buckets["2026-06-24"]?["claude-opus-4"]?.requestCount, 1)
+    }
+
+    func testLargerInPlaceRewriteReplacesSpendAndKeepsDeletedLogHistory() throws {
+        let url = try writeFile([line(msgId: "m1", reqId: "r1", input: 100, output: 0)])
+        let root = url.deletingLastPathComponent().deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let deleted = url.deletingLastPathComponent().appendingPathComponent("deleted.jsonl")
+        try Data((line(msgId: "deleted", reqId: "rd", input: 50, output: 0) + "\n").utf8).write(to: deleted)
+        let scanner = scanner(root: root)
+        let now = ISO8601DateFormatter().date(from: "2026-06-24T12:00:00Z")!
+        let first = scanner.scan(cache: CostUsageCache(version: CostUsageCache.currentVersion, files: [:], buckets: [:]),
+                                 now: now)
+        try FileManager.default.removeItem(at: deleted)
+        let replacement = [
+            line(msgId: "m1", reqId: "r1", input: 900, output: 0),
+            line(msgId: "m2", reqId: "r2", input: 200, output: 0),
+        ]
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: Data((replacement.joined(separator: "\n") + "\n").utf8))
+        try handle.close()
+
+        let second = scanner.scan(cache: first, now: now)
+        XCTAssertEqual(second.buckets["2026-06-24"]?["claude-opus-4"]?.input, 1150)
+        XCTAssertEqual(second.buckets["2026-06-24"]?["claude-opus-4"]?.requestCount, 3)
+        XCTAssertEqual(scanner.scan(cache: second, now: now), second)
+    }
+
+    func testUnreadableLogIsRetriedWithoutAnotherContentChange() throws {
+        let url = try writeFile([line(msgId: "m1", reqId: "r1", input: 100, output: 0)])
+        let root = url.deletingLastPathComponent().deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let scanner = scanner(root: root)
+        let now = ISO8601DateFormatter().date(from: "2026-06-24T12:00:00Z")!
+        let empty = CostUsageCache(version: CostUsageCache.currentVersion, files: [:], buckets: [:])
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        let denied = scanner.scan(cache: empty, now: now)
+        XCTAssertEqual(denied, empty)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        let restored = scanner.scan(cache: denied, now: now)
+        XCTAssertEqual(restored.buckets["2026-06-24"]?["claude-opus-4"]?.input, 100)
+        XCTAssertEqual(scanner.scan(cache: restored, now: now), restored)
+    }
+
     func testDeletedLogsCostStaysInHistory() throws {
         let keptInput = 100
         let deletedInput = 50

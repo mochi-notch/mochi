@@ -25,47 +25,20 @@ nonisolated final class CodexCostScanner {
         let sinceKey = DailyCostReport.dayKey(windowStart, calendar: calendar)
         let cutoffDay = CostLogLine.cutoffDay(forWindowStart: windowStart, timeZone: calendar.timeZone)
         let logs = CostLogFiles.list(in: projectsRoots)
-        cache.track(logs, windowStart: windowStart)
-
-        var seen = Set<String>()
         var models = ModelPricingLookup(pricing: pricing, normalize: CostPricing.normalizeOpenAIModel)
-
-        for log in logs {
-            let url = log.url
-            let path = url.path
-            let tracked = cache.files[path]
-            var state = tracked ?? .init(size: 0, mtime: 0, offset: 0)
-            if state.size == log.size, state.mtime == log.mtime { continue }
-            // Nothing written before the window counts. Offset 0 makes a later write read the file from the top,
-            // so it still picks up the session's model.
-            if tracked == nil, log.mtime < windowStart.timeIntervalSince1970 {
-                cache.files[path] = .init(size: log.size, mtime: log.mtime, offset: 0)
-                continue
-            }
-            // `track` rebuilt the cache if any file shrank, so every tracked offset is still valid.
-            let startOffset = state.offset
-            let resume = startOffset > 0 ? state.codexResume : nil
-            if startOffset > 0 { seen.formUnion(state.recentDedupKeys ?? []) }
-
-            let result = parseFile(url: url, startOffset: startOffset, sinceKey: sinceKey, cutoffDay: cutoffDay,
-                                   resume: resume,
-                                   seen: &seen, models: &models, into: &cache.buckets)
-            state.offset = result.offset
-            state.codexResume = result.resume
-            state.recentDedupKeys = state.dedupKeys(afterReadingFrom: startOffset, adding: result.dedupKeys)
-            state.size = log.size
-            state.mtime = log.mtime
-            cache.files[path] = state
-        }
-        cache.buckets = cache.buckets.filter { $0.key >= sinceKey }
+        cache.scanLogs(logs, windowStart: windowStart, sinceKey: sinceKey) { log, state, buckets in
+            try parseFile(log, state: &state, sinceKey: sinceKey, cutoffDay: cutoffDay,
+                          models: &models, into: &buckets)
+        } resetParser: {}
         return cache
     }
 
-    nonisolated private func parseFile(url: URL, startOffset: Int64, sinceKey: String, cutoffDay: [UInt8],
-                                       resume: CostUsageCache.CodexResume?,
-                                       seen: inout Set<String>, models: inout ModelPricingLookup,
-                                       into buckets: inout DayModelBuckets)
-        -> (offset: Int64, resume: CostUsageCache.CodexResume, dedupKeys: [String]) {
+    nonisolated private func parseFile(_ log: CostLogFile, state: inout CostUsageCache.FileState,
+                                       sinceKey: String, cutoffDay: [UInt8],
+                                       models: inout ModelPricingLookup, into buckets: inout DayModelBuckets) throws {
+        let startOffset = state.offset
+        let resume = startOffset > 0 ? state.codexResume : nil
+        var seen = Set(startOffset > 0 ? state.recentDedupKeys ?? [] : [])
         var currentModel = resume?.model
         var runningBaseline: (input: Int, cached: Int, output: Int)?
         if let i = resume?.baseInput, let c = resume?.baseCached, let o = resume?.baseOutput {
@@ -73,14 +46,19 @@ nonisolated final class CodexCostScanner {
         }
 
         var dedupKeys: [String] = []
-        let consumed = CostLogFiles.forEachLine(in: url, from: startOffset) { line in
+        let (consumed, checkpoint) = try CostLogFiles.forEachLine(
+            in: log, from: startOffset, matching: state.logCheckpoint
+        ) { line in
             if let dedupKey = handleLine(line, sinceKey: sinceKey, cutoffDay: cutoffDay, currentModel: &currentModel,
                                          runningBaseline: &runningBaseline, seen: &seen, models: &models,
                                          into: &buckets) {
                 dedupKeys.append(dedupKey)
             }
         }
-        return (consumed, resumeState(currentModel, runningBaseline), dedupKeys)
+        state.offset = consumed
+        state.logCheckpoint = checkpoint
+        state.codexResume = resumeState(currentModel, runningBaseline)
+        state.recentDedupKeys = state.dedupKeys(afterReadingFrom: startOffset, adding: dedupKeys)
     }
 
     nonisolated private func resumeState(_ model: String?,

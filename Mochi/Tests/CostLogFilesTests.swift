@@ -36,7 +36,10 @@ final class CostLogFilesTests: XCTestCase {
         try Data("\(firstLine)\n\(secondLine)\npartial".utf8).write(to: url)
 
         var lines: [String] = []
-        let offset = CostLogFiles.forEachLine(in: url, from: 0) { lines.append(String(decoding: $0, as: UTF8.self)) }
+        let log = try listedLog(url)
+        let (offset, _) = try CostLogFiles.forEachLine(in: log, from: 0) {
+            lines.append(String(decoding: $0, as: UTF8.self))
+        }
 
         XCTAssertEqual(lines, [firstLine, secondLine])
         XCTAssertEqual(offset, expectedOffset)
@@ -49,23 +52,35 @@ final class CostLogFilesTests: XCTestCase {
         try Data("\(firstLine)\nsecond\n".utf8).write(to: url)
 
         var lines: [String] = []
-        _ = CostLogFiles.forEachLine(in: url, from: Int64(firstLine.utf8.count + 1)) {
+        let log = try listedLog(url)
+        _ = try CostLogFiles.forEachLine(in: log, from: Int64(firstLine.utf8.count + 1)) {
             lines.append(String(decoding: $0, as: UTF8.self))
         }
 
         XCTAssertEqual(lines, ["second"])
     }
 
-    func testForEachLineOfAnEmptyOrMissingFileReturnsTheStartOffset() throws {
-        let startOffset: Int64 = 7
-        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
-        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
-        defer { try? FileManager.default.removeItem(at: empty) }
-        try Data().write(to: empty)
+    func testEmptyReadSucceedsAndMissingFileThrowsWithoutDeliveringLines() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data().write(to: url)
+        let empty = try listedLog(url)
 
-        let offsets = [empty, missing].map { CostLogFiles.forEachLine(in: $0, from: startOffset) { _ in } }
+        let (offset, checkpoint) = try CostLogFiles.forEachLine(in: empty, from: 0) { _ in
+            XCTFail("an empty log has no lines")
+        }
+        XCTAssertEqual(offset, 0)
+        XCTAssertNil(checkpoint)
 
-        XCTAssertEqual(offsets, [startOffset, startOffset])
+        try FileManager.default.removeItem(at: url)
+        XCTAssertThrowsError(try CostLogFiles.forEachLine(in: empty, from: 0) { _ in
+            XCTFail("a missing log has no lines")
+        })
+    }
+
+    private func listedLog(_ url: URL) throws -> CostLogFile {
+        try XCTUnwrap(CostLogFiles.list(in: [url.deletingLastPathComponent()])
+            .first { $0.url.lastPathComponent == url.lastPathComponent })
     }
 
     private static let cutoffDay = Array("2026-05-24".utf8)
