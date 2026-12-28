@@ -125,6 +125,20 @@ final class ClaudeCostStoresTests: XCTestCase {
         XCTAssertEqual(BudgetAlertCenter.Snapshot.todaySpend(now: Date(), claude: stores, other: []), 3)
     }
 
+    func testSymlinkedAccountsKeepTheirCacheFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let real = root.appendingPathComponent("dotfiles/claude-work")
+        try FileManager.default.createDirectory(at: real.appendingPathComponent("projects"), withIntermediateDirectories: true)
+        let link = root.appendingPathComponent(".claude-work")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let account = ClaudeAccount(key: ClaudeAccountStore.key(for: link), directory: link, isDefault: false,
+                                    name: "work", color: .orange, isMochiEnabled: true)
+
+        let suffix = ClaudeAccountStore.storageSuffix(for: ClaudeAccountStore.key(for: real))
+        XCTAssertEqual(ClaudeCostStores.cacheFile(for: account), "claude-\(suffix).json")
+    }
+
     func testSwitchingAnAccountBackOnReusesItsStore() {
         let stores = makeStores()
         stores.sync(with: [Self.work, Self.personal])

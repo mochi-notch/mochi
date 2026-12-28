@@ -21,12 +21,7 @@ final class ClaudeCostStores {
         sharedStore: CostHistoryStore = .shared,
         sharedStoreDirectory: URL = CostHistoryStore.sharedClaudeDirectory,
         makeStore: @escaping @MainActor (ClaudeAccount, URL) -> CostHistoryStore = { account, projects in
-            let usualPath = account.directory.appendingPathComponent("projects", isDirectory: true).path
-            let cacheKey = projects.path == usualPath ? account.key : projects.path
-            return CostHistoryStore.claudeAccountStore(
-                projectsRoot: projects,
-                cacheFile: "claude-\(ClaudeAccountStore.storageSuffix(for: cacheKey)).json"
-            )
+            CostHistoryStore.claudeAccountStore(projectsRoot: projects, cacheFile: cacheFile(for: account))
         }
     ) {
         self.sharedStore = sharedStore
@@ -37,6 +32,11 @@ final class ClaudeCostStores {
 
     // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
     nonisolated deinit {}
+
+    /// Named after the account wherever its logs really are, so a symlinked folder keeps its history.
+    nonisolated static func cacheFile(for account: ClaudeAccount) -> String {
+        "claude-\(ClaudeAccountStore.storageSuffix(for: account.key)).json"
+    }
 
     var trackedAccountKeys: Set<String> {
         accountKeysWithMochi.subtracting([sharedStoreKey])
