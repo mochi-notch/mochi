@@ -99,6 +99,24 @@ final class AnimationVisibilityTests: XCTestCase {
         XCTAssertTrue(values.allowsLoopingMotion)
     }
 
+    func testTimerWingsOnlyTickWhileVisibleAndCountingDown() {
+        let timer = FocusTimer(playsSound: false)
+        func ticks(paused: Bool = false) -> Bool {
+            TimerWingClock<EmptyView>.ticks(timer: timer, animationsPaused: paused)
+        }
+        timer.start(minutes: 1)
+        XCTAssertTrue(ticks())
+        XCTAssertFalse(ticks(paused: true))
+        XCTAssertTrue(timer.isRunning)
+        timer.pause()
+        XCTAssertFalse(ticks())
+        timer.resume()
+        XCTAssertTrue(ticks())
+        timer.finish()
+        XCTAssertFalse(ticks())
+        timer.cancel()
+    }
+
     func testPanelBecomingVisibleResumesAnimations() {
         let visibility = startedVisibilityWithControlledPanel()
         XCTAssertTrue(visibility.isPaused, "precondition: a hidden panel pauses animations")

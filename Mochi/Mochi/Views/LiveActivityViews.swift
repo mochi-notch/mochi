@@ -121,12 +121,30 @@ struct VolumeWingBar: View {
     }
 }
 
+struct TimerWingClock<Content: View>: View {
+    @ObservedObject var timer: FocusTimer
+    @ViewBuilder let content: (Date) -> Content
+    @Environment(\.isAnimationPaused) private var isAnimationPaused
+
+    static func ticks(timer: FocusTimer, animationsPaused: Bool) -> Bool {
+        timer.isRunning && !animationsPaused
+    }
+
+    var body: some View {
+        if Self.ticks(timer: timer, animationsPaused: isAnimationPaused) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in content(context.date) }
+        } else {
+            content(.now)
+        }
+    }
+}
+
 /// Left wing for the timer: a ring that drains, or a check mark once it's done.
 struct TimerWingRing: View {
     @ObservedObject var timer: FocusTimer = .shared
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimerWingClock(timer: timer) { date in
             if timer.isShowingDone {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 14, weight: .semibold))
@@ -135,7 +153,7 @@ struct TimerWingRing: View {
                 ZStack {
                     Circle().stroke(MochiFill.primary, lineWidth: 2.5)
                     Circle()
-                        .trim(from: 0, to: timer.fractionRemaining(at: context.date))
+                        .trim(from: 0, to: timer.fractionRemaining(at: date))
                         .stroke(timer.isPaused ? MochiInk.secondary : MochiAccent.lavender, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
@@ -150,8 +168,8 @@ struct TimerWingText: View {
     @ObservedObject var timer: FocusTimer = .shared
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let remaining = timer.remaining(at: context.date)
+        TimerWingClock(timer: timer) { date in
+            let remaining = timer.remaining(at: date)
             Text(timer.isShowingDone ? String(localized: "Done") : FocusTimer.format(remaining))
                 .font(.system(size: PanelTextStyle.footnote.rawValue, weight: .semibold))
                 .monospacedDigit()
