@@ -91,6 +91,58 @@ final class AudioSampleRingTests: XCTestCase {
         for _ in 0..<8 { write(block, channels: 1, to: ring) }
         XCTAssertEqual(ring.latest(1000, delayedBy: 0), Array(block.suffix(1000)))
     }
+
+    func testCommonLayoutsMatchTheGeneralMixBitForBit() {
+        let left: [Float] = [-0.0, 0.1, -0.9, .greatestFiniteMagnitude, .infinity, .nan, .leastNonzeroMagnitude]
+        let right: [Float] = [-0.0, -0.3, 0.5, .greatestFiniteMagnitude, -.infinity, 1, .leastNonzeroMagnitude]
+        let expected = zip(left, right).map { first, second -> UInt32 in
+            var sum: Float = 0
+            sum += first
+            sum += second
+            return (sum / 2).bitPattern
+        }
+
+        let interleaved = AudioSampleRing()
+        write(zip(left, right).flatMap { first, second in [first, second] }, channels: 2, to: interleaved)
+        XCTAssertEqual(interleaved.latest(left.count, delayedBy: 0)?.map(\.bitPattern), expected)
+
+        let planar = AudioSampleRing()
+        writePlanar(left, right, to: planar)
+        XCTAssertEqual(planar.latest(left.count, delayedBy: 0)?.map(\.bitPattern), expected)
+
+        let mono = AudioSampleRing()
+        write(left, channels: 1, to: mono)
+        XCTAssertEqual(mono.latest(left.count, delayedBy: 0)?.map(\.bitPattern), left.map { (0 + $0).bitPattern })
+    }
+
+    func testShortOrMissingPlanesAndMultichannelKeepGeneralMixing() {
+        let shortPlane = AudioSampleRing()
+        writePlanar([0.25, 0.5, 0.75], [0.75], to: shortPlane)
+        XCTAssertEqual(shortPlane.latest(3, delayedBy: 0), [0.5, 0.5, 0.75])
+
+        let missingPlane = AudioSampleRing()
+        writePlanar([0.25, 0.5, 0.75], nil, to: missingPlane)
+        XCTAssertEqual(missingPlane.latest(3, delayedBy: 0), [0.25, 0.5, 0.75])
+
+        let surround = AudioSampleRing()
+        write([0.25, 0.5, 0.75, -0.25, -0.5, -0.75], channels: 3, to: surround)
+        XCTAssertEqual(surround.latest(2, delayedBy: 0), [0.5, -0.5])
+    }
+
+    private func writePlanar(_ left: [Float], _ right: [Float]?, to ring: AudioSampleRing) {
+        var left = left
+        var rightSamples = right ?? []
+        let list = AudioBufferList.allocate(maximumBuffers: 2)
+        defer { list.unsafeMutablePointer.deallocate() }
+        left.withUnsafeMutableBytes { first in
+            rightSamples.withUnsafeMutableBytes { second in
+                list[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(first.count), mData: first.baseAddress)
+                list[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(second.count),
+                                      mData: right == nil ? nil : second.baseAddress)
+                ring.write(list.unsafePointer)
+            }
+        }
+    }
 }
 
 @MainActor

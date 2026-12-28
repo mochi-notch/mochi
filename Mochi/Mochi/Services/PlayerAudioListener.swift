@@ -1,6 +1,7 @@
 import AppKit
 import CoreAudio
 import os
+import Synchronization
 
 private nonisolated let logger = Logger(subsystem: "com.mktaher.mochi", category: "MusicLevels")
 
@@ -283,35 +284,66 @@ private nonisolated final class PlayerAudioTap {
     }
 }
 
-/// The last few seconds of sound, mixed to mono. Written on the audio thread, which never
-/// waits: if a reader holds the lock at that moment, that slice is skipped.
+/// The last few seconds of sound, mixed to mono by a single audio callback writer.
 nonisolated final class AudioSampleRing: @unchecked Sendable {
     private static let capacity = 1 << 18
-    private let storage: UnsafeMutablePointer<Float>
-    private let lock: UnsafeMutablePointer<os_unfair_lock>
+    private let storage: UnsafeMutablePointer<Atomic<UInt32>>
     private var written = 0
-    /// Where the last audible sample landed. Zero until there is one.
-    private var lastSound = 0
+    private let publishedEnd = Atomic(0)
+    private let oldestReadable = Atomic(0)
+    private let lastSound = Atomic(0)
 
     init() {
         storage = .allocate(capacity: Self.capacity)
-        storage.initialize(repeating: 0, count: Self.capacity)
-        lock = .allocate(capacity: 1)
-        lock.initialize(to: os_unfair_lock())
+        for index in 0..<Self.capacity {
+            (storage + index).initialize(to: Atomic(0))
+        }
     }
 
     deinit {
+        storage.deinitialize(count: Self.capacity)
         storage.deallocate()
-        lock.deallocate()
     }
 
     func write(_ input: UnsafePointer<AudioBufferList>) {
-        guard os_unfair_lock_trylock(lock) else { return }
-        defer { os_unfair_lock_unlock(lock) }
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         guard let first = buffers.first, first.mNumberChannels > 0 else { return }
-        let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / Int(first.mNumberChannels)
-        guard frames <= Self.capacity else { return }
+        let floatBytes = MemoryLayout<Float>.size
+        let frames = Int(first.mDataByteSize) / floatBytes / Int(first.mNumberChannels)
+        guard frames > 0, frames <= Self.capacity else { return }
+        let end = written + frames
+        if end > Self.capacity { oldestReadable.store(end - Self.capacity, ordering: .relaxed) }
+        var audibleEnd = 0
+        if let firstData = first.mData {
+            let values = firstData.assumingMemoryBound(to: Float.self)
+            if buffers.count == 1, first.mNumberChannels == 1 {
+                for frame in 0..<frames {
+                    // The general mix starts at +0, which also determines the sign of zero.
+                    append(0 + values[frame], audibleEnd: &audibleEnd)
+                }
+            } else if buffers.count == 1, first.mNumberChannels == 2 {
+                for frame in 0..<frames {
+                    append(((0 + values[frame * 2]) + values[frame * 2 + 1]) / 2, audibleEnd: &audibleEnd)
+                }
+            } else if first.mNumberChannels == 1, buffers.count == 2,
+                      buffers[1].mNumberChannels == 1,
+                      Int(buffers[1].mDataByteSize) / floatBytes >= frames,
+                      let secondData = buffers[1].mData {
+                let second = secondData.assumingMemoryBound(to: Float.self)
+                for frame in 0..<frames {
+                    append(((0 + values[frame]) + second[frame]) / 2, audibleEnd: &audibleEnd)
+                }
+            } else {
+                mixGeneral(buffers, frames: frames, audibleEnd: &audibleEnd)
+            }
+        } else {
+            mixGeneral(buffers, frames: frames, audibleEnd: &audibleEnd)
+        }
+        if audibleEnd > 0 { lastSound.store(audibleEnd, ordering: .relaxed) }
+        publishedEnd.store(end, ordering: .releasing)
+    }
+
+    private func mixGeneral(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int, audibleEnd: inout Int) {
         for frame in 0..<frames {
             var sum: Float = 0
             var channels: Float = 0
@@ -324,24 +356,34 @@ nonisolated final class AudioSampleRing: @unchecked Sendable {
                 channels += Float(count)
             }
             let sample = channels > 0 ? sum / channels : 0
-            storage[written & (Self.capacity - 1)] = sample
-            written += 1
-            if abs(sample) > 0.00001 { lastSound = written }
+            append(sample, audibleEnd: &audibleEnd)
         }
     }
 
+    @inline(__always)
+    private func append(_ sample: Float, audibleEnd: inout Int) {
+        (storage + (written & (Self.capacity - 1))).pointee.store(sample.bitPattern, ordering: .releasing)
+        written += 1
+        if abs(sample) > 0.00001 { audibleEnd = written }
+    }
+
     func soundedRecently(within count: Int) -> Bool {
-        os_unfair_lock_lock(lock)
-        defer { os_unfair_lock_unlock(lock) }
-        return lastSound > 0 && written - lastSound <= count
+        let end = publishedEnd.load(ordering: .acquiring)
+        let sound = lastSound.load(ordering: .relaxed)
+        return sound > 0 && end - sound <= count
     }
 
     /// `count` samples ending `delay` samples ago. Nil until that much has been heard.
     func latest(_ count: Int, delayedBy delay: Int) -> [Float]? {
-        os_unfair_lock_lock(lock)
-        defer { os_unfair_lock_unlock(lock) }
-        let start = written - max(0, delay) - count
-        guard start >= 0, written - start <= Self.capacity else { return nil }
-        return (0..<count).map { storage[(start + $0) & (Self.capacity - 1)] }
+        let end = publishedEnd.load(ordering: .acquiring)
+        let start = end - max(0, delay) - count
+        guard start >= 0, end - start <= Self.capacity else { return nil }
+        let samples = (0..<count).map { offset in
+            let sample = storage + ((start + offset) & (Self.capacity - 1))
+            return Float(bitPattern: sample.pointee.load(ordering: .acquiring))
+        }
+        // Acquiring an overwritten sample also observes the writer's earlier boundary update.
+        guard start >= oldestReadable.load(ordering: .relaxed) else { return nil }
+        return samples
     }
 }
