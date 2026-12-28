@@ -57,11 +57,15 @@ struct ProvidersSettingsPane: View {
             T3RemoteSettingsSection()
         }
         .formStyle(.grouped)
-        .onAppear(perform: refreshHookStatuses)
+        .onAppear {
+            // Closing pops sub-pages, which brings this pane back into a window nobody sees.
+            if navigation.isWindowVisible { refreshHookStatuses() }
+        }
         .task(id: codexCheckRevision) { await checkCodexSetup() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refreshHookStatuses()
+            if navigation.isWindowVisible { refreshHookStatuses() }
         }
+        .onChange(of: navigation.activeReopenCount) { _, _ in refreshHookStatuses() }
     }
 
     // MARK: Rows
@@ -257,6 +261,11 @@ struct ProvidersSettingsPane: View {
     }
 
     private func checkCodexSetup() async {
+        // Nothing to launch for a closed window; reopening it starts a new check.
+        guard navigation.isWindowVisible else {
+            isCheckingCodex = false
+            return
+        }
         guard codexHooksStatus == .installed else {
             codexSetup = nil
             isCheckingCodex = false

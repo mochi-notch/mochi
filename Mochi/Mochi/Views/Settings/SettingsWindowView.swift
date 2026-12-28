@@ -90,6 +90,13 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
     var selection: SettingsPane = .general
     /// Sub-pages pushed inside the current pane, such as one provider's account settings.
     var path: [SettingsScreen] = []
+    /// False once the window is closed; its views stay built until it opens again.
+    var isWindowVisible = false
+    /// Counts reopens that no app activation will announce.
+    var activeReopenCount = 0
+
+    // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
+    nonisolated deinit {}
 
     func select(_ pane: SettingsPane) {
         selection = pane
@@ -132,6 +139,7 @@ struct SettingsWindowView: View {
         }
         .toolbar(removing: .sidebarToggle)
         .frame(minWidth: 700, minHeight: 460)
+        .pausedWhileSettingsClosed(navigation)
     }
 
     private var sidebarSelection: Binding<SettingsPane?> {

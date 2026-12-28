@@ -6,12 +6,70 @@ import XCTest
 
 @MainActor
 final class SettingsWindowTests: XCTestCase {
+    private final class Probe {
+        var isPaused: Bool?
+        var appearances = 0
+    }
+
+    private struct ProbeView: View {
+        let probe: Probe
+        @State private var draft = "old"
+
+        var body: some View {
+            TextField("Name", text: $draft)
+                .frame(width: 200, height: 60)
+                .background(PauseReader(probe: probe))
+                .onAppear { probe.appearances += 1 }
+        }
+    }
+
+    private struct PauseReader: View {
+        let probe: Probe
+        @Environment(\.isAnimationPaused) private var isAnimationPaused
+
+        var body: some View {
+            Color.clear
+                .onAppear { probe.isPaused = isAnimationPaused }
+                .onChange(of: isAnimationPaused) { _, paused in probe.isPaused = paused }
+        }
+    }
+
+    private struct Root: View {
+        let navigation: SettingsNavigation
+        let probe: Probe
+
+        var body: some View {
+            // The same containers as the real window, so the flag is checked through them.
+            NavigationSplitView {
+                Color.clear
+            } detail: {
+                NavigationStack { ProbeView(probe: probe) }
+            }
+            .frame(width: 500, height: 300)
+            .pausedWhileSettingsClosed(navigation)
+        }
+    }
+
     private var windows: [NSWindow] = []
 
     override func tearDown() {
         windows.forEach { $0.orderOut(nil) }
         windows = []
         super.tearDown()
+    }
+
+    private func makeController(
+        navigation: SettingsNavigation,
+        probe: Probe,
+        isAppActive: @escaping () -> Bool = { false }
+    ) -> SettingsWindowController {
+        SettingsWindowController(
+            navigation: navigation,
+            rootView: { AnyView(Root(navigation: navigation, probe: probe)) },
+            frameAutosaveName: nil,
+            isAppActive: isAppActive,
+            present: { [unowned self] window in putOnScreenUnseen(window) }
+        )
     }
 
     private func putOnScreenUnseen(_ window: NSWindow) {
@@ -36,6 +94,48 @@ final class SettingsWindowTests: XCTestCase {
                 context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
             )))
         }
+    }
+
+    func testClosingKeepsTheWindowAndPausesItsAnimationsUntilItReopens() async throws {
+        let navigation = SettingsNavigation()
+        let probe = Probe()
+        let controller = makeController(navigation: navigation, probe: probe)
+
+        controller.show()
+        let window = try XCTUnwrap(controller.window)
+        await wait(until: { probe.isPaused == false })
+        try await Task.sleep(for: .milliseconds(100))
+        // The split view may show its content more than once while first laying out.
+        let appearances = probe.appearances
+
+        window.close()
+        XCTAssertFalse(navigation.isWindowVisible)
+        await wait(until: { probe.isPaused == true })
+
+        controller.show()
+        await wait(until: { probe.isPaused == false })
+        XCTAssertIdentical(controller.window, window)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(probe.appearances, appearances, "the views must survive a close")
+    }
+
+    func testOnlyAReopenWhileActiveNeedsAnnouncing() {
+        var isActive = false
+        let navigation = SettingsNavigation()
+        let controller = makeController(navigation: navigation, probe: Probe(), isAppActive: { isActive })
+
+        controller.show()
+        controller.window?.close()
+        controller.show()
+        XCTAssertEqual(navigation.activeReopenCount, 0, "activating the app announces this one")
+
+        isActive = true
+        controller.show()
+        XCTAssertEqual(navigation.activeReopenCount, 0, "the window was never closed")
+
+        controller.window?.close()
+        controller.show()
+        XCTAssertEqual(navigation.activeReopenCount, 1)
     }
 
     func testClosingWhileRecordingAShortcutRestoresShortcutsWithoutAnswering() async throws {
