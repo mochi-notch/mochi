@@ -169,6 +169,23 @@ final class VolumeKeyTests: XCTestCase {
         XCTAssertTrue(gate.shouldSwallow(.mute, isDown: false))
     }
 
+    /// macOS can swallow a release (the tap was briefly disabled, or the Mac slept mid-press),
+    /// so the next press has to be judged on its own.
+    func testPressAfterALostReleaseIsJudgedAgain() {
+        let gate = VolumeKeyGate()
+        gate.setVolumeAvailability(volume: true, mute: true)
+        XCTAssertTrue(gate.shouldSwallow(.up, isDown: true))
+        gate.setVolumeAvailability(volume: false, mute: false)
+        XCTAssertFalse(gate.shouldSwallow(.up, isDown: true))
+        XCTAssertFalse(gate.shouldSwallow(.up, isDown: true, isRepeat: true))
+        XCTAssertFalse(gate.shouldSwallow(.up, isDown: false))
+
+        XCTAssertFalse(gate.shouldSwallow(.down, isDown: true))
+        gate.setVolumeAvailability(volume: true, mute: true)
+        XCTAssertTrue(gate.shouldSwallow(.down, isDown: true))
+        XCTAssertTrue(gate.shouldSwallow(.down, isDown: false))
+    }
+
     func testNewTapLeavesAnAlreadyHeldKeyAlone() {
         let gate = VolumeKeyGate()
         gate.setVolumeAvailability(volume: true, mute: true)

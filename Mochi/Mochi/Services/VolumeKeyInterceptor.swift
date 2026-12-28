@@ -177,7 +177,6 @@ nonisolated final class VolumeKeyGate: @unchecked Sendable {
     private let muteAvailable = Atomic(false)
     private let brightnessAvailable = Atomic(false)
     // Only the tap thread changes the decisions for keys that are already held.
-    private var heldKeys: UInt8 = 0
     private var consumedKeys: UInt8 = 0
 
     func setVolumeAvailability(volume: Bool, mute: Bool) {
@@ -203,15 +202,14 @@ nonisolated final class VolumeKeyGate: @unchecked Sendable {
         let bit = UInt8(1) << key.rawValue
         let wasConsumed = consumedKeys & bit != 0
         guard isDown else {
-            heldKeys &= ~bit
             consumedKeys &= ~bit
             return wasConsumed
         }
-        if isRepeat || heldKeys & bit != 0 { return wasConsumed }
-        heldKeys |= bit
-        guard canHandle(key) else { return false }
-        consumedKeys |= bit
-        return true
+        // A new press is judged afresh even if the last release never arrived.
+        if isRepeat { return wasConsumed }
+        let swallow = canHandle(key)
+        if swallow { consumedKeys |= bit } else { consumedKeys &= ~bit }
+        return swallow
     }
 }
 
