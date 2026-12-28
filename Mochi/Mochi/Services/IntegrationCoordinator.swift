@@ -85,16 +85,8 @@ nonisolated final class IntegrationCoordinator: @unchecked Sendable {
         return status
     }
 
-    func isInstalled(for provider: AgentProvider) -> Bool {
-        adaptersByProvider[provider]?.isInstalled() ?? false
-    }
-
     func isProviderAvailable(for provider: AgentProvider) -> Bool {
         adaptersByProvider[provider]?.isProviderAvailable() ?? false
-    }
-
-    func hasAnyInstalledHooks() -> Bool {
-        AgentProvider.allCases.contains { isInstalled(for: $0) }
     }
 
     func start(

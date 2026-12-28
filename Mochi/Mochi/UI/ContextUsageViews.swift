@@ -31,34 +31,6 @@ struct ContextUsage: Equatable {
     }
 }
 
-/// Session-list form: a short bar and the token count.
-struct ContextUsageBar: View {
-    let usage: ContextUsage
-
-    @Environment(\.panelScale) private var panelScale
-
-    private static let barWidth: CGFloat = 34
-    private static let barHeight: CGFloat = 3
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Capsule()
-                .fill(MochiFill.primary)
-                .frame(width: Self.barWidth * panelScale, height: Self.barHeight * panelScale)
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(usage.tint)
-                        .frame(width: Self.barWidth * panelScale * usage.fraction)
-                }
-            Text(usage.usedLabel)
-                .panelFont(.caption)
-                .monospacedDigit()
-                .foregroundColor(usage.tint)
-        }
-        .help(usage.usedOfWindowLabel)
-    }
-}
-
 /// Session-header form: a ring that reveals the numbers while hovered.
 struct ContextUsageRing: View {
     let usage: ContextUsage

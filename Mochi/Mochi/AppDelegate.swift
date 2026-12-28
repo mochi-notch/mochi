@@ -1,8 +1,5 @@
 import AppKit
-import os.log
 import SwiftUI
-
-private let logger = Logger(subsystem: "com.mktaher.mochi", category: "AppDelegate")
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -50,7 +47,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppInstaller.acknowledgeLaunch()
         AppInstaller.cleanUpAfterLaunch()
         if setup.shouldPresent { SetupGuideController.shared.show() }
-        // Personal build: never contact the original project's update server.
     }
 
     // WHY: launch preparation and hook installation can run shell probes with
@@ -61,9 +57,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task.detached(priority: .utility) { [integrationCoordinator] in
             integrationCoordinator.prepareForLaunch()
             integrationCoordinator.installHooksIfNeeded()
-            await MainActor.run {
-                NotificationCenter.default.post(name: .mochiLaunchHookInstallDidFinish, object: nil)
-            }
             integrationCoordinator.start { event in
                 MochiStateMachine.shared.handleEvent(event)
             }
@@ -198,24 +191,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func refreshPanelTrackingAreas() {
-        MainActor.assumeIsolated {
-            notchPanel?.contentView?.updateTrackingAreas()
-        }
+        notchPanel?.contentView?.updateTrackingAreas()
     }
 
     @objc private func repositionWindow() {
-        MainActor.assumeIsolated {
-            guard let panel = notchPanel else {
-                setupNotchWindow()
-                return
-            }
-            ScreenSelector.shared.refreshScreens()
-            guard let screen = ScreenSelector.shared.selectedScreen else { return }
-
-            NotchPanelManager.shared.updateGeometry(for: screen)
-            panel.setFrame(windowFrame(for: screen), display: true)
-            panel.contentView?.updateTrackingAreas()
+        guard let panel = notchPanel else {
+            setupNotchWindow()
+            return
         }
+        ScreenSelector.shared.refreshScreens()
+        guard let screen = ScreenSelector.shared.selectedScreen else { return }
+
+        NotchPanelManager.shared.updateGeometry(for: screen)
+        panel.setFrame(windowFrame(for: screen), display: true)
+        panel.contentView?.updateTrackingAreas()
     }
 
     private func windowFrame(for screen: NSScreen) -> NSRect {
@@ -229,8 +218,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-}
-
-extension Notification.Name {
-    static let mochiLaunchHookInstallDidFinish = Notification.Name("mochiLaunchHookInstallDidFinish")
 }

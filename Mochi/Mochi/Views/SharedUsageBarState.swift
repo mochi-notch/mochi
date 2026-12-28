@@ -13,7 +13,6 @@ nonisolated struct SharedUsageBarState {
     let labelOverride: String?
     /// Which Claude account the usage is for, when there's more than one.
     let accountName: String?
-    let isProviderSpecific: Bool
     let period: MainUsageBarPeriod
 
     init(
@@ -28,7 +27,6 @@ nonisolated struct SharedUsageBarState {
         recoveryAction: ClaudeUsageRecoveryAction,
         labelOverride: String? = nil,
         accountName: String? = nil,
-        isProviderSpecific: Bool = true,
         period: MainUsageBarPeriod = .session
     ) {
         self.provider = provider
@@ -42,7 +40,6 @@ nonisolated struct SharedUsageBarState {
         self.recoveryAction = recoveryAction
         self.labelOverride = labelOverride
         self.accountName = accountName
-        self.isProviderSpecific = isProviderSpecific
         self.period = period
     }
 
@@ -52,37 +49,11 @@ nonisolated struct SharedUsageBarState {
         }
         return String(localized: "\(provider.displayName) Usage")
     }
-
-    static let noActiveSession = SharedUsageBarState(
-        // Provider is a placeholder; isProviderSpecific=false suppresses provider-keyed UI.
-        provider: .claude,
-        usage: nil,
-        isUsingExtraUsage: false,
-        isLoading: false,
-        error: nil,
-        statusMessage: nil,
-        isStale: false,
-        recoveryAction: .none,
-        labelOverride: String(localized: "Start a session to track usage"),
-        isProviderSpecific: false
-    )
 }
 
 extension ExpandedPanelView {
-    static func shouldShowSharedUsageBar(contextSession: SessionData?, activeSessions: [SessionData]) -> Bool {
-        !activeSessions.isEmpty || contextSession == nil
-    }
-
-    static func includesClaudeUsage(activeSessions: [SessionData]) -> Bool {
-        activeSessions.contains { $0.provider == .claude }
-    }
-
     static func claudeIsFastMode(activeSessions: [SessionData]) -> Bool {
         activeSessions.contains { $0.provider == .claude && $0.isFastMode }
-    }
-
-    static func includesCodexUsage(activeSessions: [SessionData]) -> Bool {
-        activeSessions.contains { $0.provider == .codex }
     }
 
     static func hasMixedProviderSessions(_ activeSessions: [SessionData]) -> Bool {
@@ -155,45 +126,5 @@ extension ExpandedPanelView {
         appUsageEnabled: Bool = AppSettings.isUsageEnabled
     ) -> Bool {
         provider != .claude || appUsageEnabled
-    }
-
-    static func sharedUsageBarState(
-        contextSession: SessionData?,
-        claude: SharedUsageBarState?,
-        codex: SharedUsageBarState?,
-        gemini: SharedUsageBarState? = nil,
-        lastUsedProvider: AgentProvider = .claude,
-        claudeUsageEnabled: Bool = AppSettings.isUsageEnabled
-    ) -> SharedUsageBarState? {
-        let candidates = [claude, codex, gemini].compactMap { $0 }
-        guard candidates.count > 1 else {
-            return candidates.first
-        }
-
-        if let contextProvider = contextSession?.provider,
-           let contextState = candidates.first(where: { $0.provider == contextProvider }) {
-            return contextState
-        }
-
-        let preferred = candidates.first { $0.provider == lastUsedProvider } ?? candidates[0]
-        let fallback = candidates.first { $0.provider != preferred.provider && $0.usage != nil }
-        guard let fallback else { return preferred }
-        return preferredOrFallback(preferred, fallback, claudeUsageEnabled: claudeUsageEnabled)
-    }
-
-    // Only a bar with nothing at all to show swaps to the provider that has data. Loading, error,
-    // status, and recovery states stay visible, and a disabled Claude keeps its connect placeholder.
-    private static func preferredOrFallback(
-        _ preferred: SharedUsageBarState,
-        _ fallback: SharedUsageBarState,
-        claudeUsageEnabled: Bool
-    ) -> SharedUsageBarState {
-        let preferredIsEnabled = sharedUsageBarIsEnabled(provider: preferred.provider, appUsageEnabled: claudeUsageEnabled)
-        let preferredIsSilentlyEmpty = preferred.usage == nil
-            && !preferred.isLoading
-            && preferred.error == nil
-            && preferred.statusMessage == nil
-            && preferred.recoveryAction == .none
-        return preferredIsEnabled && preferredIsSilentlyEmpty && fallback.usage != nil ? fallback : preferred
     }
 }

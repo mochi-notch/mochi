@@ -37,8 +37,6 @@ struct ExpandedPanelView: View {
     @AppStorage(AppSettings.mainUsageBarPeriodKey) private var mainUsageBarPeriodRaw = MainUsageBarPeriod.session.rawValue
     @Environment(\.panelScale) private var panelScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    // Reading it parses each agent's config files, so it's checked on appear rather than per render.
-    @State private var hooksInstalled: Bool?
     /// The session the arrow keys are on in the home list.
     @State private var keyboardSessionId: String?
     @State private var taskDraft: String?
@@ -225,16 +223,6 @@ struct ExpandedPanelView: View {
         showingUsageDetail && panelMode != .islandOnly
     }
 
-    private var hasActivity: Bool {
-        guard let session = effectiveSession else { return false }
-        return !session.recentEvents.isEmpty ||
-               !session.recentAssistantMessages.isEmpty ||
-               session.isProcessing ||
-               showIndicator ||
-               session.lastUserPrompt != nil ||
-               session.lastUserPromptHasAttachments
-    }
-
     private var unifiedActivityItems: [ActivityItem] {
         guard let session = effectiveSession else { return [] }
         let toolItems = session.recentEvents.map { ActivityItem.tool($0) }
@@ -248,88 +236,6 @@ struct ExpandedPanelView: View {
 
     private var mainUsageBarPeriod: MainUsageBarPeriod {
         AppSettings.mainUsageBarPeriod(fromRaw: mainUsageBarPeriodRaw)
-    }
-
-    private var sharedUsageResetLabelPrefix: String? {
-        Self.sharedUsageResetLabelPrefix(
-            state: sharedUsageBarState,
-            activeSessions: sessionStore.sortedSessions,
-            requestedPeriod: mainUsageBarPeriod
-        )
-    }
-
-    private var sharedUsageBarState: SharedUsageBarState? {
-        let activeSessions = sessionStore.sortedSessions
-        guard Self.shouldShowSharedUsageBar(
-            contextSession: usageContextSession,
-            activeSessions: activeSessions
-        ) else {
-            return nil
-        }
-
-        if activeSessions.isEmpty {
-            return .noActiveSession
-        }
-
-        let includesClaude = Self.includesClaudeUsage(activeSessions: activeSessions)
-        let includesCodex = Self.includesCodexUsage(activeSessions: activeSessions)
-        let period = mainUsageBarPeriod
-
-        let claudeService = claudeUsageService
-        let claudePeriod = Self.effectiveMainUsagePeriod(
-            for: period,
-            sessionUsage: claudeService.currentUsage,
-            weeklyUsage: claudeService.currentWeeklyUsage
-        )
-        let claude = includesClaude ? SharedUsageBarState(
-            provider: .claude,
-            usage: Self.mainUsage(for: claudePeriod, sessionUsage: claudeService.currentUsage, weeklyUsage: claudeService.currentWeeklyUsage),
-            isUsingExtraUsage: Self.mainUsageIsUsingExtraUsage(for: claudePeriod, isUsingExtraUsage: claudeService.isUsingExtraUsage),
-            isFastMode: Self.claudeIsFastMode(activeSessions: activeSessions),
-            isLoading: claudeService.isLoading,
-            error: claudeService.error,
-            statusMessage: claudeService.statusMessage,
-            isStale: Self.mainUsageIsStale(
-                for: claudePeriod,
-                isUsageStale: claudeService.isUsageStale,
-                isWeeklyUsageHeldOver: claudeService.isWeeklyUsageHeldOver
-            ),
-            recoveryAction: claudeService.recoveryAction,
-            accountName: claudeUsageAccountName,
-            period: claudePeriod
-        ) : nil
-
-        let codexPeriod = Self.effectiveMainUsagePeriod(
-            for: period,
-            sessionUsage: activeCodexUsage.currentUsage,
-            weeklyUsage: activeCodexUsage.currentWeeklyUsage
-        )
-        let codex = includesCodex ? SharedUsageBarState(
-            provider: .codex,
-            usage: Self.mainUsage(
-                for: codexPeriod,
-                sessionUsage: activeCodexUsage.currentUsage,
-                weeklyUsage: activeCodexUsage.currentWeeklyUsage
-            ),
-            isUsingExtraUsage: false,
-            isLoading: false,
-            error: nil,
-            statusMessage: activeCodexUsage.hasUnlimitedCredits && activeCodexUsage.displayUsage == nil
-                ? String(localized: "No spending cap") : nil,
-            isStale: activeCodexUsage.isUsageStale,
-            recoveryAction: .none,
-            accountName: CodexAccountStore.shared.accountName(forSession: usageContextSession),
-            period: codexPeriod
-        ) : nil
-
-        return Self.sharedUsageBarState(
-            contextSession: usageContextSession,
-            claude: claude,
-            codex: codex,
-            gemini: activeSessions.contains { $0.provider == .gemini } ? pinnedGeminiUsageState : nil,
-            lastUsedProvider: AppSettings.lastUsedAgentProvider,
-            claudeUsageEnabled: claudeUsageService.isUsageEnabled
-        )
     }
 
     private var primaryContentTransition: AnyTransition {
@@ -383,60 +289,6 @@ struct ExpandedPanelView: View {
     }
 
     @ViewBuilder
-    private func headerClearanceSpacer(geometry: GeometryProxy) -> some View {
-        switch panelMode {
-        case .full:
-            Spacer()
-                .frame(height: geometry.size.height * 0.3)
-                .allowsHitTesting(false)
-        case .compact:
-            Spacer()
-                .frame(height: Self.compactHeaderClearance)
-                .allowsHitTesting(false)
-        case .islandOnly:
-            Spacer()
-                .allowsHitTesting(false)
-        }
-    }
-
-    @ViewBuilder
-    private func sessionPickerContent(geometry: GeometryProxy) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            headerClearanceSpacer(geometry: geometry)
-
-            VStack(alignment: .leading, spacing: 0) {
-                if panelMode != .islandOnly {
-                    if panelMode != .compact {
-                        Divider().background(MochiFill.separator)
-                    }
-
-                    SessionListView(
-                        sessions: sessionStore.listedSessions,
-                        titleForSession: { session in
-                            sessionStore.displayTitle(for: session)
-                        },
-                        selectedSessionId: sessionStore.selectedSessionId,
-                        hoveredSessionId: $hoveredSessionId,
-                        onSelectSession: { sessionId in
-                            if let session = sessionStore.selectSession(matchingStableId: sessionId) {
-                                TerminalJumpService.shared.jump(to: session)
-                            }
-                            showingSessionActivity = true
-                        },
-                        onDeleteSession: { sessionId in
-                            MochiStateMachine.shared.dismissSession(matchingStableId: sessionId)
-                        }
-                    )
-                }
-
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    @ViewBuilder
     private func usageDetailContent(geometry: GeometryProxy) -> some View {
         let headerClearance: CGFloat = switch panelMode {
         case .full: geometry.size.height * 0.3
@@ -467,40 +319,6 @@ struct ExpandedPanelView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    @ViewBuilder
-    private func activityContent(geometry: GeometryProxy) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            headerClearanceSpacer(geometry: geometry)
-
-            VStack(alignment: .leading, spacing: 0) {
-                if hasActivity {
-                    if panelMode != .compact {
-                        Divider().background(MochiFill.separator)
-                    }
-                    activitySection
-                } else if panelMode != .islandOnly {
-                    Spacer()
-                    emptyState
-                }
-
-                if panelMode != .islandOnly {
-                    Spacer()
-                }
-
-                if showIndicator && panelMode != .islandOnly {
-                    WorkingIndicatorView(
-                        state: state,
-                        workingVerb: currentSpinnerVerb,
-                        workingSince: effectiveSession?.promptSubmitTime,
-                        color: effectiveSession?.provider.accentColor ?? TerminalColors.claudeOrange
-                    )
-                }
-            }
-            .padding(.horizontal, 12)
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func hasUnlimitedUsage(provider: AgentProvider) -> Bool {
@@ -590,16 +408,6 @@ struct ExpandedPanelView: View {
         )
     }
 
-    /// Both usage bars, Claude Code on top and ChatGPT right under it.
-    @ViewBuilder
-    private var sharedUsageBar: some View {
-        VStack(spacing: 6) {
-            usageBar(for: pinnedClaudeUsageState)
-            usageBar(for: pinnedChatGPTUsageState)
-            if antigravityUsage.hasData { usageBar(for: pinnedGeminiUsageState) }
-        }
-    }
-
     @ViewBuilder
     private func usageBar(for state: SharedUsageBarState, isCrowded: Bool = false) -> some View {
         let sharedUsageResetLabelPrefix = Self.sharedUsageResetLabelPrefix(
@@ -610,7 +418,7 @@ struct ExpandedPanelView: View {
         Group {
             UsageBarView(
                 usage: state.usage,
-                hasUnlimitedCredits: state.isProviderSpecific && hasUnlimitedUsage(provider: state.provider),
+                hasUnlimitedCredits: hasUnlimitedUsage(provider: state.provider),
                 unlimitedLabel: String(localized: "No spending cap"),
                 isUsingExtraUsage: state.isUsingExtraUsage,
                 isFastMode: state.isFastMode,
@@ -622,13 +430,11 @@ struct ExpandedPanelView: View {
                 label: state.label,
                 resetLabelPrefix: sharedUsageResetLabelPrefix,
                 compact: !shouldShowSessionPicker && panelMode == .islandOnly,
-                isEnabled: state.isProviderSpecific
-                    ? Self.sharedUsageBarIsEnabled(provider: state.provider, appUsageEnabled: claudeUsageService.isUsageEnabled)
-                    : true,
-                onConnect: state.provider == .claude && state.isProviderSpecific ? {
+                isEnabled: Self.sharedUsageBarIsEnabled(provider: state.provider, appUsageEnabled: claudeUsageService.isUsageEnabled),
+                onConnect: state.provider == .claude ? {
                     ClaudeUsageServices.shared.connectAndStartPolling()
                 } : nil,
-                onRetry: state.provider == .claude && state.isProviderSpecific ? { claudeUsageService.retryNow() } : nil,
+                onRetry: state.provider == .claude ? { claudeUsageService.retryNow() } : nil,
                 onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: state.provider) } : nil,
                 tint: state.provider.accentColor,
                 logo: state.provider == .codex ? .codex : (state.provider == .gemini ? .gemini : .claude),
@@ -780,43 +586,6 @@ struct ExpandedPanelView: View {
                 }
                 .transition(.opacity)
             }
-        }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            // onAppear runs before the first frame, so this is set by the time anything draws.
-            if let hooksInstalled {
-                let title = hooksInstalled ? String(localized: "Waiting for activity") : String(localized: "Hooks not installed")
-                let subtitle = hooksInstalled
-                    ? String(localized: "Start a connected agent to begin tracking")
-                    : String(localized: "Open Settings to connect an agent")
-
-                MorphingText(
-                    text: title,
-                    fontSize: 14,
-                    fontWeight: .medium,
-                    color: TerminalColors.secondaryText,
-                    alignment: .center
-                )
-                MorphingText(
-                    text: subtitle,
-                    fontSize: 12,
-                    color: TerminalColors.dimmedText,
-                    alignment: .center,
-                    lineLimit: 2
-                )
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .onAppear(perform: refreshHooksInstalled)
-        // Forget it while hidden, so the next appearance doesn't morph from a stale title.
-        .onDisappear { hooksInstalled = nil }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refreshHooksInstalled()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .mochiLaunchHookInstallDidFinish)) { _ in
-            refreshHooksInstalled()
         }
     }
 
@@ -1133,10 +902,6 @@ struct ExpandedPanelView: View {
             showingFullPlayer = false
             showingSessionActivity = true
         }
-    }
-
-    private func refreshHooksInstalled() {
-        hooksInstalled = IntegrationCoordinator.shared.hasAnyInstalledHooks()
     }
 
     private func scrollActivityItem(_ id: String, expanded: Bool, proxy: ScrollViewProxy) {
