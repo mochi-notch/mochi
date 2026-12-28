@@ -35,4 +35,15 @@ final class BrightnessMonitorTests: XCTestCase {
         XCTAssertFalse(monitor.step(up: true, fine: false))
         XCTAssertFalse(monitor.isShowing)
     }
+
+    func testReadableDisplayCannotBeAdjustedWhenControlIsUnavailable() {
+        var available = false
+        let monitor = BrightnessMonitor(readLevel: { 0.5 }, writeLevel: { _ in true }, canChangeBrightness: { available })
+        XCTAssertFalse(monitor.canControl)
+        XCTAssertFalse(monitor.step(up: true, fine: false))
+        XCTAssertFalse(monitor.isShowing)
+        available = true
+        XCTAssertTrue(monitor.canControl)
+        XCTAssertTrue(monitor.step(up: true, fine: false))
+    }
 }

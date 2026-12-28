@@ -15,17 +15,21 @@ final class BrightnessMonitor: ObservableObject {
 
     private typealias ReadBrightness = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
     private typealias WriteBrightness = @convention(c) (UInt32, Float) -> Int32
+    private typealias CanChangeBrightness = @convention(c) (UInt32) -> Bool
     private var framework: UnsafeMutableRawPointer?
     private var readLevel: () -> Float?
     private var writeLevel: (Float) -> Bool
+    private var canChangeBrightness: () -> Bool
     private var hideTask: Task<Void, Never>?
 
     init(
         readLevel: @escaping () -> Float? = { nil },
-        writeLevel: @escaping (Float) -> Bool = { _ in false }
+        writeLevel: @escaping (Float) -> Bool = { _ in false },
+        canChangeBrightness: @escaping () -> Bool = { true }
     ) {
         self.readLevel = readLevel
         self.writeLevel = writeLevel
+        self.canChangeBrightness = canChangeBrightness
     }
 
     private static var builtInDisplayID: UInt32? {
@@ -37,13 +41,19 @@ final class BrightnessMonitor: ObservableObject {
         guard framework == nil, NSClassFromString("XCTestCase") == nil else { return }
         guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY) else { return }
         guard let getter = dlsym(handle, "DisplayServicesGetBrightness"),
-              let setter = dlsym(handle, "DisplayServicesSetBrightness") else {
+              let setter = dlsym(handle, "DisplayServicesSetBrightness"),
+              let canChange = dlsym(handle, "DisplayServicesCanChangeBrightness") else {
             dlclose(handle)
             return
         }
         framework = handle
         let read = unsafeBitCast(getter, to: ReadBrightness.self)
         let write = unsafeBitCast(setter, to: WriteBrightness.self)
+        let isSettable = unsafeBitCast(canChange, to: CanChangeBrightness.self)
+        canChangeBrightness = {
+            guard let display = Self.builtInDisplayID else { return false }
+            return isSettable(display)
+        }
         readLevel = {
             guard let display = Self.builtInDisplayID else { return nil }
             var value: Float = 0
@@ -59,13 +69,13 @@ final class BrightnessMonitor: ObservableObject {
         if let value = readLevel() { level = value }
     }
 
-    /// True when Mochi can read, and so change, the built-in display's brightness.
-    var canControl: Bool { readLevel() != nil }
+    var canControl: Bool {
+        canChangeBrightness() && readLevel()?.isFinite == true
+    }
 
-    /// Return false if control is unavailable so the key can continue to macOS.
     @discardableResult
     func step(up: Bool, fine: Bool) -> Bool {
-        guard let current = readLevel(), current.isFinite else { return false }
+        guard canChangeBrightness(), let current = readLevel(), current.isFinite else { return false }
         let value = Self.steppedLevel(current, up: up, fine: fine)
         guard writeLevel(value) else { return false }
         level = value

@@ -127,6 +127,7 @@ final class VolumeKeyTests: XCTestCase {
     /// so a busy main thread can never hold up the computer's keyboard and mouse.
     func testKeyGateDecidesWithoutTheMainThread() async {
         let gate = VolumeKeyGate()
+        gate.setVolumeAvailability(volume: true, mute: true)
         let decisions = await Task.detached {
             [
                 gate.shouldSwallow(.up, isDown: true),
@@ -141,19 +142,39 @@ final class VolumeKeyTests: XCTestCase {
 
     func testBrightnessKeysPassThroughWhenMochiCannotControlTheDisplay() {
         let gate = VolumeKeyGate()
-        gate.setBrightnessAvailable(false)
         XCTAssertFalse(gate.shouldSwallow(.brightnessUp, isDown: true))
-        XCTAssertFalse(gate.shouldSwallow(.brightnessUp, isDown: false))
         gate.setBrightnessAvailable(true)
+        XCTAssertFalse(gate.shouldSwallow(.brightnessUp, isDown: true, isRepeat: true))
+        XCTAssertFalse(gate.shouldSwallow(.brightnessUp, isDown: false))
         XCTAssertTrue(gate.shouldSwallow(.brightnessDown, isDown: true))
+        gate.setBrightnessAvailable(false)
+        XCTAssertTrue(gate.shouldSwallow(.brightnessDown, isDown: true, isRepeat: true))
         XCTAssertTrue(gate.shouldSwallow(.brightnessDown, isDown: false))
+        XCTAssertFalse(gate.shouldSwallow(.brightnessDown, isDown: true))
     }
 
-    func testStoppingForgetsHeldKeys() {
+    func testVolumeAndMuteRequireTheirOwnCapability() {
         let gate = VolumeKeyGate()
+        XCTAssertFalse(gate.shouldSwallow(.up, isDown: true))
+        XCTAssertFalse(gate.shouldSwallow(.up, isDown: false))
+        gate.setVolumeAvailability(volume: true, mute: false)
         XCTAssertTrue(gate.shouldSwallow(.down, isDown: true))
-        gate.reset()
+        XCTAssertFalse(gate.shouldSwallow(.mute, isDown: true))
+        XCTAssertFalse(gate.shouldSwallow(.mute, isDown: false))
+        gate.setVolumeAvailability(volume: false, mute: true)
+        XCTAssertTrue(gate.shouldSwallow(.down, isDown: false))
+        XCTAssertFalse(gate.shouldSwallow(.down, isDown: true))
         XCTAssertFalse(gate.shouldSwallow(.down, isDown: false))
+        XCTAssertTrue(gate.shouldSwallow(.mute, isDown: true))
+        XCTAssertTrue(gate.shouldSwallow(.mute, isDown: false))
+    }
+
+    func testNewTapLeavesAnAlreadyHeldKeyAlone() {
+        let gate = VolumeKeyGate()
+        gate.setVolumeAvailability(volume: true, mute: true)
+        XCTAssertFalse(gate.shouldSwallow(.down, isDown: true, isRepeat: true))
+        XCTAssertFalse(gate.shouldSwallow(.down, isDown: false))
+        XCTAssertTrue(gate.shouldSwallow(.down, isDown: true))
     }
 
     func testBrightnessStepsClampAndSupportFineAdjustment() {

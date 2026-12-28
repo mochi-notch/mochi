@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Combine
 import os
+import Synchronization
 
 private let logger = Logger(subsystem: "com.mktaher.mochi", category: "VolumeKeyInterceptor")
 
@@ -28,7 +29,8 @@ final class VolumeKeyInterceptor: ObservableObject {
     private var tapThread: VolumeKeyTapThread?
     private var permissionPoll: Timer?
     private var screenObserver: NSObjectProtocol?
-    let gate = VolumeKeyGate()
+    private var wakeObserver: MochiWakeObserver?
+    private var volumeAvailability: AnyCancellable?
 
     /// Matches the setting: starts or stops intercepting.
     func applySetting() {
@@ -67,13 +69,18 @@ final class VolumeKeyInterceptor: ObservableObject {
         permissionPoll?.invalidate()
         permissionPoll = nil
 
-        refreshBrightnessAvailability()
+        let gate = VolumeKeyGate()
+        gate.setBrightnessAvailable(BrightnessMonitor.shared.canControl)
+        let volumeAvailability = VolumeMonitor.shared.$controlAvailability.sink { availability in
+            gate.setVolumeAvailability(volume: availability.volume, mute: availability.mute)
+        }
         guard let thread = VolumeKeyTapThread.start(gate: gate) else {
             logger.error("Could not create the volume and brightness key tap")
             status = .needsPermission
             return
         }
         tapThread = thread
+        self.volumeAvailability = volumeAvailability
         if screenObserver == nil {
             screenObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.didChangeScreenParametersNotification,
@@ -83,13 +90,14 @@ final class VolumeKeyInterceptor: ObservableObject {
                 MainActor.assumeIsolated { VolumeKeyInterceptor.shared.refreshBrightnessAvailability() }
             }
         }
+        wakeObserver = MochiWakeObserver(center: .default) { [weak self] in self?.refreshBrightnessAvailability() }
         status = .active
         logger.info("Handling the volume and brightness keys")
     }
 
     /// Brightness keys are only swallowed while Mochi can actually change the built-in display.
     private func refreshBrightnessAvailability() {
-        gate.setBrightnessAvailable(BrightnessMonitor.shared.canControl)
+        tapThread?.gate.setBrightnessAvailable(BrightnessMonitor.shared.canControl)
     }
 
     private func stop() {
@@ -97,7 +105,8 @@ final class VolumeKeyInterceptor: ObservableObject {
         permissionPoll = nil
         tapThread?.stop()
         tapThread = nil
-        gate.reset()
+        volumeAvailability = nil
+        wakeObserver = nil
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
             self.screenObserver = nil
@@ -121,12 +130,12 @@ final class VolumeKeyInterceptor: ObservableObject {
 
     // MARK: Key decoding
 
-    nonisolated enum VolumeKey: Hashable, Sendable {
+    nonisolated enum VolumeKey: Int, Sendable {
         case up, down, mute, brightnessUp, brightnessDown
     }
 
     /// Reads a media-key event's data: which key, and whether it's going down.
-    nonisolated static func decode(data1: Int) -> (key: VolumeKey, isDown: Bool)? {
+    nonisolated static func decode(data1: Int) -> (key: VolumeKey, isDown: Bool, isRepeat: Bool)? {
         let keyCode = (data1 & 0xFFFF_0000) >> 16
         let keyState = (data1 & 0xFF00) >> 8
         let key: VolumeKey
@@ -138,13 +147,13 @@ final class VolumeKeyInterceptor: ObservableObject {
         case 7: key = .mute      // NX_KEYTYPE_MUTE
         default: return nil
         }
-        return (key, keyState == 0xA)
+        return (key, keyState == 0xA, data1 & 1 != 0)
     }
 
     /// Handles a press on the main thread, after the tap has already answered macOS.
     /// Option+Shift gives fine steps, like macOS, as does the setting.
-    @discardableResult
-    func handle(_ key: VolumeKey, modifiers: NSEvent.ModifierFlags) -> Bool {
+    fileprivate func handle(_ key: VolumeKey, modifiers: NSEvent.ModifierFlags, gate: VolumeKeyGate) {
+        guard tapThread?.gate === gate, gate.canHandle(key) else { return }
         let volume = VolumeMonitor.shared
         let fine = MochiPreferences.bool(MochiPreferences.fineVolumeStepsKey, default: false)
             || modifiers.isSuperset(of: [.option, .shift])
@@ -153,43 +162,56 @@ final class VolumeKeyInterceptor: ObservableObject {
         case .down: volume.step(up: false, fine: fine)
         case .mute: volume.setMuted(!volume.isMuted)
         case .brightnessUp, .brightnessDown:
-            return BrightnessMonitor.shared.step(
+            let didStep = BrightnessMonitor.shared.step(
                 up: key == .brightnessUp,
                 fine: modifiers.isSuperset(of: [.option, .shift])
             )
+            if !didStep { gate.setBrightnessAvailable(false) }
         }
-        return true
     }
 }
 
 /// Decides, without the main thread, whether the tap swallows a key. Thread-safe.
 nonisolated final class VolumeKeyGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var consumedKeys: Set<VolumeKeyInterceptor.VolumeKey> = []
-    private var brightnessAvailable = true
+    private let volumeAvailable = Atomic(false)
+    private let muteAvailable = Atomic(false)
+    private let brightnessAvailable = Atomic(false)
+    // Only the tap thread changes the decisions for keys that are already held.
+    private var heldKeys: UInt8 = 0
+    private var consumedKeys: UInt8 = 0
 
-    func setBrightnessAvailable(_ available: Bool) {
-        lock.withLock { brightnessAvailable = available }
+    func setVolumeAvailability(volume: Bool, mute: Bool) {
+        volumeAvailable.store(volume, ordering: .relaxed)
+        muteAvailable.store(mute, ordering: .relaxed)
     }
 
-    func reset() {
-        lock.withLock { consumedKeys.removeAll() }
+    func setBrightnessAvailable(_ available: Bool) {
+        brightnessAvailable.store(available, ordering: .relaxed)
+    }
+
+    func canHandle(_ key: VolumeKeyInterceptor.VolumeKey) -> Bool {
+        switch key {
+        case .up, .down: volumeAvailable.load(ordering: .relaxed)
+        case .mute: muteAvailable.load(ordering: .relaxed)
+        case .brightnessUp, .brightnessDown: brightnessAvailable.load(ordering: .relaxed)
+        }
     }
 
     /// Presses Mochi can handle are swallowed (repeats included); a release is swallowed only
     /// when its press was, so macOS never sees half of a key press.
-    func shouldSwallow(_ key: VolumeKeyInterceptor.VolumeKey, isDown: Bool) -> Bool {
-        lock.withLock {
-            guard isDown else { return consumedKeys.remove(key) != nil }
-            switch key {
-            case .brightnessUp, .brightnessDown:
-                guard brightnessAvailable else { return false }
-            case .up, .down, .mute:
-                break
-            }
-            consumedKeys.insert(key)
-            return true
+    func shouldSwallow(_ key: VolumeKeyInterceptor.VolumeKey, isDown: Bool, isRepeat: Bool = false) -> Bool {
+        let bit = UInt8(1) << key.rawValue
+        let wasConsumed = consumedKeys & bit != 0
+        guard isDown else {
+            heldKeys &= ~bit
+            consumedKeys &= ~bit
+            return wasConsumed
         }
+        if isRepeat || heldKeys & bit != 0 { return wasConsumed }
+        heldKeys |= bit
+        guard canHandle(key) else { return false }
+        consumedKeys |= bit
+        return true
     }
 }
 
@@ -268,15 +290,16 @@ nonisolated private func volumeKeyTapCallback(
           let decoded = VolumeKeyInterceptor.decode(data1: nsEvent.data1) else {
         return Unmanaged.passUnretained(event)
     }
-    guard owner.gate.shouldSwallow(decoded.key, isDown: decoded.isDown) else {
+    guard owner.gate.shouldSwallow(decoded.key, isDown: decoded.isDown, isRepeat: decoded.isRepeat) else {
         return Unmanaged.passUnretained(event)
     }
-    if decoded.isDown {
+    if decoded.isDown, owner.gate.canHandle(decoded.key) {
         let key = decoded.key
         let modifiers = nsEvent.modifierFlags
+        let gate = owner.gate
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                _ = VolumeKeyInterceptor.shared.handle(key, modifiers: modifiers)
+                VolumeKeyInterceptor.shared.handle(key, modifiers: modifiers, gate: gate)
             }
         }
     }
