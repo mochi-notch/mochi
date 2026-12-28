@@ -60,6 +60,30 @@ final class CostLogFilesTests: XCTestCase {
         XCTAssertEqual(lines, ["second"])
     }
 
+    func testLinesLongerThanAPieceAndAcrossPiecesAreDeliveredWhole() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = ["", "a", String(repeating: "long", count: 50), "", "héllo", String(repeating: "x", count: 8), "end"]
+        let complete = expected.map { $0 + "\n" }.joined()
+        try Data((complete + "partial").utf8).write(to: url)
+        let log = try listedLog(url)
+
+        var checkpoints: [CostLogFile.Checkpoint?] = []
+        for pieceSize in [1, 2, 7, 8, 9, 64, 1 << 20] {
+            for start in [0, 1] {
+                var lines: [String] = []
+                let (offset, checkpoint) = try CostLogFiles.forEachLine(in: log, from: Int64(start), pieceSize: pieceSize) {
+                    lines.append(String(decoding: $0, as: UTF8.self))
+                }
+                XCTAssertEqual(lines, Array(expected.dropFirst(start)), "pieces of \(pieceSize) from \(start)")
+                XCTAssertEqual(offset, Int64(complete.utf8.count))
+                checkpoints.append(checkpoint)
+            }
+        }
+        XCTAssertNotNil(checkpoints[0])
+        XCTAssertTrue(checkpoints.allSatisfy { $0 == checkpoints[0] })
+    }
+
     func testEmptyReadSucceedsAndMissingFileThrowsWithoutDeliveringLines() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jsonl")
         defer { try? FileManager.default.removeItem(at: url) }

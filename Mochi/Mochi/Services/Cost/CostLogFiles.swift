@@ -65,10 +65,11 @@ nonisolated enum CostLogFiles {
         case rewritten
     }
 
-    /// Delivers the complete lines up to the listed size, once they have all been read. A live log can
-    /// grow meanwhile; the rest is left for the next scan.
+    /// Delivers the complete lines up to the listed size, a piece of the log at a time: some logs are
+    /// hundreds of megabytes. A live log can grow meanwhile; the rest is left for the next scan.
+    /// Lines delivered before an error must be dropped with whatever was made of them.
     static func forEachLine(in log: CostLogFile, from offset: Int64,
-                            matching previous: CostLogFile.Checkpoint? = nil,
+                            matching previous: CostLogFile.Checkpoint? = nil, pieceSize: Int = 1 << 20,
                             _ body: (UnsafeRawBufferPointer) -> Void) throws -> (Int64, CostLogFile.Checkpoint?) {
         guard (0...log.size).contains(offset) else { throw ReadError.rewritten }
         let handle = try FileHandle(forReadingFrom: log.url)
@@ -84,36 +85,38 @@ nonisolated enum CostLogFiles {
             let current = try checkpoint(fd, at: offset)
             guard previous == current else { throw ReadError.rewritten }
         }
-        if offset > 0 { try handle.seek(toOffset: UInt64(offset)) }
-        let data = try handle.read(upToCount: Int(log.size - offset)) ?? Data()
-        guard data.count == log.size - offset else { throw ReadError.unavailable }
-        return try data.withUnsafeBytes { bytes in
-            let lastNewline = bytes.lastIndex(of: 0x0A)
-            let end = lastNewline.map { $0 + 1 } ?? 0
-            let consumed = offset + Int64(end)
-            let sampleSize = Int(min(256, consumed))
-            let next: CostLogFile.Checkpoint?
-            if consumed == 0 {
-                next = nil
-            } else if offset == 0 {
-                next = .init(head: hash(bytes.prefix(sampleSize)), tail: hash(bytes[..<end].suffix(sampleSize)))
-            } else if let previous, offset >= 256, end >= sampleSize {
-                next = .init(head: previous.head, tail: hash(bytes[..<end].suffix(sampleSize)))
-            } else {
-                next = try checkpoint(fd, at: consumed)
-            }
-            guard holdsListedLog() else { throw ReadError.unavailable }
-            if let base = bytes.baseAddress {
-                var start = 0
-                while start < end,
-                      let newline = memchr(base + start, Int32(0x0A), end - start) {
-                    let lineEnd = base.distance(to: UnsafeRawPointer(newline))
-                    body(UnsafeRawBufferPointer(rebasing: bytes[start..<lineEnd]))
-                    start = lineEnd + 1
+        var buffer = [UInt8](repeating: 0, count: Int(min(Int64(pieceSize), log.size - offset)))
+        var position = offset
+        // Bytes at the start of the buffer that belong to a line whose end hasn't been read.
+        var held = 0
+        while position < log.size {
+            if held == buffer.count { buffer.append(contentsOf: repeatElement(0, count: held)) }
+            let wanted = min(buffer.count - held, Int(log.size - position))
+            let count = buffer.withUnsafeMutableBytes { pread(fd, $0.baseAddress! + held, wanted, position) }
+            guard count > 0 else { throw ReadError.unavailable }
+            position += Int64(count)
+            // Parsing leaves autoreleased objects behind, which would otherwise pile up until the whole scan ends.
+            held = autoreleasepool {
+                buffer.withUnsafeMutableBytes { bytes in
+                    let base = bytes.baseAddress!
+                    let filled = held + count
+                    var start = 0
+                    var searched = held
+                    while let newline = memchr(base + searched, 0x0A, filled - searched) {
+                        let lineEnd = base.distance(to: newline)
+                        body(UnsafeRawBufferPointer(rebasing: bytes[start..<lineEnd]))
+                        start = lineEnd + 1
+                        searched = start
+                    }
+                    memmove(base, base + start, filled - start)
+                    return filled - start
                 }
             }
-            return (consumed, next)
         }
+        let consumed = log.size - Int64(held)
+        let next = consumed == 0 ? nil : try checkpoint(fd, at: consumed)
+        guard holdsListedLog() else { throw ReadError.unavailable }
+        return (consumed, next)
     }
 
     // Verify both ends of the consumed prefix on growth without rereading the old log.
