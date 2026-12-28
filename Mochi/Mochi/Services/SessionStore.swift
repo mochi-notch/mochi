@@ -494,11 +494,19 @@ final class SessionStore {
         return session
     }
 
+    // Treat a flag following -C as another flag. Consuming it as a path as well would
+    // give repeated -C options exponentially many ways to match the same text.
+    nonisolated private static let gitPush = try! NSRegularExpression(
+        pattern: #"(^|[\s;&|(])git(?:\s++-(?:C\s++(?!-\S|push\b)\S++|\S++))*+\s++push\b"#
+    )
+    nonisolated private static let ghPr = try! NSRegularExpression(pattern: #"(^|[\s;&|(])gh\s++pr\b"#)
+
     nonisolated static func commandLikelyChangedPullRequests(_ command: String) -> Bool {
-        let gitPush = #"(^|[\s;&|(])git(\s+(-C\s+\S+|-\S+))*\s+push\b"#
-        let ghPr = #"(^|[\s;&|(])gh\s+pr\b"#
-        return command.range(of: gitPush, options: .regularExpression) != nil
-            || command.range(of: ghPr, options: .regularExpression) != nil
+        func matches(_ expression: NSRegularExpression) -> Bool {
+            expression.firstMatch(in: command, range: NSRange(location: 0, length: command.utf16.count)) != nil
+        }
+        return (command.range(of: "push", options: .literal) != nil && matches(gitPush))
+            || (command.range(of: "gh", options: .literal) != nil && matches(ghPr))
     }
 
     private func ensureGitRefreshLoop() {

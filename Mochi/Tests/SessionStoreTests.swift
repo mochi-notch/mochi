@@ -309,6 +309,32 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertFalse(SessionStore.commandLikelyChangedPullRequests("echo pushed"))
     }
 
+    func testPullRequestCommandBoundariesAndOptions() {
+        let matches = [
+            "git\tpush", "git\n-C\n/repo\npush", "git -C '/repo' push", "git -C -repo push",
+            "git -C /a -C /b --no-pager push", "git --git-dir=.git push", "git -C push",
+            "git -C -C /repo push", "git -C - push", "git push; true", "git push-to",
+            "(git push)", "true;git push", "false||git push", "foo|gh pr view", "gh\tpr",
+            "gh pr-check", "echo git push", "echo 'try gh pr status'", "🚀 && git push"
+        ]
+        let misses = [
+            "", "git", "git pushy", "git push_1", "git pushé", "gitpush", "Git push",
+            "/usr/bin/git push", "notgit push", "git -C '/path with spaces' push",
+            "git -c name=value push", "git --foo value push", "git - push", "git -Cfoo bar push",
+            "git -C /repo pushfile", "git 'push'", "'git push'", "gh project", "gh pr2",
+            "gh --repo org/repo pr", "echo \"gh pr\"", "ugh pr", "git status && echo push"
+        ]
+        for command in matches { XCTAssertTrue(SessionStore.commandLikelyChangedPullRequests(command), command) }
+        for command in misses { XCTAssertFalse(SessionStore.commandLikelyChangedPullRequests(command), command) }
+    }
+
+    func testRepeatedGitDirectoryOptionsDoNotBacktrack() {
+        let command = "git" + String(repeating: " -C", count: 2_000)
+        XCTAssertFalse(SessionStore.commandLikelyChangedPullRequests(command))
+        XCTAssertFalse(SessionStore.commandLikelyChangedPullRequests(command + " pushed"))
+        XCTAssertTrue(SessionStore.commandLikelyChangedPullRequests(command + " /repo push"))
+    }
+
     func testPeriodicSweepPicksUpANewPullRequestWithoutFurtherEvents() async throws {
         let repo = FileManager.default.temporaryDirectory
             .appendingPathComponent("SessionStorePRSweep-\(UUID().uuidString)")
