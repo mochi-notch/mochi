@@ -56,6 +56,25 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(session.currentModeDisplay, "Read Only")
     }
 
+    func testT3CodexModeAppliesOnTheFirstEventAndOnRunChanges() {
+        for prefix in ["t3:", "t3:remote:host:"] {
+            let id = prefix + UUID().uuidString
+            for mode in ["plan", CodexPermissionMode.fullAccess, "default"] {
+                let session = SessionStore.shared.process(makeEvent(
+                    sessionId: id, provider: .codex, event: .userPromptSubmitted,
+                    status: "processing", permissionMode: mode
+                ))
+                XCTAssertEqual(session.permissionMode, mode)
+                XCTAssertNil(session.pendingQuestionResponseContext)
+            }
+        }
+        let native = SessionStore.shared.process(makeEvent(
+            sessionId: UUID().uuidString, provider: .codex, event: .preToolUse,
+            status: "running_tool", permissionMode: "plan"
+        ))
+        XCTAssertEqual(native.permissionMode, "default")
+    }
+
     func testStaleCodexPermissionModeScanDoesNotOverwriteNewerResult() async throws {
         let store = SessionStore.shared
         store.setCodexPermissionModeResolverForTesting { transcriptPath in

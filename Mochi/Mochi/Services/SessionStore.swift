@@ -230,7 +230,7 @@ final class SessionStore {
             session.updateProcessingState(isProcessing: isProcessing)
         }
 
-        if event.provider == .codex {
+        if event.provider == .codex, !event.rawSessionId.hasPrefix("t3:") {
             refreshCodexPermissionMode(
                 for: session,
                 sessionKey: event.sessionKey,
