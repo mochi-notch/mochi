@@ -10,6 +10,8 @@ final class SettingsWindowTests: XCTestCase {
         var isPaused: Bool?
         var appearances = 0
         var saved: [String] = []
+        // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+        nonisolated deinit {}
     }
 
     private struct ProbeView: View {

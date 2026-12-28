@@ -279,7 +279,11 @@ final class T3RemoteTests: XCTestCase {
 
     private static let address = URL(string: "http://127.0.0.1:3773")!
 
-    private final class Clock { var now = Date() }
+    private final class Clock {
+        var now = Date()
+        // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+        nonisolated deinit {}
+    }
 
     /// Tests call `refresh` themselves.
     private func makeStore(_ server: FakeServer, now: @escaping @MainActor () -> Date = Date.init) -> T3RemoteStore {

@@ -242,6 +242,8 @@ final class T3CodeSnapshotReaderTests: XCTestCase {
         var hooked: Set<String> = []
         private var events: [String] = []
         private var sessions: Set<ProviderSessionKey> = []
+        // Avoid Swift's main-actor deinit back-deploy crash on macOS 15.
+        nonisolated deinit {}
         private lazy var monitor = T3CodeSessionMonitor(
             homeURL: URL(fileURLWithPath: "/var/empty"),
             hooksEnabled: { _ in true },
