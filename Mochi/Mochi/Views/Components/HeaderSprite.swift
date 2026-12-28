@@ -7,9 +7,9 @@ struct HeaderSprite: NSViewRepresentable, Equatable {
     let start: Date
     let repeats: Bool
     let primary: Bool
-    let idleSince: Date?
+    var idleSince: Date?
     let reduceMotion: Bool
-    let paused: Bool
+    var paused: Bool
 
     func makeNSView(context: Context) -> HeaderSpriteView { HeaderSpriteView() }
 
@@ -18,6 +18,14 @@ struct HeaderSprite: NSViewRepresentable, Equatable {
     }
 
     static func dismantleNSView(_ view: HeaderSpriteView, coordinator: ()) { view.stop() }
+
+    /// What is drawn, apart from what only starts or stops its motion.
+    var pose: HeaderSprite {
+        var pose = self
+        pose.idleSince = nil
+        pose.paused = false
+        return pose
+    }
 
     func presentation(at date: Date) -> SpriteSheetPresentation {
         var mirroring = SpriteMirroring()
@@ -100,6 +108,7 @@ final class HeaderSpriteView: NSView {
 
     private let sprite = CALayer()
     private var configuration: HeaderSprite?
+    private var drawnPose: HeaderSprite?
     private var transition: Task<Void, Never>?
     private var wake: MochiWakeObserver?
 
@@ -114,6 +123,9 @@ final class HeaderSpriteView: NSView {
         sprite.minificationFilter = .nearest
         sprite.magnificationFilter = .nearest
         layer?.addSublayer(sprite)
+        // VoiceOver found the SwiftUI image by its name; keep the mascot reachable the same way.
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
         wake = MochiWakeObserver(center: notificationCenter) { [weak self] in self?.refresh() }
     }
 
@@ -148,7 +160,8 @@ final class HeaderSpriteView: NSView {
         defer { CATransaction.commit() }
 
         guard let configuration, let window else { return stop() }
-        if configuration.paused, !configuration.reduceMotion, sprite.contents != nil {
+        // Paused holds the pose on screen; a mascot that changed meanwhile still gets drawn, standing still.
+        if configuration.paused, !configuration.reduceMotion, configuration.pose == drawnPose {
             if let held = sprite.presentation() {
                 sprite.contentsRect = held.contentsRect
                 sprite.position = held.position
@@ -157,10 +170,12 @@ final class HeaderSpriteView: NSView {
         }
 
         stop()
+        drawnPose = configuration.pose
         let date = Date()
         let time = sprite.convertTime(CACurrentMediaTime(), from: nil)
         let presentation = configuration.presentation(at: date)
         sprite.contents = NSImage(named: presentation.spriteSheetName)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        setAccessibilityLabel(presentation.spriteSheetName)
         sprite.setAffineTransform(CGAffineTransform(scaleX: presentation.renderMirrored ? -1 : 1, y: 1))
         configuration.animateFrames(on: sprite, at: date, time: time)
         configuration.animateMotion(on: sprite, at: date, time: time, scale: window.backingScaleFactor)

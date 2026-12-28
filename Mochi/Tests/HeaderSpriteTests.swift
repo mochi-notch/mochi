@@ -190,4 +190,25 @@ final class HeaderSpriteTests: XCTestCase {
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         XCTAssertEqual(host.menu(for: click)?.items.map(\.title), ["Timer"])
     }
+
+    func testStateChangedWhilePausedIsDrawnStandingStill() throws {
+        let view = HeaderSpriteView(notificationCenter: NotificationCenter())
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.alphaValue = 0.01
+        window.contentView = view
+        let layer = try XCTUnwrap(view.layer?.sublayers?.first)
+        func show(_ state: MochiState, paused: Bool) {
+            view.configure(HeaderSprite(state: state, seed: "test", start: now, repeats: true, primary: true,
+                                        idleSince: nil, reduceMotion: false, paused: paused))
+        }
+        show(.init(task: .working), paused: false)
+        XCTAssertTrue(view.accessibilityLabel()?.hasPrefix("claude_working_neutral") ?? false)
+        let happy = MochiState(task: .idle, emotion: .happy)
+        show(happy, paused: true)
+        XCTAssertTrue(layer.animationKeys()?.isEmpty ?? true)
+        XCTAssertEqual(layer.contentsRect.width, 1 / Double(happy.columns), accuracy: 1e-10)
+        XCTAssertEqual(view.accessibilityLabel(), happy.spriteSheetName)
+        XCTAssertEqual(view.accessibilityRole(), .image)
+        view.stop()
+    }
 }
