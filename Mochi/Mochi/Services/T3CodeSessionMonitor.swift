@@ -672,11 +672,76 @@ nonisolated enum T3CodeSQLiteReader {
 /// Reads T3's database again and again, doing only the work that changes call for.
 /// Not thread-safe: the monitor uses it from its own queue only.
 nonisolated final class T3CodeSnapshotReader: @unchecked Sendable {
+    private struct FileState: Equatable {
+        let device: dev_t
+        let inode: ino_t
+        let size: off_t
+        let modified: [Int]
+        let changed: [Int]
+
+        init(_ info: stat) {
+            device = info.st_dev
+            inode = info.st_ino
+            size = info.st_size
+            modified = [info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
+            changed = [info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec]
+        }
+
+        var lastChange: TimeInterval {
+            [modified, changed].map { TimeInterval($0[0]) + TimeInterval($0[1]) / 1e9 }.max() ?? 0
+        }
+    }
+
+    private struct Files: Equatable {
+        let database: FileState
+        /// Nil while there is no log.
+        let log: FileState?
+
+        init?(databaseURL: URL) {
+            var info = stat()
+            guard stat(databaseURL.path, &info) == 0 else { return nil }
+            database = FileState(info)
+            if stat(databaseURL.path + "-wal", &info) == 0 {
+                log = FileState(info)
+            } else if errno == ENOENT {
+                log = nil
+            } else {
+                return nil
+            }
+        }
+
+        var lastChange: TimeInterval { max(database.lastChange, log?.lastChange ?? 0) }
+    }
+
+    /// SQLite writes the log a moment before the change can be read, so files that just changed prove nothing.
+    private static let settleTime: TimeInterval = 1
+    /// Limits how long a change that slipped through stays unnoticed. Polls 2 s apart keep that within 30 s.
+    private static let longestSkip: TimeInterval = 28
+
+    private let now: () -> Date
     private var memory = T3CodeSQLiteReader.Memory()
+    private var lastRead: (files: Files, date: Date, snapshots: [T3CodeThreadSnapshot])?
+    private(set) var readCountForTesting = 0
+
+    init(now: @escaping () -> Date = Date.init) {
+        self.now = now
+    }
 
     func read(databaseURL: URL) -> [T3CodeThreadSnapshot]? {
+        let date = now()
+        // Taken before reading, so a change during the read is seen next time.
+        let files = Files(databaseURL: databaseURL)
+        if let lastRead, lastRead.files == files,
+           (0..<Self.longestSkip).contains(date.timeIntervalSince(lastRead.date)) {
+            return lastRead.snapshots
+        }
+        lastRead = nil
+        readCountForTesting += 1
         guard let result = T3CodeSQLiteReader.read(databaseURL: databaseURL, reusing: memory) else { return nil }
         memory = result.memory
+        if let files, date.timeIntervalSince1970 - files.lastChange >= Self.settleTime {
+            lastRead = (files, date, result.snapshots)
+        }
         return result.snapshots
     }
 }

@@ -25,7 +25,8 @@ final class T3CodeSnapshotReaderTests: XCTestCase {
         var random = SeededRandom(state: 0x6d6f_6368_69)
         var database = try Database(url)
         for thread in 0..<4 { try database.addThread("t\(thread)") }
-        let reader = T3CodeSnapshotReader()
+        // As if every change were long past, so unchanged files are always trusted.
+        let reader = T3CodeSnapshotReader(now: { Date().addingTimeInterval(10) })
         let cached = EventLog(), fresh = EventLog()
         var runs = Dictionary(uniqueKeysWithValues: (0..<4).map { ("t\($0)", "run-t\($0)") })
 
@@ -93,6 +94,7 @@ final class T3CodeSnapshotReaderTests: XCTestCase {
             }
             guard cached.show(actual) == fresh.show(expected) else { return XCTFail("Different events after change \(step)") }
         }
+        XCTAssertLessThan(reader.readCountForTesting, 1200)
     }
 
     func testThePendingRequestIsTheOldestOne() throws {
@@ -122,7 +124,7 @@ final class T3CodeSnapshotReaderTests: XCTestCase {
         try database.addThread("chat")
         try database.putTool("tool", thread: "chat", run: "run-chat", ordinal: 1, updatedAt: "u", payload: #"{"input":"ls"}"#)
         try database.run("INSERT INTO runtime_requests VALUES ('z', 'chat', 'command', 'pending', 'c'), ('a', 'chat', 'file', 'pending', 'c')")
-        let reader = T3CodeSnapshotReader()
+        let reader = T3CodeSnapshotReader(now: { Date().addingTimeInterval(10) })
         func check(_ step: String, tools: Int = 1, request: String = "a") throws {
             let chat = try XCTUnwrap(reader.read(databaseURL: url)?.first, step)
             XCTAssertEqual(chat.toolItems.count, tools, step)
@@ -147,6 +149,79 @@ final class T3CodeSnapshotReaderTests: XCTestCase {
         // Without the thread list there is nothing to go by, which must not look like an empty list.
         try database.run("DROP TABLE runs")
         XCTAssertNil(reader.read(databaseURL: url))
+    }
+
+    // MARK: Skipping reads
+
+    func testUnchangedFilesAreNotReadAgain() throws {
+        let database = try Database(url)
+        try database.addThread("chat")
+        var offset: TimeInterval = 0
+        let start = Date()
+        // Stands still between checks, so a slow machine can't change the outcome.
+        let reader = T3CodeSnapshotReader(now: { start.addingTimeInterval(offset) })
+        func reads(at time: TimeInterval) -> Int {
+            offset = time
+            let before = reader.readCountForTesting
+            XCTAssertEqual(reader.read(databaseURL: url), T3CodeSQLiteReader.readActiveSnapshots(databaseURL: url))
+            return reader.readCountForTesting - before
+        }
+
+        // Files that changed less than a second ago can't be trusted yet.
+        XCTAssertEqual(reads(at: 0.5), 1)
+        XCTAssertEqual(reads(at: 0.5), 1)
+        XCTAssertEqual(reads(at: 100), 1)
+        XCTAssertEqual(reads(at: 100), 0)
+        XCTAssertEqual(reads(at: 127), 0)
+        XCTAssertEqual(reads(at: 130), 1)
+        XCTAssertEqual(reads(at: 132), 0)
+        // The clock was set back.
+        XCTAssertEqual(reads(at: 110), 1)
+
+        try database.run("INSERT INTO runtime_requests VALUES ('q', 'chat', 'command', 'pending', 'c')")
+        XCTAssertEqual(reads(at: 111), 1)
+        XCTAssertEqual(reader.read(databaseURL: url)?.first?.pendingRequestId, "q")
+        XCTAssertEqual(reads(at: 111), 0)
+        try database.run("PRAGMA wal_checkpoint(TRUNCATE)")
+        XCTAssertEqual(reads(at: 112), 1)
+    }
+
+    func testReplacedAndMissingFilesAreNoticed() throws {
+        var database = try Database(url)
+        try database.addThread("old")
+        try database.putTool("tool", thread: "old", run: "run-old", ordinal: 1, updatedAt: "u", payload: #"{"input":"old"}"#)
+        let reader = T3CodeSnapshotReader(now: { Date().addingTimeInterval(10) })
+        XCTAssertEqual(reader.read(databaseURL: url)?.map(\.threadId), ["old"])
+        database.close()
+
+        // Same rows and dates in another file, only the tool differs.
+        let other = directory.appendingPathComponent("other.sqlite")
+        database = try Database(other)
+        try database.addThread("old")
+        try database.putTool("tool", thread: "old", run: "run-old", ordinal: 1, updatedAt: "u", payload: #"{"input":"replaced"}"#)
+        database.close()
+        XCTAssertEqual(rename(other.path, url.path), 0)
+        XCTAssertEqual(reader.read(databaseURL: url)?.first?.toolItems.first?.toolInput["command"], "replaced")
+
+        try FileManager.default.removeItem(at: url)
+        XCTAssertNil(reader.read(databaseURL: url))
+        try Data("not a database".utf8).write(to: url)
+        XCTAssertNil(reader.read(databaseURL: url))
+        try FileManager.default.removeItem(at: url)
+        database = try Database(url)
+        try database.addThread("new")
+        XCTAssertEqual(reader.read(databaseURL: url)?.map(\.threadId), ["new"])
+        database.close()
+    }
+
+    func testAFailedReadIsTriedAgain() throws {
+        let database = try Database(url, journal: "DELETE")
+        try database.addThread("chat")
+        let reader = T3CodeSnapshotReader(now: { Date().addingTimeInterval(10) })
+        try database.run("BEGIN EXCLUSIVE")
+        XCTAssertNil(reader.read(databaseURL: url))
+        try database.run("COMMIT")
+        XCTAssertEqual(reader.read(databaseURL: url)?.count, 1)
     }
 
     // MARK: Helpers
