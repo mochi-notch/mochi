@@ -2,7 +2,6 @@ import Foundation
 import XCTest
 @testable import Mochi
 
-@MainActor
 final class EmotionAnalysisCredentialsTests: XCTestCase {
     private static let storedKey = "sk-stored"
     private static let savedKey = "sk-saved"

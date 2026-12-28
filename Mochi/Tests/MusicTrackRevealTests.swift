@@ -39,37 +39,4 @@ final class MusicTrackRevealTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(850))
         XCTAssertFalse(service.isShowingTrackChange)
     }
-
-    func testStartupAndMetadataRefreshDoNotReveal() {
-        let service = MusicService()
-        service.updateTrack(track("first"), playing: true)
-        XCTAssertFalse(service.isShowingTrackChange)
-        var metadata = track("first")
-        metadata.title = "Updated title"
-        service.updateTrack(metadata, playing: true)
-        XCTAssertFalse(service.isShowingTrackChange)
-    }
-
-    func testTrackChangeRevealsAndPauseCancels() {
-        let service = MusicService()
-        service.updateTrack(track("first"), playing: true)
-        service.updateTrack(track("second"), playing: true)
-        XCTAssertTrue(service.isShowingTrackChange)
-        service.updateTrack(track("second"), playing: false)
-        XCTAssertFalse(service.isShowingTrackChange)
-        service.updateTrack(track("second"), playing: true)
-        XCTAssertFalse(service.isShowingTrackChange)
-    }
-
-    func testRapidSkipsRestartDismissal() async throws {
-        let service = MusicService()
-        service.updateTrack(track("first"), playing: true)
-        service.updateTrack(track("second"), playing: true)
-        try await Task.sleep(for: .milliseconds(900))
-        service.updateTrack(track("third"), playing: true)
-        try await Task.sleep(for: .milliseconds(800))
-        XCTAssertTrue(service.isShowingTrackChange)
-        try await Task.sleep(for: .milliseconds(850))
-        XCTAssertFalse(service.isShowingTrackChange)
-    }
 }

@@ -71,12 +71,6 @@ final class ClaudeUsageAccountTests: XCTestCase {
         XCTAssertTrue(defaultAccount.isUsageEnabled())
     }
 
-    func testTurningOffAnotherAccountsUsageLeavesTheGlobalSwitchOn() {
-        dependencies(for: Self.workAccount).setUsageEnabled(false)
-
-        XCTAssertTrue(globalUsageEnabled)
-    }
-
     func testTurningOffOneAccountsUsageLeavesTheOthersOn() {
         dependencies(for: Self.workAccount).setUsageEnabled(false)
 

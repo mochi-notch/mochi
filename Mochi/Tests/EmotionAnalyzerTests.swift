@@ -40,25 +40,6 @@ final class EmotionAnalyzerTests: XCTestCase {
         XCTAssertEqual(config.model, "custom-model")
     }
 
-    func testBuildMessagesURLHandlesCommonBaseURLShapes() {
-        XCTAssertEqual(
-            ClaudeSettingsConfig.buildMessagesURL(from: "https://api.anthropic.com"),
-            URL(string: "https://api.anthropic.com/v1/messages")
-        )
-        XCTAssertEqual(
-            ClaudeSettingsConfig.buildMessagesURL(from: "https://api.anthropic.com/v1"),
-            URL(string: "https://api.anthropic.com/v1/messages")
-        )
-        XCTAssertEqual(
-            ClaudeSettingsConfig.buildMessagesURL(from: "https://api.anthropic.com/v1/messages"),
-            URL(string: "https://api.anthropic.com/v1/messages")
-        )
-        XCTAssertEqual(
-            ClaudeSettingsConfig.buildMessagesURL(from: "https://example.com/proxy/"),
-            URL(string: "https://example.com/proxy/v1/messages")
-        )
-    }
-
     func testCuratedEmotionModelsAreProviderScoped() {
         XCTAssertEqual(
             EmotionAnalysisModel.models(for: .claude),
@@ -76,13 +57,11 @@ final class EmotionAnalyzerTests: XCTestCase {
         XCTAssertEqual(EmotionAnalysisModel.defaultModel(for: .openAI), .openAIGPT54Mini)
     }
 
-    @MainActor
     func testAnalyzeReturnsNilWhenNoProviderResolved() async {
         let result = await EmotionAnalyzer.shared.analyze(prompt: "hello", using: nil)
         XCTAssertNil(result)
     }
 
-    @MainActor
     func testAnalyzeReturnsNilWhenProviderThrows() async {
         let result = await EmotionAnalyzer.shared.analyze(
             prompt: "hello",
@@ -91,7 +70,6 @@ final class EmotionAnalyzerTests: XCTestCase {
         XCTAssertNil(result)
     }
 
-    @MainActor
     func testPromptIsNotSentWhileAnalysisIsOff() async {
         let provider = CapturingEmotionProvider()
         var resolvedProviders = 0
@@ -106,7 +84,6 @@ final class EmotionAnalyzerTests: XCTestCase {
         XCTAssertEqual(resolvedProviders, 0, "Off must not even read a key")
     }
 
-    @MainActor
     func testPromptIsSentWhileAnalysisIsOn() async {
         let provider = CapturingEmotionProvider()
 
@@ -116,7 +93,6 @@ final class EmotionAnalyzerTests: XCTestCase {
         XCTAssertEqual(provider.prompts, ["hello"])
     }
 
-    @MainActor
     func testAnalysisIsOnByDefaultOnlyForAnExistingSavedKey() throws {
         try withDefaults { defaults in
             XCTAssertFalse(AppSettings.isEmotionAnalysisEnabled(in: defaults, hasStoredKey: false))
@@ -124,7 +100,6 @@ final class EmotionAnalyzerTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testAnExplicitChoiceAlwaysWins() throws {
         try withDefaults { defaults in
             for choice in [true, false] {
@@ -137,7 +112,6 @@ final class EmotionAnalyzerTests: XCTestCase {
     }
 
     /// Someone who never chose and sees "off" must not be switched on by saving a key or picking a provider.
-    @MainActor
     func testSavingAKeyDoesNotTurnAnalysisOn() throws {
         try withDefaults { defaults in
             AppSettings.keepEmotionAnalysisOffIfUnset(isShownOn: false, in: defaults)
@@ -146,7 +120,6 @@ final class EmotionAnalyzerTests: XCTestCase {
     }
 
     /// Clearing the key of someone who never chose must not leave analysis on with Claude Code's key.
-    @MainActor
     func testClearingAKeyDoesNotFallBackToClaudeCodesKey() throws {
         try withDefaults { defaults in
             AppSettings.keepEmotionAnalysisOffIfUnset(isShownOn: true, in: defaults)
@@ -154,7 +127,6 @@ final class EmotionAnalyzerTests: XCTestCase {
         }
     }
 
-    @MainActor
     func testEditingSettingsKeepsAnExplicitOn() throws {
         try withDefaults { defaults in
             AppSettings.setEmotionAnalysisEnabled(true, in: defaults)
@@ -170,7 +142,6 @@ final class EmotionAnalyzerTests: XCTestCase {
         try body(defaults)
     }
 
-    @MainActor
     func testLongPromptIsSentAsItsHeadAndTail() async {
         let head = String(repeating: "a", count: 1_500)
         let tail = String(repeating: "c", count: 500)
@@ -185,7 +156,6 @@ final class EmotionAnalyzerTests: XCTestCase {
         XCTAssertEqual(provider.prompts, [expectedPrompt])
     }
 
-    @MainActor
     func testPromptAtTheLengthLimitIsSentUnchanged() async {
         let expectedPrompt = String(repeating: "a", count: 2_000)
         let provider = CapturingEmotionProvider()

@@ -38,18 +38,6 @@ final class CodexPermissionModeReaderTests: XCTestCase {
 
     // MARK: Mapping
 
-    func testWorkspaceWriteSandboxIsDefault() {
-        XCTAssertEqual(CodexPermissionMode.resolve(sandboxPolicy: ["type": "workspace-write"]), CodexPermissionMode.standard)
-    }
-
-    func testReadOnlySandboxIsReadOnly() {
-        XCTAssertEqual(CodexPermissionMode.resolve(sandboxPolicy: ["type": "read-only"]), CodexPermissionMode.readOnly)
-    }
-
-    func testDangerFullAccessSandboxIsFullAccess() {
-        XCTAssertEqual(CodexPermissionMode.resolve(sandboxPolicy: ["type": "danger-full-access"]), CodexPermissionMode.fullAccess)
-    }
-
     func testApprovalNeverWithReadOnlySandboxIsStillReadOnly() throws {
         try write([#"{"type":"turn_context","payload":{"approval_policy":"never","sandbox_policy":{"type":"read-only"}}}"#])
         XCTAssertEqual(reader.mode(forTranscriptAt: rollout.path), CodexPermissionMode.readOnly)

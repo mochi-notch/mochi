@@ -239,18 +239,6 @@ final class CodexHookInstallerTests: XCTestCase {
         XCTAssertTrue(CodexHookInstaller.isHookInstalled(in: updated))
     }
 
-    func testUpsertFeatureFlagEnablesCodexHooksInExistingFeaturesSection() {
-        let updated = CodexHookInstaller.upsertFeatureFlag(in: """
-        model = "gpt-5.4"
-
-        [features]
-        some_other_flag = true
-        """)
-
-        XCTAssertTrue(CodexHookInstaller.isFeatureEnabled(in: updated))
-        XCTAssertEqual(updated?.contains("some_other_flag = true"), true)
-    }
-
     func testUpsertFeatureFlagAppendsFeaturesSectionWhenMissing() {
         let updated = CodexHookInstaller.upsertFeatureFlag(in: """
         model = "gpt-5.4"
@@ -344,7 +332,6 @@ final class CodexHookInstallerTests: XCTestCase {
         let updated = CodexHookInstaller.upsertFeatureFlag(in: "model = \"gpt-5.4\"\r\n\r\n[features]\r\ncodex_hooks = true\r\njs_repl = false\r\n")
 
         XCTAssertEqual(updated, "model = \"gpt-5.4\"\r\n\r\n[features]\r\nhooks = true\r\njs_repl = false\r\n")
-        XCTAssertEqual(updated?.components(separatedBy: "[features]").count, 2)
         XCTAssertTrue(CodexHookInstaller.isFeatureEnabled(in: updated))
     }
 

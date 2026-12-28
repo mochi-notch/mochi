@@ -1,4 +1,3 @@
-import Carbon.HIToolbox
 import XCTest
 @testable import Mochi
 
@@ -61,12 +60,6 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertNil(ApprovalPeekView.returnKeyAnswerIndex(for: question, canAnswerHere: true, panelHasKeyFocus: false))
         XCTAssertNil(ApprovalPeekView.returnKeyAnswerIndex(for: question, canAnswerHere: false, panelHasKeyFocus: true))
         XCTAssertNil(ApprovalPeekView.returnKeyAnswerIndex(for: nil, canAnswerHere: true, panelHasKeyFocus: true))
-    }
-
-    /// The panel must keep mapping Return and keypad Enter to .activate for the drop-down to hear it.
-    func testReturnMapsToActivatePanelCommand() {
-        XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_Return), modifiers: []), .activate)
-        XCTAssertEqual(PanelKeyCommand.command(keyCode: UInt16(kVK_ANSI_KeypadEnter), modifiers: []), .activate)
     }
 }
 

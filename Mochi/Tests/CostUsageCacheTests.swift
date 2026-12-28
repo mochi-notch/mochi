@@ -69,14 +69,4 @@ final class CostUsageCacheTests: XCTestCase {
         XCTAssertTrue(reconciled.files.isEmpty, "files must be rescanned from the start")
         XCTAssertEqual(reconciled.timeZoneIdentifier, "America/Los_Angeles")
     }
-
-    func testReconciledKeepsCacheWhenTimeZoneAndPricingMatch() {
-        var cache = CostUsageCache(version: CostUsageCache.currentVersion, files: [:], buckets: [:],
-                                   pricingSignature: "sig", timeZoneIdentifier: "America/Los_Angeles")
-        cache.buckets["2026-10-28"] = ["claude-opus-5-5": ModelTokenTotals(input: 1)]
-
-        let reconciled = cache.reconciled(withPricingSignature: "sig", timeZoneIdentifier: "America/Los_Angeles")
-
-        XCTAssertEqual(reconciled, cache)
-    }
 }

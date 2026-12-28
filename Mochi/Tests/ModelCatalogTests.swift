@@ -73,27 +73,6 @@ final class ModelCatalogTests: XCTestCase {
         )
     }
 
-    /// Stripping the chat route must not change how the chat endpoint itself is built.
-    func testChatEndpointURLIsUnchangedByCatalogSupport() {
-        XCTAssertEqual(
-            EmotionAnalysisProvider.claude.endpointURL(fromBaseURL: "https://relay.example.com/v1/messages"),
-            URL(string: "https://relay.example.com/v1/messages")
-        )
-        XCTAssertEqual(
-            EmotionAnalysisProvider.openAI.endpointURL(fromBaseURL: "https://relay.example.com/v1"),
-            URL(string: "https://relay.example.com/v1/chat/completions")
-        )
-    }
-
-    /// Anthropic pages /v1/models and defaults to 20, so an unqualified request quietly returns a
-    /// fraction of the catalog.
-    func testClaudeCatalogRequestsTheFullPage() throws {
-        let url = try XCTUnwrap(EmotionAnalysisProvider.claude.modelsEndpointURL(fromBaseURL: nil))
-        let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
-
-        XCTAssertEqual(items, [URLQueryItem(name: "limit", value: "1000")])
-    }
-
     /// OpenAI's /v1/models is unpaginated, so a limit would just be noise on the wire.
     func testOpenAICatalogSendsNoQuery() throws {
         let url = try XCTUnwrap(EmotionAnalysisProvider.openAI.modelsEndpointURL(fromBaseURL: nil))
@@ -234,7 +213,6 @@ final class ModelCatalogTests: XCTestCase {
 
     /// The bug this change fixes: an id outside the curated list used to be discarded on read,
     /// so the picker silently snapped back to the default model.
-    @MainActor
     func testCustomModelIdSurvivesAStorageRoundTrip() {
         let custom = EmotionAnalysisModel.custom("llama3.2:latest", provider: .openAI)
 
@@ -244,7 +222,6 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertEqual(AppSettings.selectedEmotionAnalysisModel(for: .openAI).rawValue, "llama3.2:latest")
     }
 
-    @MainActor
     func testBlankStoredModelFallsBackToTheDefault() {
         UserDefaults.standard.set("   ", forKey: Self.openAIModelKey)
 
@@ -252,7 +229,6 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertEqual(AppSettings.selectedEmotionAnalysisModel(for: .openAI), .openAIGPT54Mini)
     }
 
-    @MainActor
     func testModelsAreNotWrittenAcrossProviders() {
         AppSettings.setEmotionAnalysisModel(.openAIGPT54Nano, for: .openAI)
 

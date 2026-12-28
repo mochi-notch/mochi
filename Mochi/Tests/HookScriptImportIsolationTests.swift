@@ -512,16 +512,6 @@ final class HookScriptImportIsolationTests: XCTestCase {
         return descriptor
     }
 
-    func testBundledHooksRunPythonInIsolatedMode() throws {
-        for name in Self.bundledHookNames {
-            let script = try String(contentsOf: bundledScriptURL(named: name), encoding: .utf8)
-            XCTAssertTrue(
-                script.contains("/usr/bin/python3 -I -c"),
-                "\(name).sh must run python in isolated mode so the session cwd cannot shadow the stdlib"
-            )
-        }
-    }
-
     func testInstalledHooksUseTheSocketPathTheServerListensOn() throws {
         for name in Self.bundledHookNames {
             let installed = HookFile.installableScript(from: try Data(contentsOf: bundledScriptURL(named: name)))

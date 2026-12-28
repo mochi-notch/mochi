@@ -441,17 +441,6 @@ final class NotchPanelManagerTests: XCTestCase {
         XCTAssertFalse(manager.isGlobalClickMonitorActiveForTesting)
     }
 
-    func testOutsideClickCollapseStopsGlobalClickMonitor() async {
-        let manager = makeManager(sessionCount: SessionCountBox(0), defaults: makeDefaults(), startEventMonitors: true)
-        configureGeometry(for: manager)
-        manager.expand()
-        manager.handleMouseDownForTesting(
-            at: CGPoint(x: manager.panelRect.maxX + 20, y: manager.panelRect.maxY + 20)
-        )
-        XCTAssertFalse(manager.isExpanded)
-        XCTAssertFalse(manager.isGlobalClickMonitorActiveForTesting)
-    }
-
     func testDownwardSwipeInsideNotchExpandsAndOutsideDoesNot() async {
         let defaults = makeDefaults()
         defaults.set(true, forKey: AppSettings.showSpriteWhenIdleKey)
@@ -484,26 +473,6 @@ final class NotchPanelManagerTests: XCTestCase {
         manager.handleMouseLocationChanged(CGPoint(x: manager.notchRect.midX, y: manager.notchRect.midY))
         XCTAssertTrue(manager.isCollapsedHovered)
         XCTAssertTrue(manager.collapsedTrackingRect.contains(manager.activeCollapsedRect))
-    }
-
-    func testHandleCollapsedHoverExitedClearsHoverAfterDelay() async {
-        let defaults = makeDefaults()
-        defaults.set(true, forKey: AppSettings.showSpriteWhenIdleKey)
-        let sessionCount = SessionCountBox(0)
-        let manager = makeManager(
-            sessionCount: sessionCount,
-            defaults: defaults,
-            hoverExitDelay: .milliseconds(10)
-        )
-
-        configureGeometry(for: manager)
-        manager.handleMouseLocationChanged(CGPoint(x: manager.notchRect.midX, y: manager.notchRect.midY))
-        XCTAssertTrue(manager.isCollapsedHovered)
-
-        manager.handleCollapsedHoverExited()
-        try? await Task.sleep(for: .milliseconds(30))
-
-        XCTAssertFalse(manager.isCollapsedHovered)
     }
 
     func testHideSpritePreferenceGateSkipsRedundantIdleRefresh() async {

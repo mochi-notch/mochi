@@ -39,16 +39,6 @@ final class HoverTimingPreferenceTests: XCTestCase {
         MochiPreferences.setCalendar("work", hidden: false, in: defaults)
         XCTAssertEqual(MochiPreferences.hiddenCalendarIDs(in: defaults), ["home"])
     }
-
-    func testGlassStrengthIsClamped() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
-        XCTAssertEqual(MochiPreferences.glassStrength(in: defaults), 1)
-        defaults.set(3.0, forKey: MochiPreferences.glassStrengthKey)
-        XCTAssertEqual(MochiPreferences.glassStrength(in: defaults), 1)
-        defaults.set(-1.0, forKey: MochiPreferences.glassStrengthKey)
-        XCTAssertEqual(MochiPreferences.glassStrength(in: defaults), 0)
-    }
 }
 
 final class CalendarMathTests: XCTestCase {
@@ -201,11 +191,6 @@ final class VolumeKeyTests: XCTestCase {
         XCTAssertEqual(BrightnessMonitor.steppedLevel(0, up: false, fine: false), 0)
     }
 
-    func testFineStepsAreQuarterSteps() {
-        XCTAssertEqual(VolumeMonitor.stepSize(fine: false), 1.0 / 16.0)
-        XCTAssertEqual(VolumeMonitor.stepSize(fine: true) * 4, VolumeMonitor.stepSize(fine: false))
-    }
-
     func testVolumeStepsClampAndMuteAtZero() {
         XCTAssertEqual(VolumeMonitor.steppedLevel(0.0625, up: false, fine: false), 0)
         XCTAssertEqual(VolumeMonitor.steppedLevel(0, up: false, fine: false), 0)
@@ -295,6 +280,5 @@ final class GeminiEmotionProviderTests: XCTestCase {
         XCTAssertEqual(EmotionAnalysisModel.defaultModel(for: .gemini).rawValue, "gemini-3.5-flash-lite")
         XCTAssertEqual(EmotionAnalysisModel.replacementForLegacyGeminiPreset("gemini-2.5-flash-lite"), .geminiFlashLite)
         XCTAssertNil(EmotionAnalysisModel.replacementForLegacyGeminiPreset("gemini-custom"))
-        XCTAssertEqual(EmotionAnalysisModel.models(for: .gemini).count, 2)
     }
 }

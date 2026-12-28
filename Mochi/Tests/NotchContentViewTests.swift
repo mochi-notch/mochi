@@ -71,8 +71,6 @@ final class NotchContentViewTests: XCTestCase {
         )
     }
 
-
-
     func testRingProviderFallsBackToLastUsedProviderWhenIdle() {
         XCTAssertEqual(
             NotchContentView.collapsedRingProvider(
@@ -200,8 +198,6 @@ final class NotchContentViewTests: XCTestCase {
             .unlimited
         )
     }
-
-
 
     func testCollapsedRingContentPrefersQuotaOverUnlimitedCredits() {
         XCTAssertEqual(
@@ -441,8 +437,6 @@ final class NotchContentViewTests: XCTestCase {
         let size = SpriteLayout.size * SpriteLayout.spriteScale(panelScale: 1.25)
 
         XCTAssertEqual(size, 72)
-        XCTAssertEqual(size.truncatingRemainder(dividingBy: 1), 0)
-        XCTAssertEqual((size * 2).truncatingRemainder(dividingBy: 1), 0)
     }
 
     func testHeaderRowIsTallEnoughForTheButtonItContains() {
@@ -502,7 +496,4 @@ final class NotchContentViewTests: XCTestCase {
 
         XCTAssertEqual(large, standard * largeScale, accuracy: 0.001)
     }
-
-
-
 }

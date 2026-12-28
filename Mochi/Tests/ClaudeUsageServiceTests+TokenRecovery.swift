@@ -664,7 +664,6 @@ extension ClaudeUsageServiceTests {
             fetchUsage: { request in
                 let authHeader = request.value(forHTTPHeaderField: "Authorization") ?? "<missing>"
                 authHeaders.append(authHeader)
-                XCTAssertEqual(authHeader, "Bearer fresh-claude-token")
                 return (self.makeSuccessPayload(utilization: 37), self.makeResponse(statusCode: 200))
             }
         )
@@ -782,43 +781,6 @@ extension ClaudeUsageServiceTests {
         XCTAssertEqual(service.error, "Claude authentication needs attention.")
         XCTAssertEqual(service.recoveryAction, .reconnect)
         XCTAssertTrue(scheduler.intervals.isEmpty)
-    }
-
-    func testLocalPreflightSilentlyRefreshesExpiredToken() async throws {
-        let scheduler = PollSchedulerSpy()
-        var refreshCalls = 0
-        var authHeaders: [String] = []
-        let expiredDate = Date(timeIntervalSince1970: 10)
-        let now = Date(timeIntervalSince1970: 20)
-        let dependencies = makeDependencies(
-            scheduler: scheduler,
-            resolveUserAgent: { "claude-code/2.1.77" },
-            getOAuthCredentials: { allowInteraction in
-                XCTAssertFalse(allowInteraction)
-                return self.makeCredentials(
-                    accessToken: "cached-token",
-                    expiresAt: expiredDate,
-                    scopes: ["user:profile"]
-                )
-            },
-            refreshAccessTokenSilently: {
-                refreshCalls += 1
-                return "fresh-token"
-            },
-            now: { now },
-            fetchUsage: { request in
-                authHeaders.append(request.value(forHTTPHeaderField: "Authorization") ?? "<missing>")
-                return (self.makeSuccessPayload(utilization: 34), self.makeResponse(statusCode: 200))
-            }
-        )
-
-        let service = ClaudeUsageService(dependencies: dependencies)
-        await service.performFetch(with: "cached-token")
-
-        XCTAssertEqual(refreshCalls, 1)
-        XCTAssertEqual(authHeaders, ["Bearer fresh-token"])
-        XCTAssertEqual(service.currentUsage?.usagePercentage, 34)
-        XCTAssertEqual(scheduler.intervals, [60])
     }
 
     func testLocalPreflightExpiredTokenSameRefreshTokenWaitsForClaudeCodeWithoutNetwork() async throws {

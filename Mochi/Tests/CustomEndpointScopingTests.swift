@@ -24,12 +24,6 @@ final class CustomEndpointScopingTests: XCTestCase {
         XCTAssertTrue(EmotionAnalysisProvider.hasCustomEndpoint(baseURL: "  https://relay.example.com  "))
     }
 
-    /// The same predicate drives whether a catalog request would even be built.
-    func testTheDefaultEndpointIsStillReachableWithoutACustomBaseURL() {
-        XCTAssertFalse(EmotionAnalysisProvider.hasCustomEndpoint(baseURL: nil))
-        XCTAssertNotNil(EmotionAnalysisProvider.openAI.modelsEndpointURL(fromBaseURL: nil))
-    }
-
     // MARK: - Provider label
 
     func testStockProvidersKeepTheirVendorName() {

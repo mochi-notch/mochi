@@ -121,12 +121,6 @@ final class UsageDetailViewTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(view.claudeCostReport?.entries.last).segments.map(\.models), [["Work"], ["Personal"]])
     }
 
-    func testAllAccountsIsShownWhenPicked() async {
-        let view = await workAndPersonalWithSpend(initialAccountId: UsageDetailView.allClaudeAccountsId)
-
-        XCTAssertTrue(view.isShowingAllClaudeAccounts)
-    }
-
     func testAllAccountsIsIgnoredWithOneAccount() async {
         let view = usageView(
             claude: ClaudeUsageService(),

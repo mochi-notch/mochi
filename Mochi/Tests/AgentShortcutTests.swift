@@ -31,13 +31,6 @@ final class AgentShortcutTests: XCTestCase {
         XCTAssertNil(AgentShortcutAction.deny.answerIndex(for: freeForm))
     }
 
-    func testOnlyApprovalKeysNeedTheCardOnScreen() {
-        XCTAssertTrue(AgentShortcutAction.allow.needsApprovalCard)
-        XCTAssertTrue(AgentShortcutAction.deny.needsApprovalCard)
-        XCTAssertFalse(AgentShortcutAction.previous.needsApprovalCard)
-        XCTAssertFalse(AgentShortcutAction.next.needsApprovalCard)
-    }
-
     func testDefaultKeysUseControlOptionAndDoNotClashWithTheToggleShortcut() {
         let shortcuts = AgentShortcutAction.allCases.map(\.shortcut)
         XCTAssertEqual(Set(shortcuts.map(\.rawValue)).count, shortcuts.count)

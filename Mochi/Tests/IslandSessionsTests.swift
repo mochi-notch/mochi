@@ -103,15 +103,7 @@ final class IslandSessionsTests: XCTestCase {
             cwd: "/tmp",
             event: event,
             status: status,
-            tool: nil,
-            toolInput: nil,
-            toolUseId: nil,
-            userPrompt: nil,
-            permissionMode: nil,
-            interactive: true,
-            codexProcessId: nil,
-            codexOrigin: nil,
-            lastAssistantMessage: nil
+            interactive: true
         ))
     }
 }

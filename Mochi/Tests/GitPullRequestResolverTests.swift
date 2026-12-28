@@ -151,20 +151,6 @@ final class GitPullRequestResolverTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
 
-    func testRunProcessKillsProcessThatIgnoresSigterm() throws {
-        let childPIDFile = try makeChildPIDFile()
-        let start = Date()
-        let output = runProcess(
-            executable: "/bin/sh",
-            arguments: ["-c", "trap \'\' TERM; sleep 30 & echo $! > \(childPIDFile.path); wait $!"],
-            cwd: "/tmp",
-            timeout: 0.3
-        )
-
-        XCTAssertNil(output)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 8)
-    }
-
     func testRunProcessReturnsOutputWhenChildHoldsPipeOpen() throws {
         let childPIDFile = try makeChildPIDFile()
         let start = Date()

@@ -24,7 +24,7 @@ final class AntigravityUsageTests: XCTestCase {
         let prompt = HookEvent(provider: .gemini, rawSessionId: id, transcriptPath: nil, cwd: "/tmp", event: .userPromptSubmitted, status: "processing", userPrompt: "Test")
         let machine = MochiStateMachine.shared
         defer {
-            machine.dismissSession(matchingStableId: prompt.sessionId)
+            machine.dismissSession(matchingStableId: prompt.sessionKey.stableId)
             machine.resetTestingHooks()
             SessionStore.shared.resetTestingHooks()
         }

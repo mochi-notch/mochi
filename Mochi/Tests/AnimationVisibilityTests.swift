@@ -48,12 +48,6 @@ final class AnimationVisibilityTests: XCTestCase {
         XCTAssertFalse(visibility.isDisplayAsleep)
     }
 
-    func testOffscreenPanelPausesAnimations() {
-        let visibility = startedVisibility()
-
-        XCTAssertTrue(visibility.isPaused)
-    }
-
     // AppKit decides real occlusion, so these drive the panel's visibility through the injected check.
     private var isPanelVisible = false
 

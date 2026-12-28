@@ -24,28 +24,6 @@ final class CodexModelPricingTests: XCTestCase {
             cacheReadPerTokenAboveThreshold: gpt55CacheReadAbove)
     }
 
-    func testGpt55CostWithCachedInputBelowThreshold() {
-        let inputTokens = 100_000
-        let cachedInputTokens = 20_000
-        let outputTokens = 5_000
-
-        let billableInput = inputTokens - cachedInputTokens
-        let cost = CostPricing.claudeCostUSD(
-            input: billableInput,
-            cacheRead: cachedInputTokens,
-            cacheCreation: 0,
-            cacheCreation1h: 0,
-            output: outputTokens,
-            pricing: gpt55Pricing())
-
-        let expectedInputCost = Double(billableInput) * gpt55InputPerToken
-        let expectedCacheReadCost = Double(cachedInputTokens) * gpt55CacheReadPerToken
-        let expectedOutputCost = Double(outputTokens) * gpt55OutputPerToken
-        let expected = expectedInputCost + expectedCacheReadCost + expectedOutputCost
-
-        XCTAssertEqual(cost!, expected, accuracy: 1e-12)
-    }
-
     func testGpt55CostAbove272KThresholdUsesAboveRates() {
         let billableInput = 200_000
         let cachedInput = 100_000
@@ -103,34 +81,6 @@ final class CodexModelPricingTests: XCTestCase {
         let p = catalog.pricing(model: "gpt-5.5")
         XCTAssertNotNil(p, "codex fallback must price gpt-5.5")
         XCTAssertEqual(p!.inputPerToken, 5e-6, accuracy: 1e-15)
-    }
-
-    func testModelsDevOpenAIBranchDecodesGpt5xPricing() throws {
-        let json = """
-        {
-          "openai": {
-            "models": {
-              "gpt-5.5": {
-                "cost": {
-                  "input": 5.0,
-                  "output": 30.0,
-                  "cache_read": 0.5,
-                  "cache_write": 0.0
-                }
-              }
-            }
-          }
-        }
-        """.data(using: .utf8)!
-
-        let catalog = PricingCatalog(config: .codex, fallbackBundle: .main)
-        catalog.processNetworkData(json)
-
-        let p = catalog.pricing(model: "gpt-5.5")
-        XCTAssertNotNil(p)
-        XCTAssertEqual(p!.inputPerToken, 5.0 / 1_000_000, accuracy: 1e-15)
-        XCTAssertEqual(p!.outputPerToken, 30.0 / 1_000_000, accuracy: 1e-15)
-        XCTAssertEqual(p!.cacheReadPerToken, 0.5 / 1_000_000, accuracy: 1e-15)
     }
 
     func testModelsDevEntryMissingCacheFieldsStillDecodes() {

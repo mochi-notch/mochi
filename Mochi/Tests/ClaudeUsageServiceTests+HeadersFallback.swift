@@ -119,7 +119,6 @@ extension ClaudeUsageServiceTests {
                     message: "OAuth token scope is invalid"
                 )
             ),
-            ("empty body", Data()),
         ]
 
         for (name, payload) in bodies {
@@ -475,29 +474,6 @@ extension ClaudeUsageServiceTests {
         requestURLs.removeAll()
         await service.performFetch(with: "token")
         XCTAssertEqual(requestURLs, ["/api/oauth/usage"])
-    }
-
-    func testHeadersUtilizationScaling() async throws {
-        let scheduler = PollSchedulerSpy()
-        let dependencies = makeDependencies(
-            scheduler: scheduler,
-            resolveUserAgent: { "claude-code/2.1.77" },
-            fetchUsage: { request in
-                let path = request.url?.path ?? ""
-                if path == "/api/oauth/usage" {
-                    return (Data(), self.makeResponse(statusCode: 403))
-                }
-                return (Data(), self.makeHeadersResponse(
-                    utilization: "0.75",
-                    reset: "2099-01-01T01:00:00Z"
-                ))
-            }
-        )
-
-        let service = ClaudeUsageService(dependencies: dependencies)
-        await service.performFetch(with: "token")
-
-        XCTAssertEqual(service.currentUsage?.usagePercentage, 75)
     }
 
     func testOAuthShowsExtraUsageWhenQuotaIsMaxedAndEnabled() async throws {

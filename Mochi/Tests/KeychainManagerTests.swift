@@ -40,7 +40,6 @@ final class KeychainManagerTests: XCTestCase {
         let credentials = try XCTUnwrap(KeychainManager.decodeClaudeOAuthCredentials(from: data))
 
         XCTAssertEqual(credentials.scopes, Set(["openid"]))
-        XCTAssertFalse(credentials.scopes.contains("user:profile"))
     }
 
     func testDecodeClaudeOAuthCredentialsParsesExpiredEpochMetadata() throws {

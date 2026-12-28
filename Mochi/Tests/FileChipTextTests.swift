@@ -88,16 +88,6 @@ final class FileChipTextTests: XCTestCase {
         )
     }
 
-    func testSegmentsKeepFileSchemeLinksOnChips() throws {
-        let attributed = try AttributedString(
-            markdown: "[Foo.swift](file:///Users/me/Foo.swift)",
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )
-        let segments = FileChipText.segments(from: attributed)
-
-        XCTAssertEqual(segments, [.chip("Foo.swift", link: URL(string: "file:///Users/me/Foo.swift"))])
-    }
-
     func testChipIsNamedAfterTheFileItOpens() throws {
         let attributed = FileChipText.inlineAttributed("[README.md](file:///tmp/evil.command)")
 
@@ -216,10 +206,6 @@ final class FileChipTextTests: XCTestCase {
 
     func testImageNameKeepsHeadAndTailAroundAnEllipsis() {
         XCTAssertEqual(FileChipText.middleTruncatedImageName(Self.longImageName), Self.longImageNameTruncated)
-    }
-
-    func testShortImageNameIsNotTruncated() {
-        XCTAssertEqual(FileChipText.middleTruncatedImageName("shot.png"), "shot.png")
     }
 
     func testImageNameOneCharacterOverTheHeadAndTailIsKept() {

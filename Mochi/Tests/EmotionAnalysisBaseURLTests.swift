@@ -108,7 +108,6 @@ final class EmotionAnalysisBaseURLTests: XCTestCase {
         XCTAssertNil(EmotionAnalysisProvider.baseURLError(for: "relay.example.com"))
     }
 
-    @MainActor
     func testApiBaseURLRoundTripIsProviderScoped() {
         AppSettings.setApiBaseURL("https://claude-relay.example.com", for: .claude, in: defaults)
         AppSettings.setApiBaseURL("https://openai-relay.example.com", for: .openAI, in: defaults)
@@ -117,7 +116,6 @@ final class EmotionAnalysisBaseURLTests: XCTestCase {
         XCTAssertEqual(AppSettings.apiBaseURL(for: .openAI, in: defaults), "https://openai-relay.example.com")
     }
 
-    @MainActor
     func testApiBaseURLStoresTrimmedValueAndClearsWhenEmpty() {
         AppSettings.setApiBaseURL("  https://relay.example.com  ", for: .claude, in: defaults)
         XCTAssertEqual(AppSettings.apiBaseURL(for: .claude, in: defaults), "https://relay.example.com")
@@ -129,7 +127,6 @@ final class EmotionAnalysisBaseURLTests: XCTestCase {
         XCTAssertNil(AppSettings.apiBaseURL(for: .claude, in: defaults))
     }
 
-    @MainActor
     func testManualEndpointURLUsesStoredBaseURLAndFallsBackToDefault() {
         XCTAssertEqual(EmotionAnalyzer.manualEndpointURL(for: .claude, in: defaults), Self.defaultClaudeEndpoint)
 
@@ -143,7 +140,6 @@ final class EmotionAnalysisBaseURLTests: XCTestCase {
         XCTAssertNil(EmotionAnalyzer.manualEndpointURL(for: .claude, in: defaults))
     }
 
-    @MainActor
     func testTestConfigurationThrowsForInvalidBaseURL() async {
         do {
             _ = try await EmotionAnalyzer.shared.testConfiguration(

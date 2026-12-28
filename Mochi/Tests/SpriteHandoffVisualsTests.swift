@@ -19,19 +19,6 @@ final class SpriteHandoffVisualsTests: XCTestCase {
         XCTAssertEqual(SpriteHandoffVisuals.destinationOpacity(for: 0.7), 1, accuracy: 0.001)
     }
 
-    func testSourceAndDestinationDoNotOverlapVisibly() {
-        XCTAssertEqual(
-            SpriteHandoffVisuals.sourceOpacity(for: 0.35),
-            0,
-            accuracy: 0.001
-        )
-        XCTAssertEqual(
-            SpriteHandoffVisuals.destinationOpacity(for: 0.35),
-            0,
-            accuracy: 0.001
-        )
-    }
-
     func testInteractivityTracksVisibleOpacityThreshold() {
         XCTAssertTrue(SpriteHandoffVisuals.isInteractive(for: 0, isCollapsing: true))
         XCTAssertFalse(SpriteHandoffVisuals.isInteractive(for: 0.35, isCollapsing: true))

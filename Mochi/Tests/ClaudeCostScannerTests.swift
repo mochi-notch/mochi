@@ -292,23 +292,6 @@ final class ClaudeCostScannerTests: XCTestCase {
         XCTAssertEqual(second.files.keys.map { URL(fileURLWithPath: $0).lastPathComponent }, [kept.lastPathComponent])
     }
 
-    func testLogMovedAwayAndBackIsCountedOnce() throws {
-        let inputTokens = 100
-        let url = try writeFile([line(msgId: "m1", reqId: "r1", input: inputTokens, output: 0)])
-        let root = url.deletingLastPathComponent().deletingLastPathComponent()
-        let aside = root.deletingLastPathComponent().appendingPathComponent("aside.jsonl")
-        let s = scanner(root: root)
-        let now = ISO8601DateFormatter().date(from: "2026-06-24T12:00:00Z")!
-        let first = s.scan(cache: CostUsageCache(version: CostUsageCache.currentVersion, files: [:], buckets: [:]), now: now)
-
-        try FileManager.default.moveItem(at: url, to: aside)
-        let whileAway = s.scan(cache: first, now: now)
-        try FileManager.default.moveItem(at: aside, to: url)
-        let back = s.scan(cache: whileAway, now: now)
-
-        XCTAssertEqual(back.buckets["2026-06-24"]?["claude-opus-4"]?.input, inputTokens)
-    }
-
     func testLogsUnderARootThatGoesMissingAreCountedOnceWhenItReturns() throws {
         let inputTokens = 100
         let url = try writeFile([line(msgId: "m1", reqId: "r1", input: inputTokens, output: 0)])

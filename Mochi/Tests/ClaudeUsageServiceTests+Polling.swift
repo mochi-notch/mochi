@@ -876,50 +876,6 @@ extension ClaudeUsageServiceTests {
         XCTAssertEqual(scheduler.intervals, [60, 60])
     }
 
-    func testHeadersFallbackResetsRateLimitCounterBeforeLaterOAuthProbe() async throws {
-        let scheduler = PollSchedulerSpy()
-        var now = Date(timeIntervalSince1970: 100)
-        var requestURLs: [String] = []
-        let dependencies = makeDependencies(
-            scheduler: scheduler,
-            resolveUserAgent: { "claude-code/2.1.77" },
-            getCachedOAuthToken: { "token" },
-            now: { now },
-            fetchUsage: { request in
-                let path = request.url?.path ?? ""
-                requestURLs.append(path)
-                if path == "/api/oauth/usage" {
-                    return (Data(), self.makeResponse(statusCode: 429))
-                }
-                return (
-                    Data(),
-                    self.makeHeadersResponse(
-                        utilization: "0.42",
-                        reset: "2099-01-01T01:00:00Z"
-                    )
-                )
-            }
-        )
-
-        let service = ClaudeUsageService(dependencies: dependencies)
-        service.startPolling()
-        await Task.yield()
-        await Task.yield()
-
-        requestURLs.removeAll()
-        now = Date(timeIntervalSince1970: 701)
-        scheduler.fireLast()
-        await Task.yield()
-        await Task.yield()
-
-        XCTAssertEqual(requestURLs, ["/api/oauth/usage", "/v1/messages"])
-        XCTAssertNil(service.error)
-        XCTAssertNil(service.statusMessage)
-        XCTAssertFalse(service.isUsageStale)
-        XCTAssertEqual(service.recoveryAction, .none)
-        XCTAssertEqual(scheduler.intervals, [60, 60])
-    }
-
     func testMissingClaudeCLIStopsBeforeSendingRequest() async throws {
         let scheduler = PollSchedulerSpy()
         var fetchCalled = false

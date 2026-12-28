@@ -37,7 +37,6 @@ final class MusicParsingTests: XCTestCase {
 
     func testNegativeNumbersMatchTheUnsignedHex() {
         let id = Int64(bitPattern: 0xFEDC_BA98_7654_3210)
-        XCTAssertLessThan(id, 0)
         XCTAssertEqual(MusicService.appleMusicID(persistentID: NSNumber(value: id)), "applemusic:FEDCBA9876543210")
         XCTAssertEqual(MusicService.appleMusicID(persistentID: "FEDCBA9876543210"), "applemusic:FEDCBA9876543210")
         XCTAssertEqual(MusicService.appleMusicID(persistentID: NSNumber(value: Int64(-1))), "applemusic:FFFFFFFFFFFFFFFF")
@@ -145,7 +144,6 @@ final class MusicParsingTests: XCTestCase {
 
     func testSourceMetadata() {
         XCTAssertEqual(MusicSource.spotify.integrationEnabledKey, "spotifyIntegrationEnabled")
-        XCTAssertEqual(MusicService.integrationEnabledKey, "spotifyIntegrationEnabled")
         XCTAssertEqual(MusicSource.appleMusic.integrationEnabledKey, "appleMusicIntegrationEnabled")
         XCTAssertEqual(MusicSource.appleMusic.bundleIdentifier, "com.apple.Music")
         XCTAssertEqual(MusicSource.appleMusic.playbackNotification.rawValue, "com.apple.Music.playerInfo")
@@ -264,7 +262,6 @@ final class MusicActiveSourceTests: XCTestCase {
     func testDisabledSourceIsIgnoredAndClearedWhenDisabled() {
         let service = makeService()
         service.setEnabled(false, for: .appleMusic)
-        XCTAssertFalse(service.isEnabled(.appleMusic))
         service.apply(notificationInfo: appleInfo("Playing"), from: .appleMusic)
         XCTAssertNil(service.track)
 

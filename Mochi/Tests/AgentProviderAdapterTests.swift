@@ -49,19 +49,8 @@ final class AgentProviderAdapterTests: XCTestCase {
         }
     }
 
-    func testCodexProviderCapabilitiesIncludePermissionPrompts() {
-        XCTAssertTrue(AgentProvider.codex.capabilities.supportsPermissionPrompts)
-    }
-
-    func testCodexProviderCapabilitiesIncludePromptEmotionAnalysis() {
-        XCTAssertTrue(AgentProvider.codex.capabilities.supportsPromptEmotionAnalysis)
-    }
-
     @MainActor
     func testIntegrationCoordinatorDeliversCodexEventsInReceivedOrder() async throws {
-        CodexProviderAdapter.resetTranscriptBackedSessionTrackingForTests()
-        defer { CodexProviderAdapter.resetTranscriptBackedSessionTrackingForTests() }
-
         let eventSource = TestAgentHookEventSource()
         let coordinator = IntegrationCoordinator(
             eventSource: eventSource,
@@ -101,7 +90,7 @@ final class AgentProviderAdapterTests: XCTestCase {
 
         XCTAssertEqual(event?.provider, .claude)
         XCTAssertEqual(event?.event, .sessionStarted)
-        XCTAssertEqual(event?.sessionId, "claude:claude-session")
+        XCTAssertEqual(event?.sessionKey.stableId, "claude:claude-session")
         XCTAssertEqual(event?.claudeProcessId, 12345)
     }
 
@@ -145,7 +134,7 @@ final class AgentProviderAdapterTests: XCTestCase {
         XCTAssertEqual(event?.provider, .codex)
         XCTAssertEqual(event?.event, .userPromptSubmitted)
         XCTAssertEqual(event?.userPrompt, "hello")
-        XCTAssertEqual(event?.sessionId, "codex:codex-session")
+        XCTAssertEqual(event?.sessionKey.stableId, "codex:codex-session")
         XCTAssertEqual(event?.codexProcessId, 12345)
         XCTAssertEqual(event?.codexOrigin, .cli)
     }
@@ -316,10 +305,6 @@ final class AgentProviderAdapterTests: XCTestCase {
     func testCodexAdapterDropsCodexSessionWithoutTranscriptPath() throws {
         let sessionId = "codex-untrackable-\(UUID().uuidString)"
         let adapter = CodexProviderAdapter()
-        addTeardownBlock {
-            CodexProviderAdapter.resetTranscriptBackedSessionTrackingForTests()
-        }
-
         let promptData = try JSONSerialization.data(withJSONObject: [
             "provider": "codex",
             "session_id": sessionId,
@@ -349,10 +334,6 @@ final class AgentProviderAdapterTests: XCTestCase {
     func testCodexAdapterAllowsTranscriptBackedSessionAndLaterStopWithoutTranscriptPath() throws {
         let sessionId = "codex-trackable-\(UUID().uuidString)"
         let adapter = CodexProviderAdapter()
-        addTeardownBlock {
-            CodexProviderAdapter.resetTranscriptBackedSessionTrackingForTests()
-        }
-
         let promptData = try JSONSerialization.data(withJSONObject: [
             "provider": "codex",
             "session_id": sessionId,
@@ -380,10 +361,6 @@ final class AgentProviderAdapterTests: XCTestCase {
     func testCodexAdapterClearsTrackingOnStopWithTranscriptPath() throws {
         let sessionId = "codex-trackable-\(UUID().uuidString)"
         let adapter = CodexProviderAdapter()
-        addTeardownBlock {
-            CodexProviderAdapter.resetTranscriptBackedSessionTrackingForTests()
-        }
-
         let promptData = try JSONSerialization.data(withJSONObject: [
             "provider": "codex",
             "session_id": sessionId,

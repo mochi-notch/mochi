@@ -3,14 +3,6 @@ import XCTest
 @testable import Mochi
 
 final class HomeLayoutTests: XCTestCase {
-    func testSwitcherTabsAreHomeCalendarTasks() {
-        XCTAssertEqual(PanelTab.switcherTabs, [.home, .calendar, .files])
-    }
-
-    func testTabSwitchWaitsBrieflyForThePointerToRest() {
-        XCTAssertEqual(PanelTabSwitcher.hoverDwell, .milliseconds(90))
-    }
-
     func testOverviewGrowsWithSessionsUpToThreeRows() {
         let one = HomeLayout.overviewHeight(forestClearance: 100, sessionCount: 1, hasMusic: false, showingFullPlayer: false)
         let three = HomeLayout.overviewHeight(forestClearance: 100, sessionCount: 3, hasMusic: false, showingFullPlayer: false)

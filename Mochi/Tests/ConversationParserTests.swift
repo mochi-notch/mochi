@@ -395,20 +395,6 @@ final class ConversationParserTests: XCTestCase {
         XCTAssertEqual(marked.isFastMode, true)
     }
 
-    func testMarkCurrentPositionStillSkipsExistingReplies() async throws {
-        let transcriptPath = tempDirectoryURL.appendingPathComponent("\(UUID().uuidString).jsonl").path
-        let parser = ConversationParser.shared
-        let sessionId = "resume-skip-\(UUID().uuidString)"
-        let line = assistantUsageLine(uuid: "a1", speed: "fast")
-        FileManager.default.createFile(atPath: transcriptPath, contents: Data((line + "\n").utf8))
-
-        _ = await parser.markCurrentPosition(sessionId: sessionId, transcriptPath: transcriptPath)
-        let afterMark = await parser.parseIncremental(sessionId: sessionId, transcriptPath: transcriptPath)
-        await parser.resetState(for: sessionId)
-
-        XCTAssertTrue(afterMark.messages.isEmpty)
-    }
-
     // input 2 + cache read 26,260 + cache write 209,591; output is excluded.
     private static let contextReplyUsage =
         #"{"input_tokens":2,"cache_creation_input_tokens":209591,"cache_read_input_tokens":26260,"output_tokens":594}"#

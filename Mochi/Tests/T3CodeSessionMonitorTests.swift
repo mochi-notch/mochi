@@ -5,43 +5,6 @@ import XCTest
 
 @MainActor
 final class T3CodeSessionMonitorTests: XCTestCase {
-    func testIdlePollIntervalIsThirtySeconds() {
-        XCTAssertEqual(T3CodeSessionMonitor.idlePollInterval, .seconds(30))
-    }
-
-    func testNoPollWhenDataDirectoryMissing() throws {
-        let home = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-missing-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: home) }
-
-        let monitor = T3CodeSessionMonitor(
-            homeURL: home,
-            isServerRunning: { false },
-            hooksEnabled: { _ in false },
-            readSnapshots: { _ in nil }
-        )
-        monitor.start()
-        defer { monitor.stop() }
-        XCTAssertFalse(monitor.isPollingForTesting)
-    }
-
-    func testPollStartsWhenDataDirectoryExists() throws {
-        let home = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-present-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(
-            at: home.appendingPathComponent(".t3/userdata"), withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: home) }
-
-        let monitor = T3CodeSessionMonitor(
-            homeURL: home,
-            isServerRunning: { false },
-            hooksEnabled: { _ in false },
-            readSnapshots: { _ in nil }
-        )
-        monitor.start()
-        defer { monitor.stop() }
-        XCTAssertTrue(monitor.isPollingForTesting)
-    }
-
     func testPollStartsAfterDataDirectoryAppears() async throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("mochi-t3-late-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)

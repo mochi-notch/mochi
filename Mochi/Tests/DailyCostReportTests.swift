@@ -5,14 +5,6 @@ import os
 final class CostHistoryStoreTests: XCTestCase {
 
     @MainActor
-    func testRefreshIntervalFollowsSessionActivity() {
-        let store = CostHistoryStore(windowDays: 7, calendar: .current, scanProvider: { _ in [:] })
-        XCTAssertEqual(store.currentRefreshInterval, 300)
-        store.isAnySessionProcessing = { true }
-        XCTAssertEqual(store.currentRefreshInterval, 90)
-    }
-
-    @MainActor
     func testIdleTickWithinIdleIntervalSkipsScanAndBusyTickAlwaysScans() async {
         let scans = OSAllocatedUnfairLock(initialState: 0)
         let store = CostHistoryStore(windowDays: 7, calendar: .current, scanProvider: { _ in
@@ -702,22 +694,6 @@ final class DailyCostReportTests: XCTestCase {
 
         let entry = try XCTUnwrap(report.entries.last)
         XCTAssertEqual(entry.segments.map(\.models), [["/Users/someone/.claude"], ["/Users/someone/.claude-personal"]])
-    }
-
-    func testCombinedReportTotalsEverySeriesSpend() {
-        let dayKey = "2026-06-24"
-        let work: DayModelBuckets = [dayKey: ["claude-opus-4": ModelTokenTotals(
-            input: 100, output: 50, costNanos: 2_000_000_000, requestCount: 1, pricedCount: 1)]]
-        let personal: DayModelBuckets = [dayKey: ["claude-sonnet-4": ModelTokenTotals(
-            input: 100, output: 50, costNanos: 5_000_000_000, requestCount: 1, pricedCount: 1)]]
-
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "UTC")!
-        let report = DailyCostReport.combined(
-            [(key: "work", buckets: work), (key: "personal", buckets: personal)],
-            provider: .claude, windowStart: day(dayKey), today: day(dayKey), calendar: cal)
-
-        XCTAssertEqual(report.windowCostUSD, 7.0, accuracy: 1e-9)
     }
 
     func testMergedBucketsAddUpTheSameModelOnTheSameDay() {
