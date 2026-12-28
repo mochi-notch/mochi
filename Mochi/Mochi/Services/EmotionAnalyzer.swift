@@ -428,7 +428,7 @@ private nonisolated struct EmotionAnalysisResponseParser {
         }
 
         if let start = cleaned.firstIndex(of: "{"),
-           let end = cleaned.lastIndex(of: "}") {
+           let end = cleaned.lastIndex(of: "}"), start < end {
             cleaned = String(cleaned[start...end])
         }
 

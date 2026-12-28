@@ -42,6 +42,10 @@ final class OpenAIResponseHandlingTests: XCTestCase {
         }
     }
 
+    func testReversedBracesDoNotCrash() throws {
+        XCTAssertThrowsError(try OpenAIChatResponseReader.emotion(from: payload(content: "}{", finishReason: "stop")))
+    }
+
     func testAnswerDeliveredInTheReasoningChannelIsUsed() throws {
         let result = try OpenAIChatResponseReader.emotion(
             from: payload(
