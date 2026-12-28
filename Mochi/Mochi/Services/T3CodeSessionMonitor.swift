@@ -769,6 +769,8 @@ final class T3CodeSessionMonitor {
         var emittedRequestId: String?
         var emittedToolStatuses: [String: String]
         var emittedAssistantMessageId: String?
+        /// Set while only its subagents keep a stopped chat listed: when they last worked.
+        var keptForSubagentsAt: Date?
     }
 
     private nonisolated struct ServerRuntimeInfo: Decodable {
@@ -776,7 +778,7 @@ final class T3CodeSessionMonitor {
     }
 
     private static let activeRunStatuses: Set<String> = ["queued", "preparing", "starting", "pending", "running", "waiting"]
-    /// How long after a subagent finished a late hook may still bring its session back.
+    /// How long after a subagent finished a late hook may still bring its session back, or its chat may pick up the result.
     private static let finishedSubagentGrace: TimeInterval = 60
     private static let inactiveProviderSessionStatuses: Set<String> = ["stopped", "closed", "error"]
     private static let defaultInitialIdleWindow: TimeInterval = 30 * 60
@@ -989,6 +991,9 @@ final class T3CodeSessionMonitor {
             keysByThreadId[snapshot.threadId] = sessionKey(for: snapshot)
         }
 
+        let parents = Self.parentThreadIds(in: snapshots)
+        let awaitingSubagents = Set(parents.filter { keysByThreadId[$0.key] != nil }.values)
+
         let removedThreadIds = trackedThreads.keys.filter { eligibleByThreadId[$0] == nil }
         for threadId in removedThreadIds {
             if let removed = trackedThreads.removeValue(forKey: threadId), removed.isActiveInStore {
@@ -1002,27 +1007,31 @@ final class T3CodeSessionMonitor {
         }
         for (threadId, snapshot) in oldestFirst {
             let phase = Self.phase(for: snapshot)
+            let awaitsSubagents = awaitingSubagents.contains(threadId)
             if let existing = trackedThreads[threadId], existing.sessionKey != sessionKey(for: snapshot) {
-                switchProvider(of: existing, to: snapshot, phase: phase, now: currentNow)
+                switchProvider(of: existing, to: snapshot, phase: phase, awaitsSubagents: awaitsSubagents, now: currentNow)
             } else if let existing = trackedThreads[threadId] {
-                updateExistingThread(existing, with: snapshot, phase: phase, now: currentNow)
+                updateExistingThread(existing, with: snapshot, phase: phase, awaitsSubagents: awaitsSubagents, now: currentNow)
             } else {
-                handleNewThread(snapshot, phase: phase, idleWindow: idleWindow, now: currentNow)
+                handleNewThread(
+                    snapshot, phase: phase, idleWindow: idleWindow, awaitsSubagents: awaitsSubagents, now: currentNow
+                )
             }
         }
 
-        applyLineage(of: snapshots, keysByThreadId: keysByThreadId)
+        for snapshot in snapshots {
+            guard let key = keysByThreadId[snapshot.threadId] else { continue }
+            updateLineage(key, snapshot.isSubagent, parents[snapshot.threadId].flatMap { keysByThreadId[$0] })
+        }
+        endChatsWithoutSubagents(awaitingSubagents: awaitingSubagents, now: currentNow)
         endFinishedHookedSubagents(working: workingHookedSubagents, now: currentNow)
     }
 
-    private func applyLineage(of snapshots: [T3CodeThreadSnapshot], keysByThreadId: [String: ProviderSessionKey]) {
+    /// The chat each subagent works for, by the subagent's thread.
+    private static func parentThreadIds(in snapshots: [T3CodeThreadSnapshot]) -> [String: String] {
         let byId = Dictionary(snapshots.map { ($0.threadId, $0) }, uniquingKeysWith: { first, _ in first })
-        for snapshot in snapshots {
-            guard let key = keysByThreadId[snapshot.threadId] else { continue }
-            guard snapshot.isSubagent else {
-                updateLineage(key, false, nil)
-                continue
-            }
+        var parents: [String: String] = [:]
+        for snapshot in snapshots where snapshot.isSubagent {
             // A subagent's own subagent counts toward the chat at the top.
             var parent = snapshot.parentThreadId.flatMap { byId[$0] }
             var climbed: Set<String> = [snapshot.threadId]
@@ -1034,8 +1043,30 @@ final class T3CodeSessionMonitor {
             if parent?.isSubagent != false {
                 parent = snapshot.rootThreadId.flatMap { byId[$0] }.flatMap { $0.isSubagent ? nil : $0 }
             }
-            updateLineage(key, true, parent.flatMap { keysByThreadId[$0.threadId] })
+            parents[snapshot.threadId] = parent?.threadId
         }
+        return parents
+    }
+
+    /// T3 stops a chat's agent while it waits for long subagents. Such a chat stays until they are done, then
+    /// leaves like any stopped one, unless it picked up their work.
+    private func endChatsWithoutSubagents(awaitingSubagents: Set<String>, now: Date) {
+        for (threadId, thread) in trackedThreads {
+            guard let keptAt = thread.keptForSubagentsAt else { continue }
+            if thread.emittedPhase != .idle || Self.hasActiveProviderSession(thread.snapshot) {
+                trackedThreads[threadId]?.keptForSubagentsAt = nil
+            } else if awaitingSubagents.contains(threadId) {
+                trackedThreads[threadId]?.keptForSubagentsAt = now
+            } else if now.timeIntervalSince(keptAt) > Self.finishedSubagentGrace {
+                emitEnd(for: thread)
+                trackedThreads[threadId]?.keptForSubagentsAt = nil
+                trackedThreads[threadId]?.isActiveInStore = false
+            }
+        }
+    }
+
+    private static func hasActiveProviderSession(_ snapshot: T3CodeThreadSnapshot) -> Bool {
+        snapshot.providerSessionStatus.map { !inactiveProviderSessionStatuses.contains($0) } ?? false
     }
 
     /// Hooks only say a turn ended, so T3 is what tells that a subagent is done and its session can leave.
@@ -1069,17 +1100,20 @@ final class T3CodeSessionMonitor {
         _ snapshot: T3CodeThreadSnapshot,
         phase: RunPhase,
         idleWindow: TimeInterval,
+        awaitsSubagents: Bool,
         now: Date
     ) {
         let sessionKey = sessionKey(for: snapshot)
+        var keptForSubagentsAt: Date?
         guard snapshot.runId != nil || snapshot.pendingRequestId != nil else {
             return
         }
 
         if phase == .idle {
-            let psActive = snapshot.providerSessionStatus.map { !Self.inactiveProviderSessionStatuses.contains($0) } ?? false
             let recentEnough = snapshot.latestActivityDate.map { now.timeIntervalSince($0) <= idleWindow } ?? false
-            guard psActive && recentEnough else {
+            let isOpen = Self.hasActiveProviderSession(snapshot) && recentEnough
+            if !isOpen, awaitsSubagents { keptForSubagentsAt = now }
+            guard isOpen || awaitsSubagents else {
                 trackedThreads[snapshot.threadId] = TrackedThread(
                     snapshot: snapshot,
                     sessionKey: sessionKey,
@@ -1161,7 +1195,8 @@ final class T3CodeSessionMonitor {
             emittedPhase: phase,
             emittedRequestId: snapshot.pendingRequestId,
             emittedToolStatuses: toolStatuses,
-            emittedAssistantMessageId: phase == .idle ? snapshot.assistantMessageId : nil
+            emittedAssistantMessageId: phase == .idle ? snapshot.assistantMessageId : nil,
+            keptForSubagentsAt: keptForSubagentsAt
         )
     }
 
@@ -1170,6 +1205,7 @@ final class T3CodeSessionMonitor {
         of previous: TrackedThread,
         to snapshot: T3CodeThreadSnapshot,
         phase: RunPhase,
+        awaitsSubagents: Bool,
         now: Date
     ) {
         let wasShown = hasSessionInStore(previous.sessionKey)
@@ -1183,7 +1219,9 @@ final class T3CodeSessionMonitor {
             return
         }
         trackedThreads[snapshot.threadId] = nil
-        handleNewThread(snapshot, phase: phase, idleWindow: .greatestFiniteMagnitude, now: now)
+        handleNewThread(
+            snapshot, phase: phase, idleWindow: .greatestFiniteMagnitude, awaitsSubagents: awaitsSubagents, now: now
+        )
     }
 
     /// Whether a chat without a session has something new to show: a new run, state or request.
@@ -1197,6 +1235,7 @@ final class T3CodeSessionMonitor {
         _ previous: TrackedThread,
         with snapshot: T3CodeThreadSnapshot,
         phase: RunPhase,
+        awaitsSubagents: Bool,
         now: Date
     ) {
         var current = previous
@@ -1207,12 +1246,14 @@ final class T3CodeSessionMonitor {
         )
 
         if !previous.isActiveInStore {
-            guard runChanged || phase != .idle else {
+            guard runChanged || phase != .idle || awaitsSubagents else {
                 current.snapshot = snapshot
                 trackedThreads[snapshot.threadId] = current
                 return
             }
-            handleNewThread(snapshot, phase: phase, idleWindow: .greatestFiniteMagnitude, now: now)
+            handleNewThread(
+                snapshot, phase: phase, idleWindow: .greatestFiniteMagnitude, awaitsSubagents: awaitsSubagents, now: now
+            )
             return
         }
 

@@ -722,6 +722,78 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertNil(store.session(for: hookedChild))
     }
 
+    func testAStoppedChatStaysWhileItsSubagentsWork() throws {
+        let store = SessionStore.shared
+        let hookedKey = ProviderSessionKey(provider: .claude, rawSessionId: "native-chat")
+        let keptKey = ProviderSessionKey(provider: .claude, rawSessionId: "t3:chat")
+        var now = Date()
+        func hook(_ event: NormalizedAgentEvent, _ status: String) {
+            _ = store.process(HookEvent(
+                provider: .claude, rawSessionId: hookedKey.rawSessionId, transcriptPath: nil, cwd: "/tmp/app",
+                event: event, status: status, interactive: true
+            ))
+        }
+        let monitor = T3CodeSessionMonitor(
+            homeURL: URL(fileURLWithPath: "/var/empty"),
+            hooksEnabled: { _ in true },
+            activeHookSessionIDs: { store.session(for: hookedKey) == nil ? [:] : [.claude: [hookedKey.rawSessionId]] },
+            now: { now },
+            emitEvent: { _ = store.process($0) },
+            readSnapshots: { _ in nil },
+            codexHomeForInstance: { _ in nil }
+        )
+        func chat(_ provider: String, run: String = "run-1", status: String = "completed") -> T3CodeThreadSnapshot {
+            T3CodeThreadSnapshot(
+                threadId: "chat", nativeThreadId: hookedKey.rawSessionId, provider: .claude, title: "Audit", cwd: "/tmp/app",
+                runtimeMode: nil, interactionMode: nil, providerSessionStatus: provider, runId: run,
+                runStatus: status, runRequestedAt: nil, runStartedAt: nil, runCompletedAt: now.addingTimeInterval(-7200),
+                pendingRequestId: nil, pendingRequestKind: nil, userPrompt: nil, assistantMessageId: nil,
+                assistantMessage: nil, toolItems: [], updatedAt: nil
+            )
+        }
+        let subagent = T3CodeThreadSnapshot(
+            threadId: "review", nativeThreadId: nil, provider: .codex, title: "Review", cwd: "/tmp/app",
+            runtimeMode: nil, interactionMode: nil, providerSessionStatus: "ready", runId: "run-review",
+            runStatus: "running", runRequestedAt: now, runStartedAt: now, runCompletedAt: nil,
+            pendingRequestId: nil, pendingRequestKind: nil, userPrompt: nil, assistantMessageId: nil,
+            assistantMessage: nil, toolItems: [], updatedAt: now,
+            isSubagent: true, parentThreadId: "chat", rootThreadId: "chat"
+        )
+        defer { monitor.applyPollResult(serverRunning: false, snapshots: nil) }
+
+        hook(.userPromptSubmitted, "processing")
+        monitor.reconcile(snapshots: [chat("ready"), subagent])
+        XCTAssertEqual(store.listedSessions.map(\.sessionKey), [hookedKey])
+
+        // T3 stops the waiting agent, which ends the hook's session.
+        hook(.sessionEnded, "ended")
+        for _ in 0..<3 {
+            monitor.reconcile(snapshots: [chat("stopped"), subagent])
+            XCTAssertEqual(store.listedSessions.map(\.sessionKey), [keptKey])
+            now += 600
+        }
+        let kept = try XCTUnwrap(store.session(for: keptKey))
+        XCTAssertEqual(store.subagentCount(for: kept), 1)
+        XCTAssertEqual(kept.t3Title, "Audit")
+        XCTAssertFalse(kept.isProcessing)
+
+        // It stays a moment for the chat to pick up the result, then leaves.
+        now -= 600
+        monitor.reconcile(snapshots: [chat("stopped")])
+        XCTAssertNotNil(store.session(for: keptKey))
+        now += 61
+        monitor.reconcile(snapshots: [chat("stopped")])
+        XCTAssertTrue(store.sessions.isEmpty)
+
+        // New subagents bring it back, and a chat that goes on stays without them.
+        monitor.reconcile(snapshots: [chat("stopped"), subagent])
+        XCTAssertEqual(store.listedSessions.map(\.sessionKey), [keptKey])
+        monitor.reconcile(snapshots: [chat("ready", run: "run-2", status: "running")])
+        now += 61
+        monitor.reconcile(snapshots: [chat("ready", run: "run-2", status: "running")])
+        XCTAssertEqual(store.sessions.keys.map(\.rawSessionId), [keptKey.rawSessionId])
+    }
+
     private static func monitor(
         hasSessionInStore: @escaping @MainActor (ProviderSessionKey) -> Bool = { SessionStore.shared.session(for: $0) != nil },
         emitEvent: @escaping @MainActor (HookEvent) -> Void

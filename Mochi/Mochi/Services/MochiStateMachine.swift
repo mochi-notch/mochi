@@ -576,7 +576,10 @@ final class MochiStateMachine {
     /// Dismisses finished sessions that have been inactive too long; like any dismissed session, the next event brings one back.
     func retireLongSleepingSessions(now: Date = Date()) {
         guard let age = sleepRetirementAge() else { return }
-        let retired = sessionStore.sessions.values.filter { $0.hasBeenInactive(for: age, now: now) }
+        // A chat waiting for its subagents is still in use.
+        let retired = sessionStore.sessions.values.filter {
+            $0.hasBeenInactive(for: age, now: now) && sessionStore.subagentCount(for: $0) == 0
+        }
         for session in retired {
             dismissSession(matchingStableId: session.id)
         }

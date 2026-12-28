@@ -62,6 +62,22 @@ final class SleepRetirementTests: XCTestCase {
         XCTAssertNil(SessionStore.shared.session(for: session.sessionKey))
     }
 
+    func testChatWaitingForItsSubagentsIsNotRetired() {
+        let chat = makeSession(task: .idle)
+        let subagent = SessionStore.shared.process(HookEvent(
+            provider: .codex, rawSessionId: "retirement-subagent", transcriptPath: nil, cwd: "/tmp/app",
+            event: .userPromptSubmitted, status: "processing", interactive: true
+        ))
+        subagent.updateLineage(isSubagent: true, parentKey: chat.sessionKey)
+
+        MochiStateMachine.shared.retireLongSleepingSessions(now: chat.lastActivity.addingTimeInterval(Self.sixHours))
+        XCTAssertTrue(SessionStore.shared.session(for: chat.sessionKey) === chat)
+
+        SessionStore.shared.dismissSession(subagent.sessionKey)
+        MochiStateMachine.shared.retireLongSleepingSessions(now: chat.lastActivity.addingTimeInterval(Self.sixHours))
+        XCTAssertNil(SessionStore.shared.session(for: chat.sessionKey))
+    }
+
     func testLongSleepingSessionStaysWhenRetirementIsSetToNever() {
         MochiStateMachine.shared.sleepRetirementAge = { nil }
         let session = makeSession(task: .sleeping)
