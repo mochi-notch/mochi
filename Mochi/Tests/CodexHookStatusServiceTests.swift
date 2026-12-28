@@ -6,13 +6,13 @@ final class CodexHookStatusServiceTests: XCTestCase {
     private let command = "/Users/test/.codex/hooks/mochi-codex-hook.sh"
 
     func testInstalledAndEnabledHooksStillRequireTrust() throws {
-        let response = try response(trust: ["untrusted", "untrusted", "untrusted"])
+        let response = try response(trust: Array(repeating: "untrusted", count: 7))
         XCTAssertEqual(CodexHookStatusService.readiness(from: response, command: command), .needsApproval)
     }
 
     func testEveryHookMustBeApproved() throws {
-        for index in 0..<3 {
-            var trust = ["trusted", "trusted", "trusted"]
+        for index in 0..<7 {
+            var trust = Array(repeating: "trusted", count: 7)
             trust[index] = "untrusted"
             XCTAssertEqual(CodexHookStatusService.readiness(from: try response(trust: trust), command: command), .needsApproval)
         }
@@ -20,14 +20,14 @@ final class CodexHookStatusServiceTests: XCTestCase {
 
     func testModifiedDefinitionNeedsApprovalAgain() throws {
         XCTAssertEqual(
-            CodexHookStatusService.readiness(from: try response(trust: ["trusted", "modified", "trusted"]), command: command),
+            CodexHookStatusService.readiness(from: try response(trust: ["trusted", "modified"]), command: command),
             .needsApproval
         )
     }
 
     func testTrustedAndManagedHooksAreApproved() throws {
         XCTAssertEqual(
-            CodexHookStatusService.readiness(from: try response(trust: ["trusted", "managed", "trusted"]), command: command),
+            CodexHookStatusService.readiness(from: try response(trust: ["trusted", "managed"]), command: command),
             .approved
         )
     }
@@ -37,7 +37,13 @@ final class CodexHookStatusServiceTests: XCTestCase {
     }
 
     func testMissingHookIsNotApproved() throws {
-        XCTAssertEqual(CodexHookStatusService.readiness(from: try response(count: 2), command: command), .notRegistered)
+        for count in 0..<6 {
+            XCTAssertEqual(CodexHookStatusService.readiness(from: try response(count: count), command: command), .notRegistered)
+        }
+    }
+
+    func testOlderCodexWithoutTheInterruptHookCanBeApproved() throws {
+        XCTAssertEqual(CodexHookStatusService.readiness(from: try response(count: 6), command: command), .approved)
     }
 
     func testUnrelatedCommandWithSameFilenameDoesNotCount() throws {
@@ -49,7 +55,7 @@ final class CodexHookStatusServiceTests: XCTestCase {
 
     func testUnknownTrustAndUnsupportedProtocolRemainUnverified() throws {
         XCTAssertEqual(
-            CodexHookStatusService.readiness(from: try response(trust: ["trusted", "newStatus", "trusted"]), command: command),
+            CodexHookStatusService.readiness(from: try response(trust: ["trusted", "newStatus"]), command: command),
             .unverified
         )
         for json in ["not JSON", "{}", #"{"id":2,"error":{"code":-32601,"message":"Unknown method"}}"#] {
@@ -179,15 +185,15 @@ final class CodexHookStatusServiceTests: XCTestCase {
     }
 
     private func response(
-        trust: [String] = ["trusted", "trusted", "trusted"],
+        trust: [String] = [],
         enabled: Bool = true,
-        count: Int = 3,
+        count: Int = 7,
         warnings: [String] = [],
         errors: [[String: String]] = []
     ) throws -> Data {
-        let events = ["sessionStart", "userPromptSubmit", "stop"]
+        let events = ["sessionStart", "userPromptSubmit", "stop", "preToolUse", "permissionRequest", "postToolUse", "interrupt"]
         let hooks: [[String: Any]] = (0..<count).map {
-            ["eventName": events[$0], "command": command, "enabled": enabled, "trustStatus": trust[$0]]
+            ["eventName": events[$0], "command": command, "enabled": enabled, "trustStatus": trust.indices.contains($0) ? trust[$0] : "trusted"]
         }
         return try JSONSerialization.data(withJSONObject: [
             "id": 2,

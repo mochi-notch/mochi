@@ -24,7 +24,7 @@ struct CodexHookSetupView: View {
                         Text("Open Codex in Terminal")
                     }
                     setupStep(2) {
-                        Text("Run **/hooks** and approve all 3 Mochi hooks")
+                        Text("Run **/hooks** and approve all of Mochi’s hooks")
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     setupStep(3) {
@@ -94,7 +94,7 @@ struct CodexHookSetupView: View {
         case .disabled:
             return String(localized: "Codex reports that Mochi’s hooks are disabled. Review them in /hooks. If your organization manages hooks, your administrator may need to enable them.")
         case .notRegistered:
-            return String(localized: "Codex couldn’t find all three Mochi hooks. Turn the Codex toggle off and on to reinstall, then check again. If your organization restricts hooks, contact your administrator.")
+            return String(localized: "Codex couldn’t find all of Mochi’s hooks. Turn the Codex toggle off and on to reinstall, then check again. If your organization restricts hooks, contact your administrator.")
         case .unverified:
             return String(localized: "Couldn’t verify Codex approval. Your Codex version may not support this check. Review /hooks if available, then try a new chat.")
         }

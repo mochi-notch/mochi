@@ -3568,36 +3568,36 @@
         }
       }
     },
-    "Codex couldn’t find all three Mochi hooks. Turn the Codex toggle off and on to reinstall, then check again. If your organization restricts hooks, contact your administrator.": {
+    "Codex couldn’t find all of Mochi’s hooks. Turn the Codex toggle off and on to reinstall, then check again. If your organization restricts hooks, contact your administrator.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex が Mochi の 3 つのフックをすべて見つけられませんでした。Codex のトグルをオフにしてからオンにして再インストールし、再確認してください。組織によりフックが制限されている場合は、管理者にお問い合わせください。"
+            "value": "Codex が Mochi のフックをすべて見つけられませんでした。Codex のトグルをオフにしてからオンにして再インストールし、再確認してください。組織によりフックが制限されている場合は、管理者にお問い合わせください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex가 Mochi 후크 3개를 모두 찾지 못했습니다. Codex 토글을 끄고 다시 켜서 재설치한 후 다시 확인해 주세요. 조직에서 후크를 제한하는 경우 관리자에게 문의하세요."
+            "value": "Codex가 Mochi 후크를 모두 찾지 못했습니다. Codex 토글을 끄고 다시 켜서 재설치한 후 다시 확인해 주세요. 조직에서 후크를 제한하는 경우 관리자에게 문의하세요."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex không tìm thấy đủ cả ba hook của Mochi. Tắt rồi bật lại công tắc Codex để cài đặt lại, sau đó kiểm tra lại. Nếu tổ chức của bạn hạn chế hook, hãy liên hệ với quản trị viên."
+            "value": "Codex không tìm thấy đủ các hook của Mochi. Tắt rồi bật lại công tắc Codex để cài đặt lại, sau đó kiểm tra lại. Nếu tổ chức của bạn hạn chế hook, hãy liên hệ với quản trị viên."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 未能找到全部三个 Mochi 钩子。请关闭并重新打开 Codex 开关以重新安装，然后再次检查。如果你的组织限制使用钩子，请联系管理员。"
+            "value": "Codex 未能找到全部 Mochi 钩子。请关闭并重新打开 Codex 开关以重新安装，然后再次检查。如果你的组织限制使用钩子，请联系管理员。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 找不到全部三個 Mochi 鉤子。請關閉再開啟 Codex 開關以重新安裝，然後再次檢查。如果你的組織限制使用鉤子，請聯絡管理員。"
+            "value": "Codex 找不到全部 Mochi 鉤子。請關閉再開啟 Codex 開關以重新安裝，然後再次檢查。如果你的組織限制使用鉤子，請聯絡管理員。"
           }
         }
       }
@@ -11464,36 +11464,36 @@
         }
       }
     },
-    "Run **/hooks** and approve all 3 Mochi hooks": {
+    "Run **/hooks** and approve all of Mochi’s hooks": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "**/hooks** を実行し、Mochi の 3 つのフックをすべて承認してください"
+            "value": "**/hooks** を実行し、Mochi のフックをすべて承認してください"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "**/hooks**를 실행하고 Mochi 훅 3개를 모두 승인하세요"
+            "value": "**/hooks**를 실행하고 Mochi 훅을 모두 승인하세요"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạy **/hooks** và phê duyệt cả 3 hook của Mochi"
+            "value": "Chạy **/hooks** và phê duyệt tất cả hook của Mochi"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "运行 **/hooks** 并批准全部 3 个 Mochi 钩子"
+            "value": "运行 **/hooks** 并批准全部 Mochi 钩子"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "執行 **/hooks** 並核准全部 3 個 Mochi 掛鉤"
+            "value": "執行 **/hooks** 並核准全部 Mochi 掛鉤"
           }
         }
       }

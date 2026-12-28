@@ -70,10 +70,12 @@ nonisolated enum CodexHookStatusService {
               let warnings = entry["warnings"] as? [String], warnings.isEmpty,
               let hooks = entry["hooks"] as? [[String: Any]] else { return .unverified }
 
-        let expectedEvents: Set<String> = ["sessionStart", "userPromptSubmit", "stop"]
-        let mochiHooks = hooks.filter { ($0["command"] as? String) == command }
-        let relevant = mochiHooks.filter { expectedEvents.contains($0["eventName"] as? String ?? "") }
-        guard Set(relevant.compactMap { $0["eventName"] as? String }) == expectedEvents else {
+        // Every hook `CodexHookInstaller` adds except "interrupt", which older Codex versions don't list.
+        let expectedEvents: Set<String> = [
+            "sessionStart", "userPromptSubmit", "preToolUse", "permissionRequest", "postToolUse", "stop",
+        ]
+        let relevant = hooks.filter { ($0["command"] as? String) == command }
+        guard expectedEvents.isSubset(of: relevant.compactMap { $0["eventName"] as? String }) else {
             return .notRegistered
         }
         if relevant.contains(where: { ($0["enabled"] as? Bool) == false }) { return .disabled }
