@@ -138,19 +138,25 @@ enum ProviderVisibility {
     private static var availability: [AgentProvider: Bool] = [:]
     /// Claude's last answer, shown again while a new one is on its way.
     private static var lastClaudeAnswer: Bool?
+    private static var claudeCheckFailed = false
     private(set) static var pendingClaudeCheck: Task<Void, Never>?
     /// Views read this so they redraw when that answer arrives.
     private static let claudeAnswers = Answers()
 
     static func isShown(
         _ provider: AgentProvider,
-        isEnabled: (AgentProvider) -> Bool = { AppSettings.areHooksEnabled(for: $0) }
+        isEnabled: (AgentProvider) -> Bool = { AppSettings.areHooksEnabled(for: $0) },
+        hasKnownAccount: () -> Bool = {
+            ClaudeAccountStore.accountDirectoriesWithMochi().contains { FileManager.default.fileExists(atPath: $0.path) }
+        }
     ) -> Bool {
         guard isEnabled(provider) else { return false }
         if let cached = availability[provider] { return cached }
         if provider == .claude {
             _ = claudeAnswers.count
-            if ClaudeConfigDirectoryResolver.knownResolution == nil { return claudeWhileResolving() }
+            if ClaudeConfigDirectoryResolver.knownResolution == nil {
+                return claudeWhileResolving(hasKnownAccount: hasKnownAccount)
+            }
         }
         let available = IntegrationCoordinator.shared.installStatus(for: provider) != .providerUnavailable
         availability[provider] = available
@@ -161,33 +167,33 @@ enum ProviderVisibility {
     /// Call after Settings changes, so a newly installed agent is noticed.
     static func refresh() {
         availability.removeAll()
+        claudeCheckFailed = false
     }
 
     static func forgetForTesting() {
-        availability.removeAll()
+        refresh()
         lastClaudeAnswer = nil
         pendingClaudeCheck = nil
     }
 
     /// Looks for Claude's folder off the main thread, since that can mean waiting on a login shell.
-    private static func claudeWhileResolving() -> Bool {
-        if pendingClaudeCheck == nil {
+    private static func claudeWhileResolving(hasKnownAccount: () -> Bool) -> Bool {
+        if pendingClaudeCheck == nil, !claudeCheckFailed {
             pendingClaudeCheck = Task {
                 let resolution = await ClaudeConfigDirectoryResolver.resolveOffMain()
+                pendingClaudeCheck = nil
+                // Don't cache a guessed directory or keep retrying on every redraw.
+                guard resolution.shouldCache else {
+                    claudeCheckFailed = true
+                    return
+                }
                 let available = HookInstaller.isClaudeAvailable(resolution: resolution)
                 availability[.claude] = available
                 lastClaudeAnswer = available
-                pendingClaudeCheck = nil
                 claudeAnswers.count += 1
             }
         }
-        if let lastClaudeAnswer { return lastClaudeAnswer }
-        // Only for what to draw until then, so it is not remembered.
-        return HookInstaller.isClaudeAvailable(resolution: ClaudeConfigDirectoryResolution(
-            path: ClaudeConfigDirectoryResolver.resolveWithoutProbing().path,
-            source: .fallback,
-            shouldCache: false
-        ))
+        return lastClaudeAnswer ?? hasKnownAccount()
     }
 
     @Observable final class Answers {

@@ -85,6 +85,31 @@ final class ClaudeCLIResolverTests: XCTestCase {
         XCTAssertEqual(probes.total, 1)
     }
 
+    func testProviderVisibilityUsesOnlyKnownAccountsUntilTheShellAnswers() async {
+        ProviderVisibility.forgetForTesting()
+        defer { ProviderVisibility.forgetForTesting() }
+        ClaudeConfigDirectoryResolver.testHooks = .init(
+            environment: { [:] }, isExecutableFile: { _ in false }, runProcess: { _, _, _ in nil }
+        )
+        func shown(knownAccount: Bool) -> Bool {
+            ProviderVisibility.isShown(.claude, isEnabled: { _ in true }, hasKnownAccount: { knownAccount })
+        }
+        XCTAssertFalse(shown(knownAccount: false))
+        XCTAssertTrue(shown(knownAccount: true))
+        await ProviderVisibility.pendingClaudeCheck?.value
+        XCTAssertNil(ClaudeConfigDirectoryResolver.knownResolution)
+        XCTAssertFalse(shown(knownAccount: false))
+        XCTAssertTrue(shown(knownAccount: true))
+        XCTAssertNil(ProviderVisibility.pendingClaudeCheck, "a redraw must not start a retry loop")
+
+        let path = FileManager.default.temporaryDirectory.path
+        ClaudeConfigDirectoryResolver.testHooks = .init(
+            environment: { ["CLAUDE_CONFIG_DIR": path] },
+            isExecutableFile: { _ in false }, runProcess: { _, _, _ in nil }
+        )
+        XCTAssertTrue(shown(knownAccount: false), "a failed probe must not cache absence")
+    }
+
     func testClaudeConfigDirectoryResolverUsesProcessEnvironment() {
         ClaudeConfigDirectoryResolver.testHooks = .init(
             environment: { ["CLAUDE_CONFIG_DIR": "/tmp/claude-config"] },
