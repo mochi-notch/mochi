@@ -487,8 +487,14 @@ final class MusicService: ObservableObject {
             guard let self else { return }
             let output = await self.executeScript(Self.appleMusicArtworkScript)
             guard !Task.isCancelled, self.track?.id == trackID else { return }
-            guard let output, let data = Self.decodeAppleScriptData(output) else { return self.showNoArtwork() }
-            await self.showArtwork(data)
+            let cover = await Task.detached(priority: .utility) { () -> (NSImage, WaveformPalette?)? in
+                guard let output, let data = Self.decodeAppleScriptData(output),
+                      let image = NSImage(data: data) else { return nil }
+                return (image, AlbumColorPicker.palette(fromImageData: data))
+            }.value
+            guard !Task.isCancelled, self.track?.id == trackID else { return }
+            guard let (image, palette) = cover else { return self.showNoArtwork() }
+            self.showArtwork(image, palette: palette)
         }
     }
 
@@ -496,6 +502,10 @@ final class MusicService: ObservableObject {
         guard let image = NSImage(data: data) else { return showNoArtwork() }
         let palette = await Task.detached(priority: .utility) { AlbumColorPicker.palette(fromImageData: data) }.value
         guard !Task.isCancelled else { return }
+        showArtwork(image, palette: palette)
+    }
+
+    private func showArtwork(_ image: NSImage, palette: WaveformPalette?) {
         artwork = image
         self.palette = palette ?? .fallback
     }
@@ -679,9 +689,8 @@ final class MusicService: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix("«data "), trimmed.hasSuffix("»") else { return nil }
         let body = trimmed.dropFirst("«data ".count).dropLast()
-        guard body.count > 4 else { return nil }
         let hex = Array(body.dropFirst(4).utf8)
-        guard hex.count.isMultiple(of: 2) else { return nil }
+        guard !hex.isEmpty, hex.count.isMultiple(of: 2) else { return nil }
         func nibble(_ byte: UInt8) -> UInt8? {
             switch byte {
             case 48...57: byte - 48

@@ -99,7 +99,7 @@ final class AlbumColorPickerTests: XCTestCase {
 
         await service.refresh(.appleMusic)
         for _ in 0..<300 where service.artwork == nil { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertNotNil(service.artwork)
+        XCTAssertEqual(service.artwork?.size, NSSize(width: 200, height: 200))
         XCTAssertNotEqual(service.palette, .fallback)
 
         await song.next()
