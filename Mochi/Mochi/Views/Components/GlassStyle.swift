@@ -28,12 +28,36 @@ struct BehindWindowBlur: NSViewRepresentable {
     }
 }
 
+/// The notch outline below its top corners: straight sides, moved in by the width of those corners.
+struct GlassOutline: Equatable {
+    var inset: CGFloat = 0
+    var bottomRadius: CGFloat = 0
+    /// Stretches the glass past the panel's edges, at once when set and easing back when cleared, for a
+    /// clip shape that doesn't move in step with the glass. Otherwise a gap would show along the sides.
+    var overscans = false
+
+    /// `NotchShape` corners are quadratic curves. A circle this much smaller stays within
+    /// a third of a point of them.
+    static let circleRatio: CGFloat = 20.5 / 24
+    static let overscan = CGSize(width: 1.3, height: 1.15)
+
+    init() {}
+
+    init(topCornerRadius: CGFloat, bottomCornerRadius: CGFloat, overscans: Bool = false) {
+        inset = topCornerRadius
+        bottomRadius = bottomCornerRadius * Self.circleRatio
+        self.overscans = overscans
+    }
+}
+
 /// The expanded panel's dark liquid glass: solid black across the camera row so the
 /// notch still reads as one shape, then frosted, see-through glass below it.
 struct ExpandedGlassBackground: View {
     let solidHeight: CGFloat
-    /// The panel's outline, so the glass's own rim and highlights follow the notch instead of being clipped off.
+    /// The panel's outline.
     var shape: AnyShape = AnyShape(Rectangle())
+    /// The same outline as a plain rounded rectangle, so the glass's own rim and highlights follow the notch.
+    var outline = GlassOutline()
     /// 0 is solid black, 1 is the full frosted glass.
     var strength: Double = 1
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -72,8 +96,18 @@ struct ExpandedGlassBackground: View {
         ZStack {
             shape.fill(Color.black.opacity(Self.clickCatcherOpacity))
             if glass > 0.01 {
+                // macOS redraws glass with a custom path as full-size bitmaps for every frame the panel
+                // changes size, over 100 MB per opening. It draws a rounded rectangle on the GPU instead.
                 Color.clear
-                    .glassEffect(.regular.tint(.black.opacity(tint)), in: shape)
+                    .glassEffect(.regular.tint(.black.opacity(tint)), in: UnevenRoundedRectangle(
+                        bottomLeadingRadius: outline.bottomRadius,
+                        bottomTrailingRadius: outline.bottomRadius,
+                        style: .circular
+                    ))
+                    .padding(.horizontal, outline.inset)
+                    .transaction { if outline.overscans { $0.animation = nil } } body: {
+                        $0.scaleEffect(outline.overscans ? GlassOutline.overscan : CGSize(width: 1, height: 1), anchor: .top)
+                    }
             } else {
                 shape.fill(Color.black)
             }

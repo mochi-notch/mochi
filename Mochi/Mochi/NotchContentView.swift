@@ -422,6 +422,18 @@ struct NotchContentView: View {
         ))
     }
 
+    /// The system notch curve can't animate, so the clip shape switches to it as soon as the panel starts closing.
+    private var glassOutline: GlassOutline {
+        guard panelManager.systemNotchPath != nil else {
+            return GlassOutline(topCornerRadius: topCornerRadius, bottomCornerRadius: bottomCornerRadius)
+        }
+        return GlassOutline(
+            topCornerRadius: cornerRadiusInsets.opened.top,
+            bottomCornerRadius: cornerRadiusInsets.opened.bottom,
+            overscans: !isExpanded
+        )
+    }
+
     private var grassHeight: CGFloat {
         let contentHeight = NotchConstants.expandedContentHeight(notchHeight: notchSize.height)
         return (contentHeight * 0.3 + notchSize.height) * panelManager.panelScale
@@ -713,7 +725,12 @@ struct NotchContentView: View {
         .padding(.bottom, isExpanded ? 12 : collapsedHoverBottomInset)
         .background {
             ZStack(alignment: .top) {
-                ExpandedGlassBackground(solidHeight: notchSize.height * panelScale, shape: notchClipShape, strength: glassStrength)
+                ExpandedGlassBackground(
+                    solidHeight: notchSize.height * panelScale,
+                    shape: notchClipShape,
+                    outline: glassOutline,
+                    strength: glassStrength
+                )
                     .opacity(isExpanded ? 1 : 0)
                 Color.black
                     .opacity(isExpanded ? 0 : 1)
