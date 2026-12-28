@@ -160,7 +160,7 @@ final class CodexModelPricingTests: XCTestCase {
         let solPricing = catalog.pricing(model: "gpt-5.6-sol")
         XCTAssertEqual(solPricing?.inputPerToken ?? 0, 7.0 / 1_000_000, accuracy: 1e-15)
         XCTAssertEqual(solPricing?.outputPerToken ?? 0, 42.0 / 1_000_000, accuracy: 1e-15)
-        XCTAssertEqual(solPricing?.cacheReadPerToken ?? -1, 0, accuracy: 1e-15)
+        XCTAssertEqual(solPricing?.cacheReadPerToken ?? -1, 7.0 / 1_000_000, accuracy: 1e-15)
         XCTAssertEqual(solPricing?.cacheCreationPerToken ?? -1, 0, accuracy: 1e-15)
     }
 
@@ -244,6 +244,24 @@ final class CodexModelPricingTests: XCTestCase {
         XCTAssertEqual(solPricing?.thresholdTokens, 272_000)
         XCTAssertEqual(solPricing?.inputPerTokenAboveThreshold ?? 0, 14.0 / 1_000_000, accuracy: 1e-15)
         XCTAssertEqual(solPricing?.cacheCreationPerTokenAboveThreshold ?? -1, 0, accuracy: 1e-15)
+    }
+
+    func testRefreshBillsCachedInputLikeOtherInputWhenItHasNoPrice() throws {
+        let json = Data("""
+        { "openai": { "models": {
+            "gpt-5.6-sol": { "cost": { "input": 7.0, "output": 42.0, "cache_read": 0.7 } },
+            "gpt-5.5-pro": { "cost": {
+                "input": 30.0, "output": 180.0,
+                "tiers": [{ "input": 60.0, "output": 270.0, "tier": { "type": "context", "size": 272000 } }]
+            } }
+        } } }
+        """.utf8)
+        let catalog = PricingCatalog(config: .codex, fallbackBundle: .main)
+        XCTAssertTrue(catalog.processNetworkData(json))
+        let pro = try XCTUnwrap(catalog.pricing(model: "gpt-5.5-pro"))
+        XCTAssertEqual(pro.cacheReadPerToken, 30.0 / 1_000_000, accuracy: 1e-15)
+        XCTAssertEqual(pro.cacheReadPerTokenAboveThreshold ?? 0, 60.0 / 1_000_000, accuracy: 1e-15)
+        XCTAssertEqual(catalog.pricing(model: "gpt-5.6-sol")?.cacheReadPerToken ?? 0, 0.7 / 1_000_000, accuracy: 1e-15)
     }
 
     func testCodexFallbackPricesGpt56Family() {

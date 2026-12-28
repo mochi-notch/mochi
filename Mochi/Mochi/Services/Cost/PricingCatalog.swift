@@ -143,17 +143,18 @@ nonisolated final class PricingCatalog: ClaudePricingProviding, @unchecked Senda
             let firstTier = cost.tiers?.first(where: { $0.tier?.type == "context" })
             let thresholdTokens = firstTier?.tier?.size
 
+            // Without its own price, cached input costs the same as other input, as for the GPT pro models.
             updated[key] = ClaudeModelPricing(
                 inputPerToken: cost.input / perMillion,
                 outputPerToken: cost.output / perMillion,
                 cacheCreationPerToken: (cost.cache_write ?? 0) / perMillion,
-                cacheReadPerToken: (cost.cache_read ?? 0) / perMillion,
+                cacheReadPerToken: (cost.cache_read ?? cost.input) / perMillion,
                 cacheCreation1hPerToken: nil,
                 thresholdTokens: thresholdTokens,
                 inputPerTokenAboveThreshold: firstTier.map { $0.input / perMillion },
                 outputPerTokenAboveThreshold: firstTier.map { $0.output / perMillion },
                 cacheCreationPerTokenAboveThreshold: firstTier.map { ($0.cache_write ?? 0) / perMillion },
-                cacheReadPerTokenAboveThreshold: firstTier.map { ($0.cache_read ?? 0) / perMillion })
+                cacheReadPerTokenAboveThreshold: firstTier.map { ($0.cache_read ?? $0.input) / perMillion })
         }
 
         guard Self.isPlausibleRefresh(updated, anchors: config.plausibilityAnchors) else { return .failed }
