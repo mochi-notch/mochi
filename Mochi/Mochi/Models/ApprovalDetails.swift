@@ -30,7 +30,8 @@ nonisolated enum ApprovalDetails {
         }
 
         guard !sections.isEmpty else { return revealingHiddenCharacters(json(input) ?? fallback) }
-        let rest = input.filter { !($0.value is NSNull) }.sorted { $0.key < $1.key }
+        // An explicit null can clear something, so it's shown too.
+        let rest = input.sorted { $0.key < $1.key }
             .map { "\($0.key): \(($0.value as? String) ?? json($0.value) ?? String(describing: $0.value))" }
         if !rest.isEmpty { sections.append(rest.joined(separator: "\n")) }
         return revealingHiddenCharacters(sections.joined(separator: "\n\n"))

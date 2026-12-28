@@ -38,6 +38,13 @@ final class ApprovalDetailsTests: XCTestCase {
         XCTAssertEqual(edits, "/a\n\nedits: [{\"new_string\":\"y\",\"old_string\":\"x\"}]")
     }
 
+    func testAFieldSetToNullIsShown() {
+        let text = ApprovalDetails.requestText(
+            toolInput: input(["url": "https://example.com/item", "owner": NSNull()]), fallback: ""
+        )
+        XCTAssertEqual(text, "https://example.com/item\n\nowner: null")
+    }
+
     func testADescriptionThatIsRealInputIsShown() {
         let text = ApprovalDetails.requestText(
             toolInput: input(["url": "https://example.com", "description": "post this"]), fallback: ""
