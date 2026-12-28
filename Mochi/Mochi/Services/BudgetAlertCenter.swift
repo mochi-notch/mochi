@@ -82,9 +82,8 @@ final class BudgetAlertCenter: ObservableObject {
                 claudeWeekly: claude.isWeeklyUsageHeldOver ? nil : claude.currentWeeklyUsage,
                 codexFiveHour: codex.isUsageStale ? nil : codex.currentUsage,
                 codexWeekly: codex.isUsageStale ? nil : codex.currentWeeklyUsage,
-                // After midnight a report still ends on the day before until its next scan.
-                todaySpendUSD: [CostHistoryStore.shared, .sharedCodex, .sharedGemini]
-                    .reduce(0) { $0 + ($1.report?.costUSD(on: now, calendar: $1.calendar) ?? 0) },
+                todaySpendUSD: todaySpend(
+                    now: now, claude: ClaudeCostStores.shared, other: [.sharedCodex, .sharedGemini]),
                 day: BudgetAlertCenter.dayString(now),
                 codexAccountName: codexAccounts.showsAccountNames
                     ? codexAccounts.accounts.first(where: \.isDefault)?.name : nil,
@@ -98,6 +97,14 @@ final class BudgetAlertCenter: ObservableObject {
                     )
                 }
             )
+        }
+        static func todaySpend(now: Date, claude: ClaudeCostStores, other: [CostHistoryStore]) -> Double {
+            (claude.activeStores + other).reduce(into: ModelTokenTotals()) { total, store in
+                let day = DailyCostReport.dayKey(now, calendar: store.calendar)
+                if let models = store.buckets[day] {
+                    for model in models.values { total += model }
+                }
+            }.costUSD
         }
     }
 

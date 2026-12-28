@@ -8,24 +8,30 @@ final class ClaudeCostStores {
 
     private let sharedStore: CostHistoryStore
     private let sharedStoreKey: String
-    private let makeStore: @MainActor (ClaudeAccount) -> CostHistoryStore
+    private let sharedStoreDirectory: URL
+    private let makeStore: @MainActor (ClaudeAccount, URL) -> CostHistoryStore
     /// Stores stay after their account is switched off, so switching it back on can't start a second
     /// scan of the same cache file while the first is still running.
-    private var stores: [String: CostHistoryStore] = [:]
+    private var storesByProjects: [String: CostHistoryStore] = [:]
+    private var activeProjects: Set<String> = []
     private var accountKeysWithMochi: Set<String> = []
+    private var storesByAccount: [String: CostHistoryStore] = [:]
 
     init(
         sharedStore: CostHistoryStore = .shared,
         sharedStoreDirectory: URL = CostHistoryStore.sharedClaudeDirectory,
-        makeStore: @escaping @MainActor (ClaudeAccount) -> CostHistoryStore = { account in
-            CostHistoryStore.claudeAccountStore(
-                projectsRoot: account.directory.appendingPathComponent("projects", isDirectory: true),
-                cacheFile: "claude-\(ClaudeAccountStore.storageSuffix(for: account.key)).json"
+        makeStore: @escaping @MainActor (ClaudeAccount, URL) -> CostHistoryStore = { account, projects in
+            let usualPath = account.directory.appendingPathComponent("projects", isDirectory: true).path
+            let cacheKey = projects.path == usualPath ? account.key : projects.path
+            return CostHistoryStore.claudeAccountStore(
+                projectsRoot: projects,
+                cacheFile: "claude-\(ClaudeAccountStore.storageSuffix(for: cacheKey)).json"
             )
         }
     ) {
         self.sharedStore = sharedStore
         self.sharedStoreKey = ClaudeAccountStore.key(for: sharedStoreDirectory)
+        self.sharedStoreDirectory = sharedStoreDirectory
         self.makeStore = makeStore
     }
 
@@ -36,22 +42,46 @@ final class ClaudeCostStores {
         accountKeysWithMochi.subtracting([sharedStoreKey])
     }
 
-    /// Nil for an account that isn't running mochi.
+    /// Mirrors the usage view's default fallback before there are enabled accounts.
+    var activeStores: [CostHistoryStore] {
+        accountKeysWithMochi.isEmpty ? [sharedStore] : Array(storesByAccount.values)
+    }
+
+    /// One account represents each projects folder in totals and account breakdowns.
     func store(for account: ClaudeAccount) -> CostHistoryStore? {
-        guard accountKeysWithMochi.contains(account.key) else { return nil }
-        return account.key == sharedStoreKey ? sharedStore : stores[account.key]
+        storesByAccount[account.key]
     }
 
     func sync(with accounts: [ClaudeAccount]) {
-        let wanted = Dictionary(accounts.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-        for key in accountKeysWithMochi where wanted[key] == nil {
-            stores[key]?.stop()
+        let sharedProjectsKey = Self.projectsRoot(in: sharedStoreDirectory).path
+        var wanted = Set<String>()
+        var projects = Set<String>()
+        var byAccount: [String: CostHistoryStore] = [:]
+        // Keep the usual account as the representative if another account shares its logs.
+        let ordered = accounts.filter { $0.key == sharedStoreKey } + accounts.filter { $0.key != sharedStoreKey }
+        for account in ordered where account.isMochiEnabled && wanted.insert(account.key).inserted {
+            let root = Self.projectsRoot(in: account.directory)
+            guard projects.insert(root.path).inserted else { continue }
+            if root.path == sharedProjectsKey {
+                byAccount[account.key] = sharedStore
+            } else {
+                let store = storesByProjects[root.path] ?? makeStore(account, root)
+                storesByProjects[root.path] = store
+                byAccount[account.key] = store
+                store.start()
+            }
         }
-        accountKeysWithMochi = Set(wanted.keys)
-        for (key, account) in wanted where key != sharedStoreKey {
-            let store = stores[key] ?? makeStore(account)
-            stores[key] = store
-            store.start()
+
+        for path in activeProjects.subtracting(projects) {
+            storesByProjects[path]?.stop()
         }
+        accountKeysWithMochi = wanted
+        activeProjects = projects
+        storesByAccount = byAccount
+    }
+
+    private static func projectsRoot(in directory: URL) -> URL {
+        let path = ClaudeAccountStore.key(for: directory.appendingPathComponent("projects", isDirectory: true))
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 }

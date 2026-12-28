@@ -22,7 +22,7 @@ final class ClaudeCostStoresTests: XCTestCase {
 
     private func makeStores() -> ClaudeCostStores {
         sharedStore = CostHistoryStore { _ in [:] }
-        return ClaudeCostStores(sharedStore: sharedStore, sharedStoreDirectory: Self.sharedFolder) { [unowned self] account in
+        return ClaudeCostStores(sharedStore: sharedStore, sharedStoreDirectory: Self.sharedFolder) { [unowned self] account, _ in
             createdKeys.append(account.key)
             return CostHistoryStore { _ in [:] }
         }
@@ -69,6 +69,60 @@ final class ClaudeCostStoresTests: XCTestCase {
         stores.sync(with: [Self.work])
 
         XCTAssertNil(stores.store(for: Self.personal))
+    }
+
+    func testBudgetIncludesEnabledAccountsOnlyAndCountsSharedProjectsOnce() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func makeAccount(_ name: String, enabled: Bool = true) throws -> ClaudeAccount {
+            let directory = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return ClaudeAccount(key: ClaudeAccountStore.key(for: directory), directory: directory, isDefault: name == "default",
+                                 name: name, color: .orange, isMochiEnabled: enabled)
+        }
+        let primary = try makeAccount("default")
+        let work = try makeAccount("work")
+        let alias = try makeAccount("alias")
+        let disabled = try makeAccount("disabled", enabled: false)
+        let projects = primary.directory.appendingPathComponent("projects")
+        try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: alias.directory.appendingPathComponent("projects"),
+                                                   withDestinationURL: projects)
+
+        func cost(_ dollars: Int) -> CostHistoryStore {
+            CostHistoryStore { now in
+                let day = DailyCostReport.dayKey(now, calendar: .current)
+                return [day: ["claude-opus-4": ModelTokenTotals(costNanos: dollars * 1_000_000_000)]]
+            }
+        }
+        let standard = cost(3)
+        let workCost = cost(8)
+        await standard.refresh()
+        await workCost.refresh()
+        let stores = ClaudeCostStores(sharedStore: standard, sharedStoreDirectory: primary.directory) { account, _ in
+            XCTAssertEqual(account.key, work.key)
+            return workCost
+        }
+        defer { workCost.stop() }
+        stores.sync(with: [alias, primary, work, work, disabled])
+
+        let spend = BudgetAlertCenter.Snapshot.todaySpend(now: Date(), claude: stores, other: [])
+        XCTAssertEqual(spend, 11)
+        XCTAssertTrue(stores.store(for: primary) === standard)
+        XCTAssertNil(stores.store(for: alias))
+        XCTAssertNil(stores.store(for: disabled))
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "ClaudeDailyBudget-\(UUID().uuidString)"))
+        defaults.set(10, forKey: MochiPreferences.dailyBudgetUSDKey)
+        let center = BudgetAlertCenter(defaults: defaults)
+        center.check(.init(todaySpendUSD: spend, day: BudgetAlertCenter.dayString(Date())))
+        XCTAssertEqual(center.alert?.kind, .spend(budgetUSD: 10))
+
+        stores.sync(with: [work])
+        XCTAssertEqual(BudgetAlertCenter.Snapshot.todaySpend(now: Date(), claude: stores, other: []), 8)
+
+        stores.sync(with: [])
+        XCTAssertEqual(BudgetAlertCenter.Snapshot.todaySpend(now: Date(), claude: stores, other: []), 3)
     }
 
     func testSwitchingAnAccountBackOnReusesItsStore() {
