@@ -55,19 +55,14 @@ private struct ShimmeringText: View {
     let color: Color
     let isEnabled: Bool
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.allowsLoopingMotion) private var allowsLoopingMotion
     @State private var isSweeping = false
 
     private let duration: TimeInterval = 2.5
     private let pauseBetweenSweepsNanoseconds: UInt64 = 1_000_000_000
     private let frameDelayNanoseconds: UInt64 = 16_000_000
 
-    private var shimmerActive: Bool { isEnabled && !reduceMotion }
-
-    private struct ShimmerStateKey: Hashable {
-        let isEnabled: Bool
-        let reduceMotion: Bool
-    }
+    private var shimmerActive: Bool { isEnabled && allowsLoopingMotion }
 
     var body: some View {
         Text(text)
@@ -83,7 +78,7 @@ private struct ShimmeringText: View {
                         )
                 }
             }
-            .task(id: ShimmerStateKey(isEnabled: isEnabled, reduceMotion: reduceMotion)) {
+            .task(id: shimmerActive) {
                 isSweeping = false
                 guard shimmerActive else { return }
                 await runShimmerLoop()

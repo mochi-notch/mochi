@@ -117,6 +117,8 @@ private struct AnimationPausedKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    var allowsLoopingMotion: Bool { !isAnimationPaused && !accessibilityReduceMotion }
+
     /// True while looping animations should hold still because nobody can see them.
     var isAnimationPaused: Bool {
         get { self[AnimationPausedKey.self] }

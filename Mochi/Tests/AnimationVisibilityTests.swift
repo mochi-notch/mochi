@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Mochi
 
@@ -87,6 +88,15 @@ final class AnimationVisibilityTests: XCTestCase {
         workspaceNotificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
         visibility.isHiddenForFullScreen = false
         XCTAssertTrue(visibility.isPaused)
+    }
+
+    func testApprovalGlowAndShimmerResumeOnlyWhenVisible() {
+        var values = EnvironmentValues()
+        XCTAssertTrue(values.allowsLoopingMotion)
+        values.isAnimationPaused = true
+        XCTAssertFalse(values.allowsLoopingMotion)
+        values.isAnimationPaused = false
+        XCTAssertTrue(values.allowsLoopingMotion)
     }
 
     func testPanelBecomingVisibleResumesAnimations() {

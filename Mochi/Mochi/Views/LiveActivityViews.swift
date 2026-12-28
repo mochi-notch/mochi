@@ -8,13 +8,10 @@ struct ApprovalWingView: View {
     let isPermission: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var arrived = false
-    @State private var glow = false
+    @State private var arrivalComplete = false
+    @Environment(\.allowsLoopingMotion) private var allowsLoopingMotion
 
-    /// Reduce Motion gets a static glow that still reads as "needs you".
-    private var glowOpacity: Double { reduceMotion ? 0.35 : (glow ? 0.55 : 0.15) }
-    private var glowRadius: CGFloat { reduceMotion ? 4 : (glow ? 6 : 2) }
-
-    var body: some View {
+    private var badge: some View {
         // Size stays 9: the wing width is a fixed constant (liveWingWidth) that "Allow?" at 10 would crowd.
         Text(isPermission ? "Allow?" : "Reply?")
             .font(.system(size: 9, weight: .bold))
@@ -22,22 +19,47 @@ struct ApprovalWingView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Capsule().fill(provider.accentColor))
-            .shadow(color: provider.accentColor.opacity(glowOpacity), radius: glowRadius)
-            .scaleEffect(reduceMotion || arrived ? 1 : 0.6)
-            .opacity(arrived ? 1 : 0)
-            .fixedSize()
-            .onAppear {
-                if reduceMotion {
-                    withAnimation(.easeOut(duration: 0.15)) { arrived = true }
-                } else {
-                    withAnimation(MochiMotion.attention, completionCriteria: .logicallyComplete) {
-                        arrived = true
-                    } completion: {
-                        withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { glow = true }
-                    }
+    }
+
+    var body: some View {
+        Group {
+            if allowsLoopingMotion && arrivalComplete {
+                badge.modifier(ApprovalGlow(color: provider.accentColor))
+            } else {
+                badge.shadow(color: provider.accentColor.opacity(allowsLoopingMotion ? 0.15 : 0.35),
+                             radius: allowsLoopingMotion ? 2 : 4)
+            }
+        }
+        .scaleEffect(reduceMotion || arrived ? 1 : 0.6)
+        .opacity(arrived ? 1 : 0)
+        .fixedSize()
+        .onAppear {
+            if reduceMotion {
+                withAnimation(.easeOut(duration: 0.15)) { arrived = true }
+                arrivalComplete = true
+            } else {
+                withAnimation(MochiMotion.attention, completionCriteria: .logicallyComplete) {
+                    arrived = true
+                } completion: {
+                    arrivalComplete = true
                 }
             }
-            .accessibilityLabel(Text("\(provider.displayName) needs your answer"))
+        }
+        .accessibilityLabel(Text("\(provider.displayName) needs your answer"))
+    }
+}
+
+/// Removing the modifier also removes the repeating animation, even mid-pulse.
+private struct ApprovalGlow: ViewModifier {
+    let color: Color
+    @State private var glow = false
+
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: color.opacity(glow ? 0.55 : 0.15), radius: glow ? 6 : 2)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { glow = true }
+            }
     }
 }
 
