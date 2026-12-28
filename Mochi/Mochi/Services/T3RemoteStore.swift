@@ -42,7 +42,7 @@ final class T3RemoteStore {
     private static let renewBefore: TimeInterval = 10 * 60
 
     @ObservationIgnored private let client: T3RemoteClient
-    @ObservationIgnored private let loadServers: @Sendable () -> String?
+    @ObservationIgnored private let loadServers: @Sendable (_ allowInteraction: Bool) throws -> String?
     @ObservationIgnored private let saveServers: @Sendable (String?) -> Bool
     @ObservationIgnored private let readLinkedEnvironments: @Sendable () -> [T3LinkedEnvironment]
     @ObservationIgnored private let now: @MainActor () -> Date
@@ -57,7 +57,9 @@ final class T3RemoteStore {
 
     init(
         client: T3RemoteClient = T3RemoteClient(),
-        loadServers: @escaping @Sendable () -> String? = { KeychainManager.t3RemoteServers() },
+        loadServers: @escaping @Sendable (_ allowInteraction: Bool) throws -> String? = {
+            try KeychainManager.t3RemoteServers(allowInteraction: $0)
+        },
         saveServers: @escaping @Sendable (String?) -> Bool = { KeychainManager.setT3RemoteServers($0) },
         readLinkedEnvironments: @escaping @Sendable () -> [T3LinkedEnvironment] = { T3LinkedEnvironmentReader.read() },
         now: @escaping @MainActor () -> Date = Date.init,
@@ -74,17 +76,34 @@ final class T3RemoteStore {
     func start() {
         guard !isStarted else { return }
         isStarted = true
-        loadIfNeeded()
+        // Servers that need permission to be read look missing here, so only found ones settle it.
+        if !hasLoaded, let stored = try? loadServers(false) { use(stored) }
+    }
+
+    /// Connecting saves the whole list, so the servers saved earlier have to be read first, asking if needed.
+    private func loadBeforeConnecting() async throws {
+        guard !hasLoaded else { return }
+        let load = loadServers
+        do {
+            let stored = try await Task.detached { try load(true) }.value
+            if !hasLoaded { use(stored) }
+        } catch {
+            throw T3RemoteError.savedServersUnreadable
+        }
+    }
+
+    private func use(_ stored: String?) {
+        hasLoaded = true
+        guard let stored else { return }
+        // One unreadable entry must not take the others with it.
+        let entries = try? JSONDecoder().decode([SavedServer].self, from: Data(stored.utf8))
+        servers = entries?.compactMap(\.server) ?? []
         servers.forEach { startPolling($0.id) }
     }
 
-    /// Connecting before launch finishes must not overwrite the saved servers.
-    private func loadIfNeeded() {
-        guard !hasLoaded else { return }
-        hasLoaded = true
-        if let stored = loadServers(), let decoded = try? JSONDecoder().decode([T3RemoteServer].self, from: Data(stored.utf8)) {
-            servers = decoded
-        }
+    private struct SavedServer: Decodable {
+        let server: T3RemoteServer?
+        init(from decoder: Decoder) throws { server = try? T3RemoteServer(from: decoder) }
     }
 
     func stop() {
@@ -107,8 +126,9 @@ final class T3RemoteStore {
         guard let address = entered.isEmpty ? link.address : T3PairingLink.address(from: entered) else {
             throw T3RemoteError.invalidLink
         }
+        // Before pairing, because a link only works once.
+        try await loadBeforeConnecting()
         let server = try await client.pair(address: address, code: link.code, now: now())
-        loadIfNeeded()
         if let index = servers.firstIndex(where: { $0.id == server.id }) {
             servers[index] = server
         } else {

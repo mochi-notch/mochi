@@ -16198,6 +16198,40 @@
         }
       }
     },
+    "Mochi can’t read the servers you connected before. Try again and allow Keychain access when asked.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前に接続したサーバーを読み込めません。もう一度試し、確認されたらキーチェーンへのアクセスを許可してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전에 연결한 서버를 읽을 수 없습니다. 다시 시도하고 메시지가 표시되면 키체인 접근을 허용해 주세요."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi không đọc được các máy chủ bạn đã kết nối trước đây. Hãy thử lại và cho phép truy cập Chuỗi khóa khi được hỏi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi 无法读取你之前连接的服务器。请重试，并在询问时允许访问钥匙串。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mochi 無法讀取你之前連接的伺服器。請再試一次，並在詢問時允許取用鑰匙圈。"
+          }
+        }
+      }
+    },
     "Mochi can’t reach this server at that address.": {
       "localizations": {
         "ja": {

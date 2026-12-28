@@ -19,6 +19,8 @@ nonisolated enum T3RemoteError: Error, Equatable {
     /// The server no longer accepts this Mac, or the pairing link was used or has expired.
     case notAuthorized
     case unexpectedResponse
+    /// Saving another server now would erase the ones already connected.
+    case savedServersUnreadable
 }
 
 /// What a pairing link (`https://host/pair#token=…`) or a bare code says.

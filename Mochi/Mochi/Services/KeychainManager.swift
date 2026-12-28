@@ -87,8 +87,9 @@ nonisolated enum KeychainManager {
         return deleteItem(service: mochiService, account: "t3RemoteServers")
     }
 
-    static func t3RemoteServers() -> String? {
-        readString(service: mochiService, account: "t3RemoteServers", allowInteraction: false)
+    /// Throws when the item can't be read. Without interaction, an item that needs permission counts as missing.
+    static func t3RemoteServers(allowInteraction: Bool) throws -> String? {
+        try readItem(service: mochiService, account: "t3RemoteServers", allowInteraction: allowInteraction)
     }
 
     /// Returns whether the Keychain accepted the change.
@@ -385,6 +386,13 @@ nonisolated enum KeychainManager {
     // Even own-service keychain items can trigger a Security dialog when the app's
     // code signature changes between Xcode rebuilds, invalidating prior "Always Allow".
     private static func readString(service: String, account: String, allowInteraction: Bool) -> String? {
+        try? readItem(service: service, account: account, allowInteraction: allowInteraction)
+    }
+
+    private struct UnreadableItem: Error {}
+
+    /// Returns nil when there is no such item, and throws when there may be one that can't be read.
+    private static func readItem(service: String, account: String, allowInteraction: Bool) throws -> String? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -399,11 +407,12 @@ nonisolated enum KeychainManager {
 
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
 
         guard status == errSecSuccess,
               let data = result as? Data,
               let string = String(data: data, encoding: .utf8) else {
-            return nil
+            throw UnreadableItem()
         }
 
         return string

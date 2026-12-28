@@ -129,6 +129,7 @@ private struct T3RemotePairingSheet: View {
         case .invalidLink: String(localized: "That doesn’t look like a T3 Code pairing link.")
         case .notAuthorized: String(localized: "The server didn’t accept this link. It may have expired or been used already.")
         case .unreachable: String(localized: "Mochi can’t reach this server at that address.")
+        case .savedServersUnreadable: String(localized: "Mochi can’t read the servers you connected before. Try again and allow Keychain access when asked.")
         case .unexpectedResponse, nil: String(localized: "This server isn’t a T3 Code version Mochi can read.")
         }
     }

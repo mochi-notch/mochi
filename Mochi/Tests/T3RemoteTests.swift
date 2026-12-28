@@ -235,6 +235,37 @@ final class T3RemoteTests: XCTestCase {
         XCTAssertEqual(remote.statuses["env-1"], .needsPairing)
     }
 
+    func testConnectingKeepsServersThatCouldNotBeReadAtLaunch() async throws {
+        let server = FakeServer()
+        var other = try await server.client.pair(address: Self.address, code: "CODE")
+        other = T3RemoteServer(id: "env-2", name: other.name, address: other.address, accessToken: "saved",
+                               expiresAt: other.expiresAt, key: other.key)
+        let entry = String(decoding: try JSONEncoder().encode(other), as: UTF8.self)
+        let saved = "[{\"id\":\"from another version\"},\(entry)]"
+
+        // Reading without asking looks the same as having no servers.
+        let remote = makeStore(server, load: { $0 ? saved : nil })
+        remote.start()
+        XCTAssertTrue(remote.servers.isEmpty)
+        try await remote.connect(linkText: "CODE", addressText: "http://127.0.0.1:3773")
+        XCTAssertEqual(remote.servers.map(\.id), ["env-2", "env-1"])
+        XCTAssertTrue(try XCTUnwrap(server.saved).contains("env-2"))
+    }
+
+    func testNothingIsPairedOrSavedWhileSavedServersCannotBeRead() async throws {
+        let server = FakeServer()
+        let remote = makeStore(server, load: { _ in throw URLError(.unknown) })
+        remote.start()
+        do {
+            try await remote.connect(linkText: "CODE", addressText: "http://127.0.0.1:3773")
+            XCTFail("Connected without the saved servers")
+        } catch {
+            XCTAssertEqual(error as? T3RemoteError, .savedServersUnreadable)
+        }
+        XCTAssertNil(server.saved)
+        XCTAssertTrue(server.requests.isEmpty, "the link is still unused")
+    }
+
     func testASubagentKeepsItsChatWhenTheOneBetweenFinishes() async throws {
         let server = FakeServer()
         server.threads = [
@@ -286,10 +317,14 @@ final class T3RemoteTests: XCTestCase {
     }
 
     /// Tests call `refresh` themselves.
-    private func makeStore(_ server: FakeServer, now: @escaping @MainActor () -> Date = Date.init) -> T3RemoteStore {
+    private func makeStore(
+        _ server: FakeServer,
+        load: @escaping @Sendable (Bool) throws -> String? = { _ in nil },
+        now: @escaping @MainActor () -> Date = Date.init
+    ) -> T3RemoteStore {
         T3RemoteStore(
             client: server.client,
-            loadServers: { nil },
+            loadServers: load,
             saveServers: { server.saved = $0; return true },
             readLinkedEnvironments: { [] },
             now: now,
