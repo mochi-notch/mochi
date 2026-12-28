@@ -159,7 +159,7 @@ struct CalendarTabView: View {
                     .panelFont(.headline, weight: .semibold)
                 Spacer()
                 TimerPresetMenu(timer: timer) {
-                    Text(timer.isActive ? FocusTimer.format(timer.remaining()) : String(localized: "+ Timer"))
+                    CalendarTimerLabel(timer: timer)
                         .foregroundColor(MochiAccent.lavender)
                         .monospacedDigit()
                         .panelFont(.footnote, weight: .semibold)
@@ -263,6 +263,32 @@ struct CalendarTabView: View {
         guard !calendar.isDate(day, inSameDayAs: selectedDay) else { return }
         selectedDay = calendar.startOfDay(for: day)
         HapticService.shared.playNavigationTap()
+    }
+}
+
+struct CalendarTimerLabel: View {
+    @ObservedObject var timer: FocusTimer
+    @Environment(\.isAnimationPaused) private var isAnimationPaused
+
+    var body: some View {
+        if let start = tickStart(isAnimationPaused: isAnimationPaused) {
+            TimelineView(.periodic(from: start, by: 1)) { context in
+                Text(countdown(at: context.date))
+            }
+        } else if timer.isActive {
+            Text(countdown(at: Date()))
+        } else {
+            Text("+ Timer")
+        }
+    }
+
+    func tickStart(isAnimationPaused: Bool) -> Date? {
+        guard !isAnimationPaused, let end = timer.endDate else { return nil }
+        return end.addingTimeInterval(-timer.duration)
+    }
+
+    func countdown(at date: Date) -> String {
+        FocusTimer.format(timer.remaining(at: date))
     }
 }
 

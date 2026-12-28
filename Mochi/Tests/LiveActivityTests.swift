@@ -72,6 +72,22 @@ final class LiveActivityTests: XCTestCase {
 
 @MainActor
 final class FocusTimerTests: XCTestCase {
+    func testCalendarLabelOnlyTicksForVisibleRunningTimers() {
+        let timer = FocusTimer(playsSound: false)
+        let label = CalendarTimerLabel(timer: timer)
+        let start = Date()
+        XCTAssertNil(label.tickStart(isAnimationPaused: false))
+        timer.start(seconds: 60, now: start)
+        XCTAssertEqual(label.tickStart(isAnimationPaused: false), start)
+        XCTAssertNil(label.tickStart(isAnimationPaused: true))
+        XCTAssertEqual(label.countdown(at: start), "1:00")
+        XCTAssertEqual(label.countdown(at: start.addingTimeInterval(1)), "0:59")
+        timer.pause(now: start.addingTimeInterval(10))
+        XCTAssertNil(label.tickStart(isAnimationPaused: false))
+        XCTAssertEqual(label.countdown(at: start.addingTimeInterval(20)), "0:50")
+        timer.cancel()
+    }
+
     func testCountsDownPausesAndResumes() {
         let timer = FocusTimer(playsSound: false)
         let start = Date(timeIntervalSince1970: 1_000)
