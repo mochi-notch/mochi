@@ -234,23 +234,37 @@ nonisolated enum T3CodeSQLiteReader {
     ORDER BY ordinal ASC;
     """
 
+    // The same items without their payloads, which are long and rarely change.
+    private static let runToolItemStampsQuery = """
+    SELECT rowid, turn_item_id, type, status, updated_at, octet_length(payload_json)
+    FROM orchestration_v2_projection_turn_items
+    WHERE run_id = ?
+      AND type IN ('command_execution', 'dynamic_tool', 'file_change', 'file_search', 'web_search')
+    ORDER BY ordinal ASC;
+    """
+
+    private static let toolItemPayloadQuery =
+        "SELECT payload_json FROM orchestration_v2_projection_turn_items WHERE rowid = ?;"
+
+    // Finding the newest message first saves reading the text of every earlier one.
     private static let latestRunUserPromptQuery = """
     SELECT json_extract(payload_json, '$.text')
     FROM orchestration_v2_projection_messages
-    WHERE thread_id = ?
-      AND role = 'user'
-      AND (run_id = ? OR ? IS NULL)
-    ORDER BY rowid DESC
-    LIMIT 1;
+    WHERE rowid = (
+        SELECT MAX(rowid)
+        FROM orchestration_v2_projection_messages
+        WHERE thread_id = ? AND role = 'user' AND run_id = ?
+    );
     """
 
     private static let latestThreadUserPromptQuery = """
     SELECT json_extract(payload_json, '$.text')
     FROM orchestration_v2_projection_messages
-    WHERE thread_id = ?
-      AND role = 'user'
-    ORDER BY rowid DESC
-    LIMIT 1;
+    WHERE rowid = (
+        SELECT MAX(rowid)
+        FROM orchestration_v2_projection_messages
+        WHERE thread_id = ? AND role = 'user'
+    );
     """
 
     private static let latestRunAssistantMessageQuery = """
@@ -264,7 +278,85 @@ nonisolated enum T3CodeSQLiteReader {
     LIMIT 1;
     """
 
+    /// What a read worked out, so the next one can reuse whatever is still the same.
+    struct Memory {
+        fileprivate struct ToolItem {
+            let id: String
+            let type: String
+            let status: String
+            let updatedAt: String?
+            let payloadLength: Int64
+            /// Nil if the payload can't be read, so it isn't tried again until it changes.
+            let item: T3CodeToolItemSnapshot?
+        }
+
+        /// By run, then by row.
+        fileprivate var toolItems: [String: [Int64: ToolItem]] = [:]
+        fileprivate var dates: [String: Date] = [:]
+    }
+
+    /// One open connection. The thread list stays open until the end, so everything read belongs to one moment.
+    private final class Connection {
+        private let db: OpaquePointer
+        /// Nil reads everything anew.
+        let earlier: Memory?
+        var memory = Memory()
+        /// Something went wrong on the way, so what was read may be incomplete.
+        private(set) var hasFailed = false
+        private var statements: [String: OpaquePointer?] = [:]
+
+        init(db: OpaquePointer, earlier: Memory?) {
+            self.db = db
+            self.earlier = earlier
+        }
+
+        /// Nil if this database has no such table or column.
+        func statement(_ query: String, _ bindings: [String]) -> OpaquePointer? {
+            let statement: OpaquePointer
+            if let prepared = statements[query] {
+                guard let prepared else { return nil }
+                sqlite3_reset(prepared)
+                statement = prepared
+            } else {
+                var prepared: OpaquePointer?
+                check(sqlite3_prepare_v2(db, query, -1, &prepared, nil))
+                statements[query] = .some(prepared)
+                guard let prepared else { return nil }
+                statement = prepared
+            }
+            for (index, value) in bindings.enumerated() {
+                sqlite3_bind_text(statement, Int32(index + 1), value, -1, sqliteTransient)
+            }
+            return statement
+        }
+
+        func nextRow(_ statement: OpaquePointer) -> Bool {
+            let result = sqlite3_step(statement)
+            if result != SQLITE_DONE { check(result) }
+            return result == SQLITE_ROW
+        }
+
+        /// A plain error is an older database or unreadable JSON, which only leaves that detail out.
+        private func check(_ result: Int32) {
+            if ![SQLITE_OK, SQLITE_ROW, SQLITE_ERROR].contains(result & 0xff) { hasFailed = true }
+        }
+
+        func close() {
+            statements.values.forEach { sqlite3_finalize($0) }
+            statements.removeAll()
+            sqlite3_close_v2(db)
+        }
+    }
+
     static func readActiveSnapshots(databaseURL: URL) -> [T3CodeThreadSnapshot]? {
+        read(databaseURL: databaseURL, reusing: nil)?.snapshots
+    }
+
+    /// Returns nil if any part could not be read.
+    static func read(
+        databaseURL: URL,
+        reusing earlier: Memory?
+    ) -> (snapshots: [T3CodeThreadSnapshot], memory: Memory)? {
         guard FileManager.default.fileExists(atPath: databaseURL.path) else {
             return nil
         }
@@ -275,7 +367,8 @@ nonisolated enum T3CodeSQLiteReader {
             if let db { sqlite3_close_v2(db) }
             return nil
         }
-        defer { sqlite3_close_v2(db) }
+        let connection = Connection(db: db, earlier: earlier)
+        defer { connection.close() }
         sqlite3_busy_timeout(db, 100)
 
         var statement: OpaquePointer?
@@ -290,7 +383,7 @@ nonisolated enum T3CodeSQLiteReader {
         while true {
             let stepResult = sqlite3_step(statement)
             if stepResult == SQLITE_ROW {
-                if let snapshot = parseThreadRow(statement: statement, db: db) {
+                if let snapshot = parseThreadRow(statement: statement, connection: connection) {
                     snapshots.append(snapshot)
                 }
             } else if stepResult == SQLITE_DONE {
@@ -299,10 +392,10 @@ nonisolated enum T3CodeSQLiteReader {
                 return nil
             }
         }
-        return snapshots
+        return connection.hasFailed ? nil : (snapshots, connection.memory)
     }
 
-    private static func parseThreadRow(statement: OpaquePointer, db: OpaquePointer) -> T3CodeThreadSnapshot? {
+    private static func parseThreadRow(statement: OpaquePointer, connection: Connection) -> T3CodeThreadSnapshot? {
         guard let threadId = columnText(statement, 0), !threadId.isEmpty else { return nil }
         let isSubagent = sqlite3_column_int(statement, 22) != 0
         let title = columnText(statement, 1).map { isSubagent ? T3CodeProviderMapper.subagentTitle($0) : $0 }
@@ -310,19 +403,19 @@ nonisolated enum T3CodeSQLiteReader {
         let runtimeMode = columnText(statement, 3)
         let interactionMode = columnText(statement, 4)
         let activeProviderThreadId = columnText(statement, 5)
-        let threadUpdatedAt = columnDate(statement, 6)
+        let threadUpdatedAt = columnDate(statement, 6, connection: connection)
         let cwd = columnText(statement, 7) ?? ""
         let psDriver = columnText(statement, 8)
         let psProvider = columnText(statement, 9)
         let psStatus = columnText(statement, 10)
-        let psUpdatedAt = columnDate(statement, 11)
+        let psUpdatedAt = columnDate(statement, 11, connection: connection)
         let runId = columnText(statement, 12)
         let runProvider = columnText(statement, 13)
         let runProviderThreadId = columnText(statement, 14)
         let runStatus = columnText(statement, 15)
-        let runRequestedAt = columnDate(statement, 16)
-        let runCompletedAt = columnDate(statement, 17)
-        let runStartedAt = columnDate(statement, 18)
+        let runRequestedAt = columnDate(statement, 16, connection: connection)
+        let runCompletedAt = columnDate(statement, 17, connection: connection)
+        let runStartedAt = columnDate(statement, 18, connection: connection)
         let pendingRequestId = columnText(statement, 19)
         let pendingRequestKind = columnText(statement, 20)
         let resumeCursorJSON = columnText(statement, 21)
@@ -334,7 +427,7 @@ nonisolated enum T3CodeSQLiteReader {
         guard let provider = T3CodeProviderMapper.agentProvider(from: instanceId)
             ?? T3CodeProviderMapper.agentProvider(from: sessionDriver)
             ?? T3CodeProviderMapper.agentProvider(from: (runProviderThreadId ?? activeProviderThreadId).flatMap {
-                readSingleText(query: threadDriverQuery, bindings: [$0, threadId], db: db)
+                readSingleText(query: threadDriverQuery, bindings: [$0, threadId], connection: connection)
             }) else {
             return nil
         }
@@ -345,13 +438,13 @@ nonisolated enum T3CodeSQLiteReader {
             runProviderThreadId: runProviderThreadId,
             resumeCursorJSON: resumeCursorJSON
         ) { providerThreadId in
-            readSingleText(query: nativeThreadQuery, bindings: [providerThreadId, threadId], db: db)
+            readSingleText(query: nativeThreadQuery, bindings: [providerThreadId, threadId], connection: connection)
         }
 
-        let toolItems = runId.map { readToolItems(runId: $0, db: db) } ?? []
+        let toolItems = runId.map { readToolItems(runId: $0, connection: connection) } ?? []
         // The chat wrote a subagent's prompt, so it says nothing about the user.
-        let userPrompt = isSubagent ? nil : readUserPrompt(threadId: threadId, runId: runId, db: db)
-        let assistant = runId.flatMap { readAssistantMessage(threadId: threadId, runId: $0, db: db) }
+        let userPrompt = isSubagent ? nil : readUserPrompt(threadId: threadId, runId: runId, connection: connection)
+        let assistant = runId.flatMap { readAssistantMessage(threadId: threadId, runId: $0, connection: connection) }
         let updatedAt = [psUpdatedAt, threadUpdatedAt].compactMap { $0 }.max()
 
         return T3CodeThreadSnapshot(
@@ -382,16 +475,45 @@ nonisolated enum T3CodeSQLiteReader {
         )
     }
 
-    private static func readToolItems(runId: String, db: OpaquePointer) -> [T3CodeToolItemSnapshot] {
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, runToolItemsQuery, -1, &statement, nil) == SQLITE_OK, let statement else {
-            return []
+    private static func readToolItems(runId: String, connection: Connection) -> [T3CodeToolItemSnapshot] {
+        guard let earlier = connection.earlier,
+              let statement = connection.statement(runToolItemStampsQuery, [runId]) else {
+            return readAllToolItems(runId: runId, connection: connection)
         }
-        defer { sqlite3_finalize(statement) }
-        sqlite3_bind_text(statement, 1, runId, -1, sqliteTransient)
-
+        let known = earlier.toolItems[runId] ?? [:]
+        var current: [Int64: Memory.ToolItem] = [:]
         var items: [T3CodeToolItemSnapshot] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
+        while connection.nextRow(statement) {
+            guard let id = columnText(statement, 1),
+                  let type = columnText(statement, 2),
+                  let status = columnText(statement, 3) else {
+                continue
+            }
+            let row = sqlite3_column_int64(statement, 0)
+            let updatedAt = columnText(statement, 4)
+            let payloadLength = sqlite3_column_int64(statement, 5)
+            let entry: Memory.ToolItem
+            if let old = known[row], old.id == id, old.type == type, old.status == status,
+               old.updatedAt == updatedAt, old.payloadLength == payloadLength {
+                entry = old
+            } else {
+                let payload = readSingleText(query: toolItemPayloadQuery, bindings: [String(row)], connection: connection)
+                entry = Memory.ToolItem(
+                    id: id, type: type, status: status, updatedAt: updatedAt, payloadLength: payloadLength,
+                    item: payload.flatMap { parseToolItem(id: id, type: type, status: status, payloadJSON: $0) }
+                )
+            }
+            current[row] = entry
+            if let item = entry.item { items.append(item) }
+        }
+        connection.memory.toolItems[runId] = current
+        return items
+    }
+
+    private static func readAllToolItems(runId: String, connection: Connection) -> [T3CodeToolItemSnapshot] {
+        guard let statement = connection.statement(runToolItemsQuery, [runId]) else { return [] }
+        var items: [T3CodeToolItemSnapshot] = []
+        while connection.nextRow(statement) {
             guard let id = columnText(statement, 0),
                   let type = columnText(statement, 1),
                   let status = columnText(statement, 2),
@@ -404,30 +526,24 @@ nonisolated enum T3CodeSQLiteReader {
         return items
     }
 
-    private static func readUserPrompt(threadId: String, runId: String?, db: OpaquePointer) -> String? {
+    private static func readUserPrompt(threadId: String, runId: String?, connection: Connection) -> String? {
         if let runId, let runPrompt = readSingleText(
             query: latestRunUserPromptQuery,
-            bindings: [threadId, runId, runId],
-            db: db
+            bindings: [threadId, runId],
+            connection: connection
         ) {
             return runPrompt
         }
-        return readSingleText(query: latestThreadUserPromptQuery, bindings: [threadId], db: db)
+        return readSingleText(query: latestThreadUserPromptQuery, bindings: [threadId], connection: connection)
     }
 
     private static func readAssistantMessage(
         threadId: String,
         runId: String,
-        db: OpaquePointer
+        connection: Connection
     ) -> (id: String, text: String)? {
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, latestRunAssistantMessageQuery, -1, &statement, nil) == SQLITE_OK, let statement else {
-            return nil
-        }
-        defer { sqlite3_finalize(statement) }
-        sqlite3_bind_text(statement, 1, threadId, -1, sqliteTransient)
-        sqlite3_bind_text(statement, 2, runId, -1, sqliteTransient)
-        guard sqlite3_step(statement) == SQLITE_ROW,
+        guard let statement = connection.statement(latestRunAssistantMessageQuery, [threadId, runId]),
+              connection.nextRow(statement),
               let id = columnText(statement, 0),
               let text = columnText(statement, 1),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -436,16 +552,8 @@ nonisolated enum T3CodeSQLiteReader {
         return (id: id, text: text)
     }
 
-    private static func readSingleText(query: String, bindings: [String], db: OpaquePointer) -> String? {
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK, let statement else {
-            return nil
-        }
-        defer { sqlite3_finalize(statement) }
-        for (index, value) in bindings.enumerated() {
-            sqlite3_bind_text(statement, Int32(index + 1), value, -1, sqliteTransient)
-        }
-        guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+    private static func readSingleText(query: String, bindings: [String], connection: Connection) -> String? {
+        guard let statement = connection.statement(query, bindings), connection.nextRow(statement) else { return nil }
         return columnText(statement, 0)
     }
 
@@ -547,12 +655,26 @@ nonisolated enum T3CodeSQLiteReader {
         return String(cString: pointer)
     }
 
-    private static func columnDate(_ statement: OpaquePointer, _ index: Int32) -> Date? {
+    private static func columnDate(_ statement: OpaquePointer, _ index: Int32, connection: Connection) -> Date? {
         guard let string = columnText(statement, index) else { return nil }
-        return ISO8601Timestamps.date(from: string)
+        let date = connection.earlier?.dates[string] ?? ISO8601Timestamps.date(from: string)
+        connection.memory.dates[string] = date
+        return date
     }
 
     private static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+}
+
+/// Reads T3's database again and again, doing only the work that changes call for.
+/// Not thread-safe: the monitor uses it from its own queue only.
+nonisolated final class T3CodeSnapshotReader: @unchecked Sendable {
+    private var memory = T3CodeSQLiteReader.Memory()
+
+    func read(databaseURL: URL) -> [T3CodeThreadSnapshot]? {
+        guard let result = T3CodeSQLiteReader.read(databaseURL: databaseURL, reusing: memory) else { return nil }
+        memory = result.memory
+        return result.snapshots
+    }
 }
 
 @MainActor
@@ -638,7 +760,7 @@ final class T3CodeSessionMonitor {
         updateLineage: @escaping @MainActor (ProviderSessionKey, Bool, ProviderSessionKey?) -> Void = { key, isSubagent, parent in
             SessionStore.shared.session(for: key)?.updateLineage(isSubagent: isSubagent, parentKey: parent)
         },
-        readSnapshots: @escaping @Sendable (URL) -> [T3CodeThreadSnapshot]? = { T3CodeSQLiteReader.readActiveSnapshots(databaseURL: $0) },
+        readSnapshots: (@Sendable (URL) -> [T3CodeThreadSnapshot]?)? = nil,
         codexHomeForInstance: @escaping @MainActor (String) -> String? = { CodexAccountStore.shared.home(forT3Instance: $0) },
         sessionNamespace: String = ""
     ) {
@@ -659,7 +781,7 @@ final class T3CodeSessionMonitor {
         self.emitEvent = emitEvent
         self.updateSessionDetails = updateSessionDetails
         self.updateLineage = updateLineage
-        self.readSnapshots = readSnapshots
+        self.readSnapshots = readSnapshots ?? { [reader = T3CodeSnapshotReader()] in reader.read(databaseURL: $0) }
         self.codexHomeForInstance = codexHomeForInstance
     }
 
