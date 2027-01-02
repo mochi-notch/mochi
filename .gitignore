@@ -52,3 +52,9 @@ google-tasks-client.json
 
 # Separate website checkout
 /mochi-site/
+
+# Promo videos and their working files
+/Mochi-Promos/
+/Mochi-Promos.zip
+/brag-output*
+/teaser/
