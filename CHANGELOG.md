@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.15.1 — 2027-01-02
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Changed
+- Mood analysis now uses newer, cheaper models by default: Claude Haiku 5.5 and GPT-6 Luna. Claude Sonnet 5.5 is available too. If you picked another Claude model yourself, Mochi keeps it.
+- OpenAI is shutting down GPT-4.1 mini on January 14 and GPT-5.4 nano on April 1. If you use either one with OpenAI, Mochi switches you to GPT-6 Luna.
+- When nothing is running, Home no longer lists only three agents. Any coding agent Mochi supports shows up there.
+
+### Fixed
+- Outdated text in the Setup Guide, Provider Health and About.
+
 ## 1.15.0 — 2027-01-02
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
