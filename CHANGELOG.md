@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.14.0 — 2027-01-02
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Added
+- Use several accounts of the same provider in T3 Code? Mochi now combines them into one usage bar showing their average, the same way T3 Code does. Open the usage page to see each account on its own.
+- Every other provider signed in to T3 Code shows its usage in Mochi too, with nothing extra to sign in to. Choose which ones appear on Home in Settings.
+- Mochi tells you when one of your accounts runs out, and which one still has room.
+
+### Changed
+- Limits for more than one Claude or Codex account now come from T3 Code. Without it, Mochi shows one account per provider.
+
 ## 1.13.1 — 2026-12-27
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
