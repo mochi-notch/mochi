@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.15.0 — 2027-01-02
+
+**Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
+
+### Added
+- Grok Build joins the notch. Its T3 Code sessions get their own astronaut buddy, and its usage shows the Grok Build logo.
+- Sessions from every other T3 Code provider, such as OpenCode, now show up too, each with a robot in its own color.
+
+### Changed
+- Settings now has one list of providers instead of two. Switching off one that comes from T3 Code hides its sessions, usage and warnings.
+
+### Fixed
+- Two Grok Build accounts in T3 Code were labelled Cursor.
+- Chats on other T3 Code servers could show the wrong provider.
+
 ## 1.14.0 — 2027-01-02
 
 **Can't update from inside Mochi?** If you see "App verification or staging failed", download the DMG below and install it by hand once. Later updates will work from inside Mochi again.
