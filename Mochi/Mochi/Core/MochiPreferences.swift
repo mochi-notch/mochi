@@ -69,7 +69,7 @@ nonisolated enum MochiPreferences {
     static let hapticsEnabledKey = "hapticsEnabled"
     /// Warn in the notch when a Claude or Codex usage window passes 80% and 95% (default on).
     static let usageAlertsEnabledKey = "usageAlertsEnabled"
-    /// Warn once a day when combined Claude and Codex spend reaches this many dollars. 0 is off.
+    /// Warn once a day when combined Claude, Codex and Gemini spend reaches this many dollars. 0 is off.
     static let dailyBudgetUSDKey = "dailyBudgetUSD"
     static let dailyBudgetRange: ClosedRange<Double> = 0...500
 

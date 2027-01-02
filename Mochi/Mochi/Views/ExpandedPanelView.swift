@@ -858,7 +858,7 @@ struct ExpandedPanelView: View {
             Text("No agents running")
                 .foregroundColor(TerminalColors.secondaryText)
                 .panelFont(.headline, weight: .medium)
-            Text("Start Claude Code, Codex, or Gemini CLI and it shows up here.")
+            Text("Start a coding agent and it shows up here.")
                 .foregroundColor(TerminalColors.dimmedText)
                 .panelFont(.footnote)
         }

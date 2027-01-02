@@ -21,7 +21,7 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
         case pooled(source: Source, limit: String, threshold: Int)
         /// One of several T3 accounts is used up.
         case accountOut(source: Source, account: String)
-        /// Today's combined Claude and Codex spend just passed the daily budget.
+        /// Today's combined Claude, Codex and Gemini spend just passed the daily budget.
         case spend(budgetUSD: Double)
     }
 

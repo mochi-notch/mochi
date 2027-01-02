@@ -1153,40 +1153,6 @@
         }
       }
     },
-    "30m": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30分"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30분"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30p"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30分"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30分"
-          }
-        }
-      }
-    },
     "5 hours": {
       "localizations": {
         "ja": {
@@ -1704,40 +1670,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部"
-          }
-        }
-      }
-    },
-    "All accounts": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "すべてのアカウント"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모든 계정"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tất cả tài khoản"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所有账户"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所有帳號"
           }
         }
       }
@@ -5904,40 +5836,6 @@
         }
       }
     },
-    "Hooks not installed": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フック未インストール"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "후크가 설치되지 않음"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chưa cài đặt hook"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未安装钩子"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未安裝鉤子"
-          }
-        }
-      }
-    },
     "Hover Timing": {
       "localizations": {
         "ja": {
@@ -8104,40 +8002,6 @@
         }
       }
     },
-    "No usage data yet": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用状況データはまだありません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "아직 사용량 데이터가 없습니다"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chưa có dữ liệu sử dụng"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无用量数据"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚無用量資料"
-          }
-        }
-      }
-    },
     "No spending cap": {
       "localizations": {
         "ja": {
@@ -8513,40 +8377,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "無"
-          }
-        }
-      }
-    },
-    "Nothing playing": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再生中の曲はありません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "재생 중인 항목 없음"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không có gì đang phát"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未在播放"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "沒有正在播放"
           }
         }
       }
@@ -8994,40 +8824,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "打開設定"
-          }
-        }
-      }
-    },
-    "Open Settings to connect an agent": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "設定を開いてエージェントを接続"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설정을 열어 에이전트를 연결하세요"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mở Cài đặt để kết nối tác tử"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开设置以连接代理"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打開設定以連接代理"
           }
         }
       }
@@ -9647,40 +9443,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "播放"
-          }
-        }
-      }
-    },
-    "Play something in Spotify or Apple Music and it shows up here.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spotify または Apple Music で曲を再生すると、ここに表示されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spotify 또는 Apple Music에서 재생하면 여기에 표시됩니다."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Phát nội dung trong Spotify hoặc Apple Music và nội dung sẽ hiện ở đây."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Spotify 或 Apple Music 中播放内容后，会显示在这里。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Spotify 或 Apple Music 中播放內容後，會顯示在這裡。"
           }
         }
       }
@@ -10435,41 +10197,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "從架子上移除"
-          }
-        }
-      }
-    },
-    "Remove session": {
-      "comment": "VoiceOver label for the trash button on a session row.",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "セッションを削除"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "세션 제거"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gỡ phiên"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除会话"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除工作階段"
           }
         }
       }
@@ -12132,104 +11859,36 @@
         }
       }
     },
-    "Start Claude Code, Codex, or Gemini CLI and it shows up here.": {
+    "Start a coding agent and it shows up here.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code、Codex、Gemini CLI を起動すると、ここに表示されます。"
+            "value": "コーディングエージェントを起動すると、ここに表示されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code, Codex 또는 Gemini CLI를 시작하면 여기에 표시됩니다."
+            "value": "코딩 에이전트를 시작하면 여기에 표시됩니다."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Khởi động Claude Code, Codex hoặc Gemini CLI và nó sẽ hiện ở đây."
+            "value": "Khởi động một tác tử lập trình và nó sẽ hiện ở đây."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启动 Claude Code、Codex 或 Gemini CLI，它就会显示在这里。"
+            "value": "启动编程智能体，它就会显示在这里。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "啟動 Claude Code、Codex 或 Gemini CLI，就會顯示在這裡。"
-          }
-        }
-      }
-    },
-    "Start a connected agent to begin tracking": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "接続済みのエージェントを起動すると追跡を開始します"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "연결된 에이전트를 시작하면 추적을 시작합니다"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Khởi động một tác tử đã kết nối để bắt đầu theo dõi"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启动已连接的代理以开始跟踪"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "啟動已連接的代理以開始追蹤"
-          }
-        }
-      }
-    },
-    "Start a session to track usage": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用状況を追跡するにはセッションを開始してください"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "사용량을 추적하려면 세션을 시작해 주세요"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bắt đầu phiên để theo dõi mức sử dụng"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始会话以跟踪用量"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開始工作階段以追蹤用量"
+            "value": "啟動程式設計代理，就會顯示在這裡。"
           }
         }
       }
@@ -14089,40 +13748,6 @@
         }
       }
     },
-    "Volume %lld percent": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音量 %lld パーセント"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "볼륨 %lld퍼센트"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Âm lượng %lld phần trăm"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音量百分之 %lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音量百分之 %lld"
-          }
-        }
-      }
-    },
     "Volume & Brightness": {
       "localizations": {
         "ja": {
@@ -14153,40 +13778,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "音量與亮度"
-          }
-        }
-      }
-    },
-    "Volume off": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音量オフ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "볼륨 꺼짐"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đã tắt âm lượng"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音量已关"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音量已關"
           }
         }
       }
@@ -14255,40 +13846,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在等待歌曲。如果出現提示，請在「系統設定」→「隱私權與安全性」→「自動化」中允許 Mochi。"
-          }
-        }
-      }
-    },
-    "Waiting for activity": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アクティビティを待機中"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "활동 대기 중"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đang chờ hoạt động"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在等待活动"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在等待活動"
           }
         }
       }

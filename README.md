@@ -1,21 +1,22 @@
 # Mochi
 
-A little world in your MacBook's notch. Mochi shows what your Claude Code and Codex sessions are doing, lets you answer them from the notch, and fits music, files, your calendar and a few handy tools into the same space.
+A little world in your MacBook's notch. Mochi shows what your coding agents are doing, lets you answer Claude Code and Codex from the notch, and fits music, files, your calendar and a few handy tools into the same space.
 
 Mochi is a personal fork of [Notchi](https://github.com/sk-ruban/notchi) by [@sk-ruban](https://github.com/sk-ruban), reworked with a new look, new features and new mascots.
 
 ## What it does
 
 **Agents**
-- A pixel island where buddies for Claude Code, Codex, Antigravity CLI and Gemini CLI react to your sessions in real time: working, waiting, sleeping, compacting, happy or upset. Codex can use its golem or a Terminal Buddy.
-- Eight island scenes (forest, grassland, water, ground, desert, village, void, mushroom grotto), or let it cycle automatically.
+- A pixel island where buddies for Claude Code, Codex, Antigravity CLI and Gemini CLI react to your sessions in real time: working, waiting, sleeping, compacting, happy or upset. You can pick another buddy for each, or import a pet made for Codex.
+- Using [T3 Code](https://t3.codes)? Grok Build gets its own astronaut, and every other provider signed in there, such as OpenCode, gets a robot in its own color. You can also connect T3 Code on your other machines.
+- Nine island scenes (forest, grassland, water, ground, desert, village, void, mushroom grotto, winter), or let it cycle automatically.
 - One row per session; click a row to open its live activity feed.
 - When Claude Code or Codex asks for permission, the notch drops down with the exact command and **Deny / Always allow / Allow** buttons (Claude orange, Codex blue). It shows the full request and, before you choose *Always allow*, the exact rule that would be saved and where.
-- Claude Code and ChatGPT/Codex usage bars with reset times. Claude usage is read locally from Claude Code's status line.
+- Usage bars with reset times for Claude, Codex, Gemini and every provider signed in to T3 Code. Several accounts of one provider share a bar. Claude usage is read locally from Claude Code's status line when it's available.
 - Optional emotion analysis of your prompts (Anthropic, OpenAI or Gemini) so the buddies react to your mood. It's off until you turn it on in Settings, or stays on if you had already saved an API key before 1.8.6.
 
 **The closed notch**
-- Shows the most important thing going on, in this order: approval needed → volume → timer → agent working → music. Anything else waits as small dots.
+- Shows the most important thing going on, in this order: approval needed → volume or brightness → usage warning → battery → timer → agent working → music. Anything else waits as small dots.
 - Volume level when you change it (optionally replacing the macOS volume pop-up), a countdown timer, and a music playback animation tinted from the album art that goes flat when paused. The bars are decorative; they do not measure audio.
 
 **Tabs** (switch by resting the pointer on them)
@@ -29,7 +30,7 @@ Click **Files** on the right to open the file shelf. You can also drag files ont
 - Hover timing presets and sliders, haptics, and hiding in full-screen apps.
 - Choose what the closed notch shows, glass strength, which calendars to show, and which agents to connect.
 
-Mochi runs on your Mac with no telemetry or analytics. Features that connect to online services include Spotify album art (Apple Music artwork is read locally from the app, with no network request), lyrics from [LRCLIB](https://lrclib.net), provider usage, release update checks via [trymochi.org](https://trymochi.org/api/releases) (falling back to GitHub Releases or `gh` CLI when rate-limited), and optional emotion analysis, which sends up to 2,000 characters of each prompt to the provider you pick. It uses the API key you save in Mochi; with Claude and no saved key, it uses the one in Claude Code's settings. If you turn on **Bars Follow the Music** (off by default), Mochi listens to Spotify or Apple Music on this Mac to move the bars; the sound stays in memory for a few seconds and is never saved or sent. Google Tasks import is temporarily disabled. See the [Privacy Policy](https://trymochi.org/privacy).
+Mochi runs on your Mac with no telemetry or analytics. Features that connect to online services include Spotify album art (Apple Music artwork is read locally from the app, with no network request), lyrics from [LRCLIB](https://lrclib.net), provider usage, model prices from [models.dev](https://models.dev), T3 Code servers you add, release update checks via [trymochi.org](https://trymochi.org/api/releases) (falling back to GitHub Releases or `gh` CLI when rate-limited), and optional emotion analysis, which sends up to 2,000 characters of each prompt to the provider you pick. It uses the API key you save in Mochi; with Claude and no saved key, it uses the one in Claude Code's settings. If you turn on **Bars Follow the Music** (off by default), Mochi listens to Spotify or Apple Music on this Mac to move the bars; the sound stays in memory for a few seconds and is never saved or sent. Google Tasks import is temporarily disabled. See the [Privacy Policy](https://trymochi.org/privacy).
 
 ## Requirements
 
@@ -97,7 +98,9 @@ macOS asks for these only when you use the feature:
 | Automation (Spotify, Apple Music) | Showing what's playing and play/pause/skip |
 | Calendars | The Calendar tab |
 | Accessibility | Only if you turn on *Replace macOS Volume & Brightness Pop-ups* |
-| Keychain | Reading your Claude Code login for usage, and storing API keys |
+| System Audio Recording | Only if you turn on *Bars Follow the Music* |
+| Desktop, Documents, Downloads and external drives | Cover art for local files you play in Spotify |
+| Keychain | Reading your Claude Code login for usage, and storing API keys and T3 Code server logins |
 
 ## Project layout
 
@@ -119,7 +122,7 @@ scripts/            Test runner and art generators
 - [Claude Island](https://github.com/farouqaldori/claude-island): Notchi's original design inspiration
 - Third-party icons, trademark notices, and license texts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
-Claude is a trademark of Anthropic. ChatGPT and Codex are trademarks of OpenAI. Gemini is a trademark of Google. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Mochi is not affiliated with any of them.
+Claude is a trademark of Anthropic. ChatGPT and Codex are trademarks of OpenAI. Gemini is a trademark of Google. Grok Build and its logo belong to their owner. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Mochi is not affiliated with any of them.
 
 ## License
 

@@ -6,7 +6,7 @@ final class LocalizationCoverageTests: XCTestCase {
     private let sampleKeys = [
         "Launch at Login", "Sessions", "Plan Mode",
         // Clusters found during render-check that auto-extraction missed (empty-state, cost, services):
-        "Waiting for activity", "Today", "Top model", "Stale data", "Network error, retrying in %llds",
+        "Start a coding agent and it shows up here.", "Today", "Top model", "Stale data", "Network error, retrying in %llds",
         "Expand on Hover",
         // Hand-edited into the catalog outside Xcode, so verify they survive the .lproj round-trip:
         "Auto",
@@ -18,7 +18,7 @@ final class LocalizationCoverageTests: XCTestCase {
         // VoiceOver labels and tooltips for icon-only buttons and color swatches:
         "Orange", "Blue", "Green", "Purple", "Pink", "Teal",
         "Pin panel", "Unpin panel", "Settings",
-        "Remove session", "Rename", "Delete", "Save API key", "Use custom model",
+        "Rename", "Delete", "Save API key", "Use custom model",
         "Previous question", "Next question", "Submit answer",
         // What a setting sends to an online service:
         "Lyrics lookups send the song title, artist, album, and length to LRCLIB.",

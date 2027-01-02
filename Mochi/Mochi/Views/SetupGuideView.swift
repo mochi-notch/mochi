@@ -64,7 +64,7 @@ struct SetupGuideView: View {
             Text("Choose the integrations you want. Every step is optional, and you can reopen this guide from Settings.")
                 .foregroundStyle(.secondary)
         case 1:
-            Text("Enable the providers you use. After installing hooks, restart that agent and send a new prompt. Each provider has its own account requirements.")
+            Text("Enable the providers you use. After installing hooks, restart that agent and send a new prompt. Each provider has its own account requirements. If you use T3 Code, its other providers show up on their own.")
             ProviderHealthView()
                 .padding(16)
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 12))
@@ -96,7 +96,7 @@ struct SetupGuideView: View {
                       systemImage: interceptor.status == .active ? "checkmark.circle" : "hand.raised")
                 if interceptor.status != .active {
                     Button("Open Accessibility Settings") { interceptor.openAccessibilitySettings() }
-                    Text("Enable the copy of Mochi in Applications. After an unsigned development build changes identity, you may need to remove and re-add it.")
+                    Text("Enable the copy of Mochi in Applications. If it’s already on but the keys don’t work, remove it and add it again.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }

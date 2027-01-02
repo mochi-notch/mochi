@@ -2,7 +2,7 @@
 
 Thanks for taking a look!
 
-- **Bugs:** open an issue with steps to reproduce, your macOS version, and which agent (Claude Code or Codex) you were using.
+- **Bugs:** open an issue with steps to reproduce, your macOS version, which agent you were using, and whether it ran in T3 Code.
 - **Ideas:** open an issue first so we can talk about scope before code gets written.
 - **Pull requests:** keep them focused, run `./scripts/test.sh all` before opening one, and describe what you checked by hand (the notch is hard to test automatically).
 

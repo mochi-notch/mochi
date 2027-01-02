@@ -2,7 +2,7 @@ import Foundation
 
 /// Things that can take over the closed notch, most important first.
 nonisolated enum LiveActivity: Int, CaseIterable, Comparable {
-    /// Claude or Codex is waiting for your answer. Stays until you answer.
+    /// An agent is waiting for your answer. Stays until you answer.
     case approval
     /// The volume just changed. Shows for a moment, then hands back.
     case volume

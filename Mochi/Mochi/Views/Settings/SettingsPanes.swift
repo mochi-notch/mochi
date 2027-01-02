@@ -792,7 +792,7 @@ struct AboutSettingsPane: View {
             }
 
             Section("Privacy & Credits") {
-                Text("Mochi runs locally with no telemetry or analytics. Optional features connect to Spotify, Apple Music, LRCLIB lyrics, provider usage endpoints, GitHub releases, and your own Emotion Analysis API provider. Google Tasks sync is currently disabled.")
+                Text("Mochi runs locally with no telemetry or analytics. It connects to the internet for Spotify album art, LRCLIB lyrics, provider usage, model prices from models.dev, T3 Code servers you add, updates from trymochi.org or GitHub, and the Emotion Analysis provider you choose. Google Tasks sync is currently disabled.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text("Built on Notchi by sk-ruban with notch inspiration from Claude Island. Uses Pierre file icons (Apache 2.0) and Lucide icons (ISC).")

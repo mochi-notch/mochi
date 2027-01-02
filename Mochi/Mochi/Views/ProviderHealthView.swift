@@ -10,7 +10,7 @@ struct ProviderHealthView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
             Text("Provider Health").panelFont(.headline, weight: .semibold)
-            Text("Activity reflects sessions received on this Mac. Remote SSH sessions are not connected.")
+            Text("Activity reflects sessions on this Mac. Providers that come from T3 Code need no setup, so they aren’t listed.")
                 .panelFont(.caption).foregroundStyle(TerminalColors.secondaryText)
             ForEach(AgentProvider.allCases, id: \.self) { provider in
                 VStack(alignment: .leading, spacing: 8) {
