@@ -292,8 +292,8 @@ struct AppSettings {
               !rawValue.isEmpty else {
             return nil
         }
-        if provider == .gemini, !EmotionAnalysisProvider.hasCustomEndpoint(baseURL: apiBaseURL(for: .gemini)),
-           let replacement = EmotionAnalysisModel.replacementForLegacyGeminiPreset(rawValue) {
+        if !EmotionAnalysisProvider.hasCustomEndpoint(baseURL: apiBaseURL(for: provider)),
+           let replacement = EmotionAnalysisModel.replacement(forRetired: rawValue, provider: provider) {
             return replacement
         }
         return EmotionAnalysisModel.resolve(rawValue, for: provider)

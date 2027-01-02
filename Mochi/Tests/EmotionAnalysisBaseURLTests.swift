@@ -144,7 +144,7 @@ final class EmotionAnalysisBaseURLTests: XCTestCase {
         do {
             _ = try await EmotionAnalyzer.shared.testConfiguration(
                 provider: .claude,
-                model: .claudeHaiku45,
+                model: .claudeHaiku55,
                 apiKey: "sk-test",
                 baseURL: "https://"
             )

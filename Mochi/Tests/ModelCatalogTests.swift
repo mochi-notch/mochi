@@ -159,13 +159,13 @@ final class ModelCatalogTests: XCTestCase {
 
     func testFetchedIdsKeepPresetDisplayNames() throws {
         let data = Data("""
-        {"data": [{"id": "claude-haiku-4-5-20251001"}]}
+        {"data": [{"id": "claude-haiku-5-5"}]}
         """.utf8)
 
         let models = try ModelCatalogService.models(from: data, for: .claude)
 
-        XCTAssertEqual(models, [.claudeHaiku45])
-        XCTAssertEqual(models.first?.displayName, "Claude Haiku 4.5")
+        XCTAssertEqual(models, [.claudeHaiku55])
+        XCTAssertEqual(models.first?.displayName, "Claude Haiku 5.5")
     }
 
     // MARK: - Filtering
@@ -185,10 +185,34 @@ final class ModelCatalogTests: XCTestCase {
 
     // MARK: - Output token budget
 
-    /// Presets keep the budget the app shipped with, so nothing gets more expensive by default.
-    func testPresetsKeepTheirOriginalTokenBudget() {
-        XCTAssertEqual(EmotionAnalysisModel.claudeHaiku45.maxOutputTokens, 50)
+    /// These models think by default, and that counts toward the limit: a limit sized for the answer alone leaves none.
+    func testPresetsThatThinkGetRoomToAnswerAndAreAskedToThinkLittle() throws {
+        for model in [EmotionAnalysisModel.claudeHaiku55, .claudeSonnet55, .openAIGPT6Luna] {
+            XCTAssertEqual(model.maxOutputTokens, EmotionAnalysisModel.customModelOutputTokens)
+        }
         XCTAssertEqual(EmotionAnalysisModel.openAIGPT54Mini.maxOutputTokens, 80)
+
+        func claude(_ model: String) -> [String: Any] {
+            ClaudeEmotionAnalysisProvider.requestBody(prompt: "hi", systemPrompt: "classify", maxOutputTokens: 1024, model: model)
+        }
+        XCTAssertEqual(claude("claude-haiku-5-5")["output_config"] as? [String: String], ["effort": "low"])
+        // Older models reject the setting.
+        XCTAssertNil(claude("claude-haiku-4-5-20251001")["output_config"])
+
+        func openAI(_ model: String) -> [String: Any] {
+            OpenAIEmotionAnalysisProvider.requestBody(prompt: "hi", systemPrompt: "classify", maxOutputTokens: 1024, model: model)
+        }
+        XCTAssertEqual(openAI("gpt-6-luna")["reasoning_effort"] as? String, "none")
+        XCTAssertNil(openAI("llama3.2:latest")["reasoning_effort"])
+    }
+
+    func testClaudeAnswerIsReadAfterAThinkingBlock() throws {
+        let thought = #"{"content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":"answer"}],"stop_reason":"end_turn"}"#
+        XCTAssertEqual(try ClaudeEmotionAnalysisProvider.responseText(from: Data(thought.utf8)), "answer")
+        let cutOff = #"{"content":[{"type":"thinking","thinking":"","signature":"x"}],"stop_reason":"max_tokens"}"#
+        XCTAssertThrowsError(try ClaudeEmotionAnalysisProvider.responseText(from: Data(cutOff.utf8))) {
+            XCTAssertEqual($0 as? EmotionAnalysisRequestError, .truncatedResponse)
+        }
     }
 
     /// A local reasoning model can spend 77 reasoning tokens before writing a character, so an
@@ -226,14 +250,27 @@ final class ModelCatalogTests: XCTestCase {
         UserDefaults.standard.set("   ", forKey: Self.openAIModelKey)
 
         XCTAssertNil(AppSettings.storedEmotionAnalysisModel(for: .openAI))
-        XCTAssertEqual(AppSettings.selectedEmotionAnalysisModel(for: .openAI), .openAIGPT54Mini)
+        XCTAssertEqual(AppSettings.selectedEmotionAnalysisModel(for: .openAI), .openAIGPT6Luna)
+    }
+
+    func testAModelOpenAIIsShuttingDownIsReplacedUnlessAnotherServerRunsIt() {
+        XCTAssertEqual(EmotionAnalysisModel.replacement(forRetired: "gpt-5.4-nano", provider: .openAI), .openAIGPT6Luna)
+        let address = AppSettings.apiBaseURL(for: .openAI)
+        defer { AppSettings.setApiBaseURL(address, for: .openAI) }
+        UserDefaults.standard.set("gpt-4.1-mini", forKey: Self.openAIModelKey)
+
+        AppSettings.setApiBaseURL(nil, for: .openAI)
+        XCTAssertEqual(AppSettings.selectedEmotionAnalysisModel(for: .openAI), .openAIGPT6Luna)
+
+        AppSettings.setApiBaseURL("https://relay.example.com", for: .openAI)
+        XCTAssertEqual(AppSettings.selectedEmotionAnalysisModel(for: .openAI).rawValue, "gpt-4.1-mini")
     }
 
     func testModelsAreNotWrittenAcrossProviders() {
-        AppSettings.setEmotionAnalysisModel(.openAIGPT54Nano, for: .openAI)
+        AppSettings.setEmotionAnalysisModel(.openAIGPT54Mini, for: .openAI)
 
-        AppSettings.setEmotionAnalysisModel(.claudeHaiku45, for: .openAI)
+        AppSettings.setEmotionAnalysisModel(.claudeHaiku55, for: .openAI)
 
-        XCTAssertEqual(AppSettings.selectedEmotionAnalysisModel(for: .openAI), .openAIGPT54Nano)
+        XCTAssertEqual(AppSettings.selectedEmotionAnalysisModel(for: .openAI), .openAIGPT54Mini)
     }
 }

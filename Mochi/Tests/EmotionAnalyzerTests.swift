@@ -43,18 +43,18 @@ final class EmotionAnalyzerTests: XCTestCase {
     func testCuratedEmotionModelsAreProviderScoped() {
         XCTAssertEqual(
             EmotionAnalysisModel.models(for: .claude),
-            [.claudeHaiku45, .claudeSonnet46]
+            [.claudeHaiku55, .claudeSonnet55]
         )
         XCTAssertEqual(
             EmotionAnalysisModel.models(for: .openAI),
-            [.openAIGPT54Mini, .openAIGPT54Nano, .openAIGPT41Mini]
+            [.openAIGPT6Luna, .openAIGPT54Mini]
         )
     }
 
     func testDefaultEmotionModelsStayFastAndCheap() {
-        XCTAssertEqual(ClaudeSettingsConfig.defaultModel, EmotionAnalysisModel.claudeHaiku45.rawValue)
-        XCTAssertEqual(EmotionAnalysisModel.defaultModel(for: .claude), .claudeHaiku45)
-        XCTAssertEqual(EmotionAnalysisModel.defaultModel(for: .openAI), .openAIGPT54Mini)
+        XCTAssertEqual(ClaudeSettingsConfig.defaultModel, EmotionAnalysisModel.claudeHaiku55.rawValue)
+        XCTAssertEqual(EmotionAnalysisModel.defaultModel(for: .claude), .claudeHaiku55)
+        XCTAssertEqual(EmotionAnalysisModel.defaultModel(for: .openAI), .openAIGPT6Luna)
     }
 
     func testAnalyzeReturnsNilWhenNoProviderResolved() async {

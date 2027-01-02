@@ -12,21 +12,21 @@ nonisolated struct EmotionAnalysisModel: Identifiable, Hashable {
     var isPreset: Bool { presetName != nil }
 
     var maxOutputTokens: Int {
-        guard isPreset else {
-            return Self.customModelOutputTokens
-        }
-        switch provider {
-        case .claude:
-            return 50
-        case .openAI:
-            return 80
-        case .gemini:
-            return Self.customModelOutputTokens
-        }
+        // Answers without reasoning unless asked to, so the short reply is all it spends.
+        self == .openAIGPT54Mini ? 80 : Self.customModelOutputTokens
     }
 
     // Reasoning models spend most of this on reasoning tokens: ~266 for a one-sentence prompt.
     static let customModelOutputTokens = 1024
+
+    /// How much to think before answering, for models that otherwise think more than this small question needs.
+    var effort: String? {
+        switch self {
+        case .claudeHaiku55, .claudeSonnet55: "low"
+        case .openAIGPT6Luna: "none"
+        default: nil
+        }
+    }
 
     private init(rawValue: String, provider: EmotionAnalysisProvider, presetName: String?) {
         self.rawValue = rawValue
@@ -46,20 +46,19 @@ nonisolated struct EmotionAnalysisModel: Identifiable, Hashable {
         EmotionAnalysisModel(rawValue: rawValue, provider: provider, presetName: presetName)
     }
 
-    static let claudeHaiku45 = preset("claude-haiku-4-5-20251001", "Claude Haiku 4.5", .claude)
-    static let claudeSonnet46 = preset("claude-sonnet-4-6", "Claude Sonnet 4.6", .claude)
-    static let openAIGPT54Nano = preset("gpt-5.4-nano", "GPT-5.4 nano", .openAI)
+    static let claudeHaiku55 = preset("claude-haiku-5-5", "Claude Haiku 5.5", .claude)
+    static let claudeSonnet55 = preset("claude-sonnet-5-5", "Claude Sonnet 5.5", .claude)
+    static let openAIGPT6Luna = preset("gpt-6-luna", "GPT-6 Luna", .openAI)
     static let openAIGPT54Mini = preset("gpt-5.4-mini", "GPT-5.4 mini", .openAI)
-    static let openAIGPT41Mini = preset("gpt-4.1-mini", "GPT-4.1 mini", .openAI)
     static let geminiFlashLite = preset("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", .gemini)
     static let geminiFlash = preset("gemini-3.8-flash", "Gemini 3.8 Flash", .gemini)
 
     static func models(for provider: EmotionAnalysisProvider) -> [EmotionAnalysisModel] {
         switch provider {
         case .claude:
-            [.claudeHaiku45, .claudeSonnet46]
+            [.claudeHaiku55, .claudeSonnet55]
         case .openAI:
-            [.openAIGPT54Mini, .openAIGPT54Nano, .openAIGPT41Mini]
+            [.openAIGPT6Luna, .openAIGPT54Mini]
         case .gemini:
             [.geminiFlashLite, .geminiFlash]
         }
@@ -68,18 +67,23 @@ nonisolated struct EmotionAnalysisModel: Identifiable, Hashable {
     static func defaultModel(for provider: EmotionAnalysisProvider) -> EmotionAnalysisModel {
         switch provider {
         case .claude:
-            .claudeHaiku45
+            .claudeHaiku55
         case .openAI:
-            .openAIGPT54Mini
+            .openAIGPT6Luna
         case .gemini:
             .geminiFlashLite
         }
     }
 
-    static func replacementForLegacyGeminiPreset(_ rawValue: String) -> Self? {
-        switch rawValue {
-        case "gemini-2.5-flash-lite", "gemini-2.5-flash", "models/gemini-2.5-flash-lite", "models/gemini-2.5-flash":
+    /// What to use in place of a model its provider has shut down or is about to.
+    static func replacement(forRetired rawValue: String, provider: EmotionAnalysisProvider) -> Self? {
+        switch (provider, rawValue) {
+        case (.gemini, "gemini-2.5-flash-lite"), (.gemini, "gemini-2.5-flash"),
+             (.gemini, "models/gemini-2.5-flash-lite"), (.gemini, "models/gemini-2.5-flash"):
             .geminiFlashLite
+        // Shutting down on January 14 and April 1, 2027.
+        case (.openAI, "gpt-4.1-mini"), (.openAI, "gpt-5.4-nano"):
+            .openAIGPT6Luna
         default:
             nil
         }

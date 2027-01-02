@@ -278,7 +278,7 @@ final class GeminiEmotionProviderTests: XCTestCase {
 
     func testGeminiHasPresetModels() {
         XCTAssertEqual(EmotionAnalysisModel.defaultModel(for: .gemini).rawValue, "gemini-3.5-flash-lite")
-        XCTAssertEqual(EmotionAnalysisModel.replacementForLegacyGeminiPreset("gemini-2.5-flash-lite"), .geminiFlashLite)
-        XCTAssertNil(EmotionAnalysisModel.replacementForLegacyGeminiPreset("gemini-custom"))
+        XCTAssertEqual(EmotionAnalysisModel.replacement(forRetired: "gemini-2.5-flash-lite", provider: .gemini), .geminiFlashLite)
+        XCTAssertNil(EmotionAnalysisModel.replacement(forRetired: "gemini-custom", provider: .gemini))
     }
 }

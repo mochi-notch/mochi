@@ -10,7 +10,7 @@ struct ClaudeSettingsConfig {
 
     nonisolated static let defaultBaseURL = "https://api.anthropic.com"
     nonisolated static let defaultAPIURL = URL(string: "\(defaultBaseURL)/v1/messages")!
-    nonisolated static let defaultModel = EmotionAnalysisModel.claudeHaiku45.rawValue
+    nonisolated static let defaultModel = EmotionAnalysisModel.claudeHaiku55.rawValue
 
     nonisolated static func load(from settingsURL: URL) -> ClaudeSettingsConfig? {
         guard let data = try? Data(contentsOf: settingsURL) else {
@@ -305,8 +305,14 @@ extension EmotionAnalysisProvider {
     }
 }
 
-private struct HaikuResponse: Decodable {
+private nonisolated struct ClaudeResponse: Decodable {
     let content: [ContentBlock]
+    let stopReason: String?
+
+    enum CodingKeys: String, CodingKey {
+        case content
+        case stopReason = "stop_reason"
+    }
 
     struct ContentBlock: Decodable {
         let text: String?
@@ -451,7 +457,7 @@ protocol EmotionAnalysisProviding {
     func analyze(prompt: String, systemPrompt: String) async throws -> (emotion: String, intensity: Double)
 }
 
-private struct ClaudeEmotionAnalysisProvider: EmotionAnalysisProviding {
+struct ClaudeEmotionAnalysisProvider: EmotionAnalysisProviding {
     let apiURL: URL
     let apiKey: String
     let model: String
@@ -459,12 +465,10 @@ private struct ClaudeEmotionAnalysisProvider: EmotionAnalysisProviding {
 
     var providerName: String { "Claude" }
 
-    func analyze(prompt: String, systemPrompt: String) async throws -> (emotion: String, intensity: Double) {
-        var request = EmotionAnalysisRequest.post(to: apiURL)
-        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-
-        let body: [String: Any] = [
+    nonisolated static func requestBody(
+        prompt: String, systemPrompt: String, maxOutputTokens: Int, model: String
+    ) -> [String: Any] {
+        var body: [String: Any] = [
             "model": model,
             "max_tokens": maxOutputTokens,
             "system": systemPrompt,
@@ -472,7 +476,30 @@ private struct ClaudeEmotionAnalysisProvider: EmotionAnalysisProviding {
                 ["role": "user", "content": prompt]
             ]
         ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        if let effort = EmotionAnalysisModel.resolve(model, for: .claude).effort {
+            body["output_config"] = ["effort": effort]
+        }
+        return body
+    }
+
+    /// The answer can come after a thinking block, which has no text of its own.
+    nonisolated static func responseText(from data: Data) throws -> String {
+        let response = try JSONDecoder().decode(ClaudeResponse.self, from: data)
+        guard let text = response.content.lazy.compactMap(\.text).first else {
+            throw response.stopReason == "max_tokens"
+                ? EmotionAnalysisRequestError.truncatedResponse : EmotionAnalysisRequestError.invalidResponse
+        }
+        return text
+    }
+
+    func analyze(prompt: String, systemPrompt: String) async throws -> (emotion: String, intensity: Double) {
+        var request = EmotionAnalysisRequest.post(to: apiURL)
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+
+        request.httpBody = try JSONSerialization.data(
+            withJSONObject: Self.requestBody(prompt: prompt, systemPrompt: systemPrompt, maxOutputTokens: maxOutputTokens, model: model)
+        )
 
         let (data, response) = try await URLSession.shared.data(for: request)
 
@@ -489,17 +516,11 @@ private struct ClaudeEmotionAnalysisProvider: EmotionAnalysisProviding {
             )
         }
 
-        let haikuResponse = try JSONDecoder().decode(HaikuResponse.self, from: data)
-
-        guard let text = haikuResponse.content.first?.text else {
-            throw EmotionAnalysisRequestError.invalidResponse
-        }
-
-        return try EmotionAnalysisResponseParser.parse(text)
+        return try EmotionAnalysisResponseParser.parse(Self.responseText(from: data))
     }
 }
 
-private struct OpenAIEmotionAnalysisProvider: EmotionAnalysisProviding {
+struct OpenAIEmotionAnalysisProvider: EmotionAnalysisProviding {
     let apiURL: URL
     let apiKey: String
     let model: String
@@ -507,11 +528,10 @@ private struct OpenAIEmotionAnalysisProvider: EmotionAnalysisProviding {
 
     var providerName: String { "OpenAI" }
 
-    func analyze(prompt: String, systemPrompt: String) async throws -> (emotion: String, intensity: Double) {
-        var request = EmotionAnalysisRequest.post(to: apiURL)
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-
-        let body: [String: Any] = [
+    nonisolated static func requestBody(
+        prompt: String, systemPrompt: String, maxOutputTokens: Int, model: String
+    ) -> [String: Any] {
+        var body: [String: Any] = [
             "model": model,
             "max_completion_tokens": maxOutputTokens,
             "response_format": [
@@ -542,8 +562,19 @@ private struct OpenAIEmotionAnalysisProvider: EmotionAnalysisProviding {
                 ["role": "user", "content": prompt]
             ]
         ]
+        if let effort = EmotionAnalysisModel.resolve(model, for: .openAI).effort {
+            body["reasoning_effort"] = effort
+        }
+        return body
+    }
 
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    func analyze(prompt: String, systemPrompt: String) async throws -> (emotion: String, intensity: Double) {
+        var request = EmotionAnalysisRequest.post(to: apiURL)
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+
+        request.httpBody = try JSONSerialization.data(
+            withJSONObject: Self.requestBody(prompt: prompt, systemPrompt: systemPrompt, maxOutputTokens: maxOutputTokens, model: model)
+        )
 
         let (data, response) = try await URLSession.shared.data(for: request)
 
