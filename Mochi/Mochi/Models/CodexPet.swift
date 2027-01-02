@@ -81,6 +81,7 @@ enum BuiltInCodexPet: String, CaseIterable, Identifiable {
         case .codex: [.terminal, .rocky]
         case .claude: [.clawd, .ember]
         case .gemini: [.orbit, .spark]
+        case .t3: []
         }
     }
 }
@@ -91,7 +92,7 @@ extension MochiSpriteFamily {
         case .codex: .codex
         case .claude: .claude
         case .gemini: .gemini
-        case .terminal: nil
+        case .terminal, .grok: nil
         }
     }
 }

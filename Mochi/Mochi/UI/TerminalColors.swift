@@ -58,6 +58,8 @@ extension AgentProvider {
             CodexAppearance.accentColor
         case .gemini:
             TerminalColors.geminiAccent
+        case .t3(let driver):
+            ProviderTint(driver: driver).color
         }
     }
 
@@ -69,6 +71,9 @@ extension AgentProvider {
             TerminalColors.codexAccentDeep
         case .gemini:
             TerminalColors.geminiAccent
+        case .t3(let driver):
+            // White text goes on this one, and Grok's own color is nearly white.
+            ProviderTint(driver: driver).mixed(with: ProviderTint(10, 10, 18), by: 0.55).color
         }
     }
 }

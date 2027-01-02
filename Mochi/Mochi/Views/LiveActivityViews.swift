@@ -226,7 +226,7 @@ struct ApprovalPeekView: View {
                         .panelFont(.caption)
                 }
             } else {
-                Text("Reply in \(providerName) to continue.")
+                Text("Reply in \(session.provider.t3Driver == nil ? providerName : "T3 Code") to continue.")
                     .foregroundColor(MochiInk.secondary)
                     .panelFont(.footnote)
             }
@@ -514,7 +514,7 @@ struct BudgetWingLabel: View {
         if alert.isUrgent { return MochiAccent.warning }
         return switch alert.kind {
         case .usage(let provider, _, _): provider.accentColor
-        case .pooled(let source, _, _), .accountOut(let source, _): UsagePool(driver: source.driver, accounts: []).tint
+        case .pooled(let source, _, _), .accountOut(let source, _): source.provider.accentColor
         case .spend: MochiAccent.warning
         }
     }

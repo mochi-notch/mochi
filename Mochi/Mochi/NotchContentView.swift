@@ -361,7 +361,7 @@ struct NotchContentView: View {
     }
 
     private var ringPool: UsagePool? {
-        T3UsageStore.shared.pool(for: ringProvider)
+        T3UsageStore.shared.shownPool(for: ringProvider)
     }
 
     private var ringIsStale: Bool {
@@ -370,6 +370,7 @@ struct NotchContentView: View {
         case .claude: ClaudeUsageServices.shared.current.isUsageStale
         case .codex: codexUsageService.isUsageStale
         case .gemini: AntigravityUsageService.shared.isStale
+        case .t3: false
         }
     }
 
@@ -1402,7 +1403,7 @@ struct NotchContentView: View {
                         .onChanged { _ in
                             guard !isExpanded else { return }
                             isActivityCollapsed = false
-                            usageDetailTab = .provider(ringProvider)
+                            usageDetailTab = .tab(for: ringProvider)
                             showingUsageDetail = true
                             panelTab = .home
                             panelManager.expand()

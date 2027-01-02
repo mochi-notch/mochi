@@ -70,6 +70,7 @@ enum SpriteMirrorPolicy {
 
 struct SpriteSheetView: View {
     let spriteSheet: String
+    var robotDriver: String? = nil
     var frameCount: Int = 6
     var columns: Int = 6
     var fps: Double = 10
@@ -90,9 +91,10 @@ struct SpriteSheetView: View {
         } else if let providerEmblem {
             ProviderPetEmblemView(pet: providerEmblem, task: emblemTask)
         } else {
+            let sheet = RobotSpriteSheet.image(spriteSheet, driver: robotDriver).map(Image.init(nsImage:)) ?? Image(spriteSheet)
             TimelineView(.animation(minimumInterval: 1.0 / fps, paused: isAnimationPaused || reduceMotion)) { timeline in
                 SpriteFrameView(
-                    spriteSheet: spriteSheet,
+                    sheet: sheet,
                     frameCount: frameCount,
                     columns: columns,
                     currentFrame: reduceMotion ? 0 : currentFrame(at: timeline.date),
@@ -141,7 +143,7 @@ private struct CodexPetAtlasView: View {
 }
 
 private struct SpriteFrameView: View {
-    let spriteSheet: String
+    let sheet: Image
     let frameCount: Int
     let columns: Int
     let currentFrame: Int
@@ -156,7 +158,7 @@ private struct SpriteFrameView: View {
             let col = currentFrame % columns
             let row = currentFrame / columns
 
-            Image(spriteSheet)
+            sheet
                 .interpolation(.none)
                 .resizable()
                 .frame(width: frameWidth * CGFloat(columns),

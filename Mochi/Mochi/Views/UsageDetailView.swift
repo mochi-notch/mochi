@@ -25,6 +25,10 @@ struct UsageDetailView: View {
         /// A provider only T3 Code knows about.
         case pool(driver: String)
         case all
+
+        static func tab(for provider: AgentProvider) -> UsageTab {
+            if let driver = provider.t3Driver { .pool(driver: driver) } else { .provider(provider) }
+        }
     }
 
     @State private var selectedTab: UsageTab
@@ -162,16 +166,9 @@ struct UsageDetailView: View {
         costsByProvider.filter { $0.report?.hasRequests ?? false }.count > 1
     }
 
-    /// The pools with a tab of their own, including one left out of Home while it's the page that was opened.
-    private var tabPools: [UsagePool] {
-        t3Usage.otherPools.filter {
-            !t3Usage.hiddenDrivers.contains($0.driver) || defaultTab == .pool(driver: $0.driver)
-        }
-    }
-
     var tabs: [UsageTab] {
         providersWithData.map(UsageTab.provider)
-            + tabPools.map { UsageTab.pool(driver: $0.driver) }
+            + t3Usage.visibleOtherPools.map { UsageTab.pool(driver: $0.driver) }
             + (showsAllTab ? [.all] : [])
     }
 
@@ -187,7 +184,7 @@ struct UsageDetailView: View {
     var resolvedPool: UsagePool? {
         switch resolvedTab {
         case .provider(let provider): t3Usage.pool(for: provider)
-        case .pool(let driver): t3Usage.otherPools.first { $0.driver == driver }
+        case .pool(let driver): t3Usage.visibleOtherPools.first { $0.driver == driver }
         case .all: nil
         }
     }
@@ -201,7 +198,7 @@ struct UsageDetailView: View {
         case .gemini: Self.geminiPeriods(antigravityUsage)
         case .claude: Self.claudePeriods(claudeUsage)
         case .codex: Self.codexPeriods(codexUsage)
-        case nil: []
+        case .t3, nil: []
         }
     }
 
@@ -218,6 +215,8 @@ struct UsageDetailView: View {
                 return Self.quotaRowCount(periods: Self.codexPeriods(codexUsage), extraCells: hasExtra ? 1 : 0)
             case .gemini:
                 return Self.quotaRowCount(periods: Self.geminiPeriods(antigravityUsage), extraCells: 0)
+            case .t3:
+                return 0
             }
         }.max() ?? 0
     }
@@ -518,17 +517,15 @@ struct UsageDetailView: View {
     func tabTitle(_ tab: UsageTab) -> String {
         switch tab {
         case .provider(let provider): provider.displayName
-        case .pool(let driver): tabPools.first { $0.driver == driver }?.name ?? UsagePool.providerName(driver)
+        case .pool(let driver): t3Usage.visibleOtherPools.first { $0.driver == driver }?.name ?? UsagePool.providerName(driver)
         case .all: String(localized: "All")
         }
     }
 
     private func tabLogo(_ tab: UsageTab) -> (logo: UsageLogo, tint: Color)? {
         switch tab {
-        case .provider(.claude): (.claude, AgentProvider.claude.accentColor)
-        case .provider(.codex): (.codex, AgentProvider.codex.accentColor)
-        case .provider(.gemini): (.gemini, AgentProvider.gemini.accentColor)
-        case .pool(let driver): tabPools.first { $0.driver == driver }.map { ($0.logo, $0.tint) }
+        case .provider(let provider): (provider.logo, provider.accentColor)
+        case .pool(let driver): t3Usage.visibleOtherPools.first { $0.driver == driver }.map { ($0.logo, $0.tint) }
         case .all: nil
         }
     }

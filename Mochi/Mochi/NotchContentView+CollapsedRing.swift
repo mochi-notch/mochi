@@ -18,6 +18,7 @@ extension NotchContentView {
         case .claude: claudeUsage
         case .codex: codexSessionUsage ?? codexWeeklyUsage
         case .gemini: geminiUsage
+        case .t3: nil
         }
     }
 
@@ -72,7 +73,7 @@ extension NotchContentView {
         let hasCodexQuota = codexSessionUsage != nil || codexWeeklyUsage != nil
         switch provider {
         case .codex: return codexHasUnlimitedCredits && !hasCodexQuota ? .unlimited : nil
-        case .claude, .gemini: return nil
+        case .claude, .gemini, .t3: return nil
         }
     }
 }

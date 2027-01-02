@@ -9,7 +9,9 @@ enum SpinnerVerbs {
             "Clauding"
         case .codex:
             "Codexing"
-        case .gemini:
+        case .grok:
+            "Grokking"
+        case .gemini, .t3:
             "Thinking"
         }
     }

@@ -194,6 +194,8 @@ final class BudgetAlertTests: XCTestCase {
         XCTAssertFalse(codex.concerns(.claude))
 
         let other = try XCTUnwrap(BudgetAlert.poolAlerts(pool([("Cursor", 85, 0)], driver: "cursor"), alreadyFired: []).fired.first?.alert)
+        XCTAssertTrue(other.concerns(.grok))
+        XCTAssertFalse(other.concerns(.t3(driver: "opencode")))
         XCTAssertFalse(AgentProvider.allCases.contains(where: other.concerns))
     }
 

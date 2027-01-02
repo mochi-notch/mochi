@@ -144,6 +144,8 @@ enum ProviderVisibility {
         }
     ) -> Bool {
         guard isEnabled(provider) else { return false }
+        // T3 Code runs these, so there is nothing of theirs to look for.
+        if provider.t3Driver != nil { return true }
         if let cached = availability[provider] { return cached }
         if provider == .claude {
             _ = claudeAnswers.count

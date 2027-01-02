@@ -200,6 +200,9 @@ as a template image; the artwork is otherwise unchanged.
 `Mochi/Mochi/Assets.xcassets/OpenAILogo.imageset/` contains the OpenAI logo, a trademark of OpenAI.
 It is used only to label the ChatGPT/Codex usage bar. Mochi is not affiliated with or endorsed by OpenAI.
 
+`Mochi/Mochi/Assets.xcassets/GrokBuildLogo.imageset/` contains the cube logo that T3 Code shows for Grok Build, a trademark of its owner.
+It is used only to label Grok Build's usage and sessions. Mochi is not affiliated with or endorsed by its owner.
+
 ## Built-in mascots & provider names
 
-`Ember` and `Spark` are original Mochi mascot sprites. `Rocky` is included for Codex. Claude Code, Codex, OpenAI, Gemini, Antigravity, Spotify, and Apple Music names and marks belong to their respective owners and are used solely to describe local integrations. Mochi is not affiliated with or endorsed by any of those third parties.
+`Ember` and `Spark` are original Mochi mascot sprites. The astronaut shown for Grok Build is an original Mochi mascot too. `Rocky` is included for Codex. Claude Code, Codex, OpenAI, Gemini, Antigravity, Grok Build, Cursor, Spotify, and Apple Music names and marks belong to their respective owners and are used solely to describe local integrations. Mochi is not affiliated with or endorsed by any of those third parties.

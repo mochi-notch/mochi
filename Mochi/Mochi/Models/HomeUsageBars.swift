@@ -15,3 +15,11 @@ nonisolated enum HomeUsageBars {
         return (shown, items.filter { !shown.contains($0) })
     }
 }
+
+extension T3UsageStore {
+    /// `pool(for:)`, leaving out a provider that is switched off in Settings.
+    func shownPool(for provider: AgentProvider) -> UsagePool? {
+        if let driver = provider.t3Driver, hiddenDrivers.contains(driver) { return nil }
+        return pool(for: provider)
+    }
+}

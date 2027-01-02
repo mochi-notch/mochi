@@ -25,16 +25,16 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
         case spend(budgetUSD: Double)
     }
 
-    /// A provider as T3 Code knows it, which may be one Mochi has no sessions for.
+    /// A provider as T3 Code knows it.
     struct Source: Equatable, Sendable {
         let driver: String
         let name: String
-        let provider: AgentProvider?
+        let provider: AgentProvider
 
         init(_ pool: UsagePool) {
             driver = pool.driver
             name = pool.name
-            provider = pool.agentProvider
+            provider = pool.provider
         }
     }
 

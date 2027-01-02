@@ -50,7 +50,7 @@ struct SessionSpriteView: View {
         case .codex: petSelection
         case .claude: claudePetSelection
         case .gemini: geminiPetSelection
-        case .terminal: ""
+        case .terminal, .grok: ""
         }
     }
 
@@ -93,6 +93,7 @@ struct SessionSpriteView: View {
             let presentation = mirroring.spriteSheetPresentation(state: state, seed: mirrorSeed, at: timeline.date)
             SpriteSheetView(
                 spriteSheet: presentation.spriteSheetName,
+                robotDriver: state.robotDriver,
                 frameCount: state.frameCount,
                 columns: state.columns,
                 fps: state.animationFPS,

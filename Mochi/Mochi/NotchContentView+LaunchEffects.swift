@@ -59,7 +59,7 @@ extension NotchContentView {
         Self.hasPlayedLaunchWave = true
         isLaunchWavePreparing = false
         launchWave = LaunchWave(
-            state: MochiState(task: .waving, spriteFamily: provider.spriteFamily),
+            state: MochiState(task: .waving, provider: provider),
             startedAt: Date()
         )
 

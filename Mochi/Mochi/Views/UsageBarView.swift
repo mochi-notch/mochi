@@ -362,24 +362,26 @@ private struct RecoveryButtonStyle: ButtonStyle {
 }
 
 /// Which logo marks a usage bar.
-enum UsageLogo {
+enum UsageLogo: Equatable {
     case claude
     case codex
     case gemini
-    /// A provider only T3 Code knows about, with an SF Symbol in place of its logo.
-    case other(name: String, symbol: String)
+    case grok
+    /// A provider only T3 Code knows about, with its first letter in place of a logo.
+    case letter(name: String)
 
     var name: String {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
         case .gemini: "Gemini"
-        case .other(let name, _): name
+        case .grok: AgentProvider.grok.displayName
+        case .letter(let name): name
         }
     }
 }
 
-/// The Claude spark or the OpenAI logo for Codex, tinted in the provider's colour.
+/// A provider's logo, or a tile with its first letter, in the provider's colour.
 struct UsageLogoView: View {
     let logo: UsageLogo
     let color: Color
@@ -401,9 +403,20 @@ struct UsageLogoView: View {
                     .resizable()
                     .scaledToFit()
                     .foregroundColor(color)
-            case .other(_, let symbol):
-                Image(systemName: symbol)
-                    .resizable().scaledToFit().foregroundColor(color)
+            case .grok:
+                Image("GrokBuildLogo")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundColor(color)
+            case .letter(let name):
+                RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+                    .fill(color)
+                    .overlay {
+                        Text(name.prefix(1).uppercased())
+                            .font(.system(size: size * 0.69, weight: .heavy))
+                            .foregroundColor(.black.opacity(0.9))
+                    }
             }
         }
         .frame(width: size, height: size)

@@ -214,6 +214,17 @@ final class ExpandedPanelViewTests: XCTestCase {
         XCTAssertEqual(tab, .pool(driver: "cursor"))
     }
 
+    func testUsageDetailOpensOnT3LimitsForASessionOnlyT3Knows() {
+        let grokSession = SessionData(sessionId: "grok-session", provider: .grok, cwd: "/tmp/project")
+        func tab(lastUsed: AgentProvider, hasPool: Bool) -> UsageDetailView.UsageTab {
+            ExpandedPanelView.usageDetailDefaultTab(
+                requestedTab: nil, contextSession: grokSession, lastUsedProvider: lastUsed, hasPool: { _ in hasPool })
+        }
+
+        XCTAssertEqual(tab(lastUsed: .codex, hasPool: true), .pool(driver: "cursor"))
+        XCTAssertEqual(tab(lastUsed: .codex, hasPool: false), .provider(.codex))
+        XCTAssertEqual(tab(lastUsed: .grok, hasPool: false), .provider(.claude))
+    }
 
     func testUsageDetailOpensOnLastUsedProviderWhenIdle() {
         let tab = ExpandedPanelView.usageDetailDefaultTab(

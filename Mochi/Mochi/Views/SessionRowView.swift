@@ -21,7 +21,7 @@ struct SessionAccountBadge: View {
             // Without a reported home the account would be a guess.
             guard accounts.showsAccountNames, session.codexHome != nil else { return nil }
             return accounts.account(forSession: session).map { ($0.name, $0.color.color) }
-        case .gemini:
+        case .gemini, .t3:
             return nil
         }
     }

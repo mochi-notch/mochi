@@ -4,7 +4,7 @@
 Pure standard library (no Pillow). Every sprite sheet keeps the frame count of
 the sheet it replaces, so the app's frame math is unchanged.
 
-Usage: python3 scripts/generate_art.py [--preview DIR] [--effects-only | --terminal-buddy-only | --gemini-only]
+Usage: python3 scripts/generate_art.py [--preview DIR] [--effects-only | --terminal-buddy-only | --gemini-only | --grok-only]
 """
 import math
 import os
@@ -563,6 +563,82 @@ def draw_terminal_buddy(cv, cx, base, sx, sy, arm, ek, mk, i, task):
     return cx, top + head_height / 2, half_width, head_height / 2, lx, rx, ey
 
 
+SUIT = dict(line=(44, 48, 66), fill=(226, 230, 240), hi=(255, 255, 255), shade=(166, 174, 196))
+VISOR = dict(line=(70, 78, 104), fill=(24, 28, 48), hi=(24, 28, 48), shade=(16, 18, 34))
+VISOR_FACE = (235, 246, 255)
+
+
+def draw_astronaut(cv, cx, base, sx, sy, arm, ek, mk, i, task):
+    """An original astronaut in a white suit, with its face in a dark visor."""
+    rx, ry = round(14 * sx), 13 * sy
+    cy = base - 12 - ry
+    line, fill, shade = SUIT["line"], SUIT["fill"], SUIT["shade"]
+    lifts = {d: int(task == "working" and (i + d) % 3 == 0) for d in (-1, 1)}
+
+    # backpack, boots, body and its two buttons
+    cv.rect(cx - 12, base - 16, 24, 11, line)
+    cv.rect(cx - 11, base - 15, 22, 9, (128, 136, 160))
+    for d, lift in lifts.items():
+        cv.rect(cx + d * 5 - 3, base - 5 - lift, 6, 6, line)
+        cv.rect(cx + d * 5 - 2, base - 4 - lift, 4, 4, shade)
+    cv.rect(cx - 8, base - 15, 16, 12, line)
+    cv.rect(cx - 7, base - 14, 14, 10, fill)
+    cv.rect(cx + 4, base - 14, 3, 10, shade)
+    cv.rect(cx - 3, base - 10, 2, 2, (95, 214, 194))
+    cv.rect(cx + 1, base - 10, 2, 2, (255, 176, 92))
+    for d, lift in lifts.items():
+        if d == -1 or arm is None:
+            cv.rect(cx + d * 10 - 3, base - 14 - lift, 6, 7, line)
+            cv.rect(cx + d * 10 - 2, base - 13 - lift, 4, 5, fill)
+
+    # helmet and visor
+    box = (cx - rx - 1, int(cy - ry) - 1, cx + rx + 1, int(cy + ry) + 1)
+    paint_shape(cv, ellipse(cx, cy, rx, ry), box, SUIT, (cx, cy), (rx, ry))
+    paint_shape(cv, ellipse(cx, cy + 1, rx - 3.5, ry - 4), box, VISOR, (cx, cy), (rx, ry))
+    cv.rect(cx + 5, int(cy - ry) + 6, 3, 1, (110, 124, 170))
+    cv.set(cx + 8, int(cy - ry) + 7, (110, 124, 170))
+
+    if arm is not None:  # raised beside the helmet, swinging out and back
+        swing = (-arm - 0.6) / 0.75
+        hand_x, hand_y = cx + 20 - round(3 * swing), base - 20 - round(6 * swing)
+        joints = [(cx + 9 + (hand_x - cx - 9) * k / 12, base - 11 + (hand_y - base + 11) * k / 12) for k in range(13)]
+        for pad, color in ((1, line), (0, fill)):
+            for x, y in joints:
+                cv.rect(round(x) - 1 - pad, round(y) - 1 - pad, 3 + 2 * pad, 3 + 2 * pad, color)
+            cv.rect(hand_x - 2 - pad, hand_y - 2 - pad, 5 + 2 * pad, 5 + 2 * pad, color)
+
+    c = VISOR_FACE
+    ey = int(round(cy)) - 2
+    lx, rx_ = cx - 4, cx + 4
+    for x, d in ((lx, -1), (rx_, 1)):
+        if ek == "happy":
+            cv.rect(x - 1, ey, 2, 1, c)
+            cv.set(x - 2, ey + 1, c)
+            cv.set(x + 1, ey + 1, c)
+        elif ek in ("closed", "blink", "squeeze"):
+            cv.rect(x - 2, ey + 2, 4, 1, c)
+        elif ek == "sad":
+            cv.rect(x - 1, ey + 1, 2, 3, c)
+            # brows slope down and away from the middle
+            for step, rise in ((-2, 2), (-1, 1), (0, 1), (1, 0)):
+                cv.set(x + step if d == 1 else x - 1 - step, ey - rise, c)
+        else:
+            cv.rect(x - 1, ey, 2, 4, c)
+    if mk == "smile":
+        cv.rect(cx - 1, ey + 6, 2, 1, c)
+        cv.set(cx - 2, ey + 5, c)
+        cv.set(cx + 1, ey + 5, c)
+    elif mk == "open":
+        cv.rect(cx - 2, ey + 5, 4, 2, c)
+    elif mk in ("frown", "wail"):
+        cv.rect(cx - 1, ey + 5, 2, 1, c)
+        cv.set(cx - 2, ey + 6, c)
+        cv.set(cx + 1, ey + 6, c)
+    elif mk == "o":
+        cv.rect(cx - 1, ey + 5, 2, 1, c)
+    return cx, cy, rx, ry, lx, rx_, ey
+
+
 ZGLYPH = ["###", "..#", ".#.", "#..", "###"]
 SWEAT_GLYPH = [
     "...#...",
@@ -671,6 +747,8 @@ def frame(fam, task, emotion, i, n):
         cx, cy, rx, ry, lx, rx_, ey = draw_gemini_saucer(cv, CX, base, sx, sy, ek, mk)
     elif fam == "terminal":
         cx, cy, rx, ry, lx, rx_, ey = draw_terminal_buddy(cv, CX, base, sx, sy, arm, ek, mk, i, task)
+    elif fam == "grok":
+        cx, cy, rx, ry, lx, rx_, ey = draw_astronaut(cv, CX, base, sx, sy, arm, ek, mk, i, task)
     else:
         cx, cy, rx, ry = draw_body(cv, fam, CX, base, sx, sy, arm)
         cx = int(round(cx))
@@ -1007,10 +1085,11 @@ def main():
         if preview:
             write_png(os.path.join(preview, rel.replace("/", "__")), cv.w, cv.h, cv.px)
 
-    if "--terminal-buddy-only" in sys.argv or "--gemini-only" in sys.argv:
+    only = {"--terminal-buddy-only": "terminal", "--gemini-only": "gemini", "--grok-only": "grok"}
+    family = next((only[arg] for arg in sys.argv if arg in only), None)
+    if family:
         import json
 
-        family = "gemini" if "--gemini-only" in sys.argv else "terminal"
         for name, n in existing_frame_counts().items():
             if not name.startswith("codex_"):
                 continue
@@ -1030,7 +1109,7 @@ def main():
     effects_only = "--effects-only" in sys.argv
     for name, n in existing_frame_counts().items():
         fam, task, emotion, *rest = name.split("_")
-        if effects_only and (fam not in ("claude", "codex", "terminal", "gemini") or task not in ("working", "sleeping")):
+        if effects_only and (fam not in ("claude", "codex", "terminal", "gemini", "grok") or task not in ("working", "sleeping")):
             continue
         mirror = bool(rest and rest[0] == "flipped")
         save(f"{name}.imageset/sprite_sheet.png", sheet(fam, task, emotion, n, mirror))

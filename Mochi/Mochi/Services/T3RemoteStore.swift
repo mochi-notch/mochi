@@ -254,7 +254,8 @@ final class T3RemoteStore {
         T3CodeSessionMonitor(
             // Never started, so it has nothing on this Mac to watch.
             homeURL: URL(fileURLWithPath: "/var/empty"),
-            hooksEnabled: { _ in true },
+            // Switching off an agent's hooks is about this Mac. Providers known only through T3 have one switch for all.
+            hooksEnabled: { $0.t3Driver == nil || AppSettings.areHooksEnabled(for: $0) },
             activeHookSessionIDs: { [:] },
             readSnapshots: { _ in nil },
             codexHomeForInstance: { _ in nil },

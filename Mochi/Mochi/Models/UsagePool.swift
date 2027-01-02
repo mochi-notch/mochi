@@ -45,7 +45,7 @@ nonisolated struct UsagePool: Identifiable, Equatable, Sendable {
         accounts.count == 1 ? accounts[0].name : Self.providerName(driver)
     }
 
-    var agentProvider: AgentProvider? { T3CodeProviderMapper.agentProvider(from: driver) }
+    var provider: AgentProvider { T3CodeProviderMapper.provider(driver: driver) }
 
     /// When the oldest of these numbers was read.
     var checkedAt: Date? { accounts.compactMap(\.checkedAt).min() }
@@ -148,9 +148,7 @@ nonisolated struct UsagePool: Identifiable, Equatable, Sendable {
         case "claudeAgent": "Claude"
         case "codex": "Codex"
         case "antigravity": "Antigravity"
-        case "cursor": "Cursor"
-        case "opencode": "OpenCode"
-        default: driver.prefix(1).uppercased() + driver.dropFirst()
+        default: T3CodeProviderMapper.driverName(driver)
         }
     }
 }

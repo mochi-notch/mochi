@@ -36,7 +36,7 @@ final class SessionData: Identifiable {
     private(set) var task: MochiTask = .idle
     let emotionState = EmotionState()
     var state: MochiState {
-        MochiState(task: task, emotion: emotionState.currentEmotion, spriteFamily: provider.spriteFamily)
+        MochiState(task: task, emotion: emotionState.currentEmotion, provider: provider)
     }
     private(set) var isProcessing: Bool = false
     private(set) var lastActivity: Date
@@ -173,7 +173,7 @@ final class SessionData: Identifiable {
             claudeProcessId
         case .codex:
             codexProcessId
-        case .gemini:
+        case .gemini, .t3:
             nil
         }
     }

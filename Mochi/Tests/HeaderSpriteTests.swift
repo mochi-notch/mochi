@@ -8,7 +8,7 @@ final class HeaderSpriteTests: XCTestCase {
     private let now = Date(timeIntervalSinceReferenceDate: 800_000_000.12713)
 
     func testDiscreteKeyframesMatchTimelineAcrossSheetsAndTurns() throws {
-        for family in [MochiSpriteFamily.claude, .codex, .terminal, .gemini] {
+        for family in [MochiSpriteFamily.claude, .codex, .terminal, .gemini, .grok] {
             for task in MochiTask.allCases {
                 for emotion in MochiEmotion.allCases {
                     let state = MochiState(task: task, emotion: emotion, spriteFamily: family)

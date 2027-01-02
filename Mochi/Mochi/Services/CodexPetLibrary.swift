@@ -13,6 +13,7 @@ final class CodexPetLibrary {
         case .codex: selectionKey
         case .claude: "claudePetSelection"
         case .gemini: "geminiPetSelection"
+        case .t3: "\(provider.rawValue)PetSelection"
         }
     }
     private(set) var pets: [ImportedCodexPet] = []
@@ -128,6 +129,7 @@ final class CodexPetLibrary {
         case .codex: return legacy == .rocky ? BuiltInCodexPet.rocky.selectionID : BuiltInCodexPet.terminal.selectionID
         case .claude: return BuiltInCodexPet.clawd.selectionID
         case .gemini: return BuiltInCodexPet.orbit.selectionID
+        case .t3: return ""
         }
     }
 

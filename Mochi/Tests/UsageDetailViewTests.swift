@@ -104,14 +104,14 @@ final class UsageDetailViewTests: XCTestCase {
         XCTAssertEqual(view.tabTitle(.pool(driver: "cursor")), "Grok Build")
     }
 
-    func testAProviderHiddenFromHomeHasATabOnlyWhileItIsOpened() async {
+    func testAProviderSwitchedOffInSettingsHasNoTab() async {
         let store = await t3Store(accounts: [("1", "cursor", "Grok Build")])
         store.setHidden(true, driver: "cursor")
 
         XCTAssertEqual(usageView(claude: withUsage(5), t3Usage: store).tabs, [.provider(.claude)])
-        XCTAssertEqual(
-            usageView(claude: withUsage(5), defaultTab: .pool(driver: "cursor"), t3Usage: store).tabs,
-            [.provider(.claude), .pool(driver: "cursor")])
+        let opened = usageView(claude: withUsage(5), defaultTab: .pool(driver: "cursor"), t3Usage: store)
+        XCTAssertEqual(opened.tabs, [.provider(.claude)])
+        XCTAssertEqual(opened.resolvedTab, .provider(.claude))
     }
 
     func testLimitDetailNamesTheOnlyAccountThatHasIt() {

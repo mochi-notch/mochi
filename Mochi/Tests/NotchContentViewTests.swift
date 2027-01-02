@@ -277,6 +277,27 @@ final class NotchContentViewTests: XCTestCase {
         XCTAssertNil(content(isUsageEnabled: false))
     }
 
+    func testCollapsedRingForAProviderOnlyT3KnowsNeedsItsPool() {
+        func content(pool: UsagePool?) -> NotchContentView.CollapsedRingContent? {
+            NotchContentView.collapsedRingContent(
+                isUsageEnabled: true,
+                provider: .grok,
+                claudeUsage: QuotaPeriod(utilization: 10, resetDate: nil),
+                codexSessionUsage: nil,
+                codexWeeklyUsage: nil,
+                codexHasUnlimitedCredits: true,
+                pool: pool
+            )
+        }
+        let pool = UsagePool(driver: "cursor", accounts: [T3UsageAccount(
+            id: "1", driver: "cursor", name: "Grok Build", plan: nil, checkedAt: nil,
+            windows: [.init(id: "primary", kind: "weekly", label: "Weekly", quota: QuotaPeriod(utilization: 40, resetDate: nil))]
+        )])
+
+        XCTAssertEqual(content(pool: pool), .percentage(40))
+        XCTAssertNil(content(pool: nil), "another provider's limits would be wrong")
+    }
+
     func testGrassIslandRendersOnlyForExpandedActivityView() {
         XCTAssertTrue(
             NotchContentView.shouldRenderGrassIsland(

@@ -18,7 +18,7 @@ final class T3UsageStore {
     private(set) var accounts: [T3UsageAccount]
     /// True while T3 isn't answering and the numbers shown are old.
     private(set) var isStale: Bool
-    /// Providers the user left out of Home.
+    /// Providers the user switched off in Settings: no sessions, usage or warnings.
     private(set) var hiddenDrivers: Set<String>
 
     @ObservationIgnored private var readAt: Date?
@@ -59,7 +59,7 @@ final class T3UsageStore {
     /// Every provider with limits to show: Mochi's own providers first, then the rest by name.
     var pools: [UsagePool] {
         let known = ["claudeAgent", "codex", "antigravity"]
-        return Dictionary(grouping: accounts, by: \.driver)
+        return Dictionary(grouping: accounts) { T3CodeProviderMapper.provider(driver: $0.driver).t3Driver ?? $0.driver }
             .filter { $0.value.contains { !$0.windows.isEmpty } }
             .map { UsagePool(driver: $0.key, accounts: $0.value, isStale: isStale) }
             .sorted {
@@ -69,20 +69,32 @@ final class T3UsageStore {
             }
     }
 
-    /// T3's numbers for a provider Mochi can also read itself. They take over when there are several
+    /// T3's numbers for a provider. For one Mochi can also read itself, they take over when there are several
     /// accounts to combine, or when Mochi has no reading; otherwise Mochi's own are fresher.
     func pool(for provider: AgentProvider) -> UsagePool? {
-        guard let pool = pools.first(where: { $0.agentProvider == provider }) else { return nil }
+        guard let pool = pools.first(where: { $0.provider == provider }) else { return nil }
         return pool.accounts.count(where: { !$0.windows.isEmpty }) > 1 || !hasOwnReading(provider) ? pool : nil
     }
 
-    /// Providers only T3 knows about, such as Cursor.
+    /// Every provider signed in to T3 that only T3 knows about, with or without limits to show.
+    var otherProviders: [AgentProvider] {
+        Set(accounts.map { T3CodeProviderMapper.provider(driver: $0.driver) })
+            .filter { $0.t3Driver != nil }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+    }
+
+    /// Providers only T3 knows about, such as Grok Build.
     var otherPools: [UsagePool] {
-        pools.filter { $0.agentProvider == nil }
+        pools.filter { $0.provider.t3Driver != nil }
     }
 
     var visibleOtherPools: [UsagePool] {
         otherPools.filter { !hiddenDrivers.contains($0.driver) }
+    }
+
+    /// What Settings last saved, for code that runs before or away from the store.
+    nonisolated static func isHidden(driver: String, in defaults: UserDefaults = .standard) -> Bool {
+        defaults.stringArray(forKey: hiddenDriversKey)?.contains(driver) == true
     }
 
     func setHidden(_ isHidden: Bool, driver: String) {
@@ -95,6 +107,7 @@ final class T3UsageStore {
         case .claude: ClaudeUsageServices.shared.current.hasUsageData
         case .codex: CodexUsageService.shared.hasUsageData || CodexUsageService.shared.hasUnlimitedCredits
         case .gemini: AntigravityUsageService.shared.hasData
+        case .t3: false
         }
     }
 

@@ -57,6 +57,34 @@ nonisolated enum T3CodeProviderMapper {
         }
     }
 
+    /// The provider behind one of T3's drivers, including those only T3 knows.
+    static func provider(driver: String) -> AgentProvider {
+        // Grok's own command-line tool, which T3 still lists apart, goes with Grok Build.
+        agentProvider(from: driver) ?? .t3(driver: driver == "grok" ? AgentProvider.grokDriver : driver)
+    }
+
+    /// T3's drivers that Mochi has no integration of its own for, and what T3 calls them.
+    private static let otherDriverNames = [
+        "cursor": "Grok Build", "grok": "Grok Build", "opencode": "OpenCode", "githubCopilot": "GitHub Copilot",
+        "kiro": "Kiro", "muse": "Muse Code", "pi": "Pi", "fx": "fx", "acpRegistry": "ACP",
+    ]
+
+    static func driverName(_ driver: String) -> String {
+        otherDriverNames[driver] ?? driver.prefix(1).uppercased() + driver.dropFirst()
+    }
+
+    /// The provider of a T3 instance when nothing says which driver runs it. T3 starts an instance's ID
+    /// with its driver: "codex", then "codex_business" for a second account.
+    static func provider(instanceId: String?) -> AgentProvider? {
+        guard let instanceId else { return nil }
+        if let known = agentProvider(from: instanceId) { return known }
+        let drivers = ["antigravity", "claudeAgent", "claude", "codex"] + otherDriverNames.keys
+        return drivers
+            .filter { instanceId == $0 || instanceId.hasPrefix($0 + "_") || instanceId.hasPrefix($0 + "-") }
+            .max { $0.count < $1.count }
+            .map(provider(driver:))
+    }
+
     /// Codex names its subagents by path: "/root/monitor" reads as "Monitor", like in T3 Code.
     static func subagentTitle(_ title: String) -> String {
         guard title.hasPrefix("/root/"), let name = title.split(separator: "/").last else { return title }
@@ -425,10 +453,11 @@ nonisolated enum T3CodeSQLiteReader {
         let instanceId = runProvider ?? psProvider ?? defaultProvider
         let sessionDriver = psProvider == instanceId ? psDriver : nil
         guard let provider = T3CodeProviderMapper.agentProvider(from: instanceId)
-            ?? T3CodeProviderMapper.agentProvider(from: sessionDriver)
-            ?? T3CodeProviderMapper.agentProvider(from: (runProviderThreadId ?? activeProviderThreadId).flatMap {
+            ?? sessionDriver.flatMap(storableProvider(driver:))
+            ?? (runProviderThreadId ?? activeProviderThreadId).flatMap({
                 readSingleText(query: threadDriverQuery, bindings: [$0, threadId], connection: connection)
-            }) else {
+            }).flatMap(storableProvider(driver:))
+            ?? T3CodeProviderMapper.provider(instanceId: instanceId) else {
             return nil
         }
 
@@ -473,6 +502,11 @@ nonisolated enum T3CodeSQLiteReader {
             parentThreadId: columnText(statement, 23),
             rootThreadId: columnText(statement, 24)
         )
+    }
+
+    /// Nil for a name that couldn't be part of a session's ID.
+    private static func storableProvider(driver: String) -> AgentProvider? {
+        AgentProvider(rawValue: T3CodeProviderMapper.provider(driver: driver).rawValue)
     }
 
     private static func readToolItems(runId: String, connection: Connection) -> [T3CodeToolItemSnapshot] {

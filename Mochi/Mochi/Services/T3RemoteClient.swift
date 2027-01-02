@@ -350,8 +350,9 @@ nonisolated struct T3RemoteThread: Decodable, Equatable, Sendable {
     }
 
     var provider: AgentProvider? {
-        if let known = T3CodeProviderMapper.agentProvider(from: providerInstanceId) { return known }
-        // The summary has no driver, so a custom instance ("codex_business") goes by its name, then its model.
+        // The summary has no driver, so a custom instance ("codex_business") goes by its name. The model is only
+        // the last resort: Grok Build and others can run another company's.
+        if let known = T3CodeProviderMapper.provider(instanceId: providerInstanceId) { return known }
         let instance = providerInstanceId.lowercased()
         if instance.hasPrefix("codex") { return .codex }
         if instance.hasPrefix("claude") { return .claude }

@@ -96,6 +96,7 @@ enum MochiSpriteFamily: String {
     case codex
     case terminal
     case gemini
+    case grok
 }
 
 struct SpriteSheetPresentation: Equatable {
@@ -112,8 +113,13 @@ extension AgentProvider {
             .codex
         case .gemini:
             .gemini
+        case .t3:
+            self == .grok ? .grok : .terminal
         }
     }
+
+    /// The T3 driver whose color the terminal robot wears, for a provider with no mascot of its own.
+    var robotDriver: String? { self == .grok ? nil : t3Driver }
 }
 
 struct MochiState: Equatable {
@@ -123,6 +129,8 @@ struct MochiState: Equatable {
     var task: MochiTask
     var emotion: MochiEmotion = .neutral
     var spriteFamily: MochiSpriteFamily = .claude
+    /// Recolors the terminal robot for this T3 driver. Nil leaves a mascot in its own colors, like Codex's Terminal Buddy.
+    var robotDriver: String?
     private static var flippedSpriteSheetAvailability: [String: Bool] = [:]
 
     private nonisolated struct SpriteSheetMetadataKey: Hashable {
@@ -300,4 +308,10 @@ struct MochiState: Equatable {
     }
 
     static let idle = MochiState(task: .idle)
+}
+
+extension MochiState {
+    init(task: MochiTask, emotion: MochiEmotion = .neutral, provider: AgentProvider) {
+        self.init(task: task, emotion: emotion, spriteFamily: provider.spriteFamily, robotDriver: provider.robotDriver)
+    }
 }

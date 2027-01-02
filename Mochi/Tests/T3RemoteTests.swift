@@ -135,7 +135,17 @@ final class T3RemoteTests: XCTestCase {
         XCTAssertEqual(try provider("codex_business", "gpt-6.3-astra"), .codex)
         XCTAssertEqual(try provider("antigravity", "gemini-helium"), .gemini)
         XCTAssertEqual(try provider("work", "gpt-6.3-astra"), .codex)
-        XCTAssertNil(try provider("opencode", "kimi-k3"))
+        XCTAssertEqual(try provider("opencode", "kimi-k3"), .t3(driver: "opencode"))
+        XCTAssertNil(try provider("work", "kimi-k3"))
+    }
+
+    func testGrokBuildStaysItselfWhateverModelItRuns() throws {
+        for (instance, model) in [("cursor", "claude-opus-5-6"), ("cursor_work", "gpt-6.3-astra"), ("grok", "grok-5")] {
+            let thread = try Self.decode(
+                Self.thread("t", ["providerInstanceId": instance, "modelSelection": ["model": model]])
+            )
+            XCTAssertEqual(thread.snapshot()?.provider, .grok, instance)
+        }
     }
 
     // MARK: Sessions

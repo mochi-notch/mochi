@@ -376,7 +376,7 @@ private struct GrassSpriteView: View {
         case .codex: petSelection
         case .claude: claudePetSelection
         case .gemini: geminiPetSelection
-        case .terminal: ""
+        case .terminal, .grok: ""
         }
         let custom = petLibrary.animation(selection: selection, task: state.task)
         let emblem = petLibrary.emblem(selection: selection, provider: state.spriteFamily.petProvider)
@@ -388,6 +388,7 @@ private struct GrassSpriteView: View {
             let presentation = mirroring.spriteSheetPresentation(state: state, seed: sessionId, at: timeline.date)
             SpriteSheetView(
                 spriteSheet: presentation.spriteSheetName,
+                robotDriver: state.robotDriver,
                 frameCount: state.frameCount,
                 columns: state.columns,
                 fps: state.animationFPS,

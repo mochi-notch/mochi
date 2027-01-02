@@ -5,7 +5,7 @@ private struct StatusBadge {
     let color: Color
 }
 
-/// Turns each agent's hooks on or off, and links to its account or mascot settings.
+/// Turns each provider on or off, and links to its account or mascot settings.
 struct ProvidersSettingsPane: View {
     private let sessionStore: SessionStore = .shared
     @State private var navigation = SettingsNavigation.shared
@@ -29,8 +29,13 @@ struct ProvidersSettingsPane: View {
                 }
                 hookProviderRow(for: .codex, status: codexHooksStatus)
                 hookProviderRow(for: .gemini, status: geminiHooksStatus)
+                ForEach(T3UsageStore.shared.otherProviders, id: \.self) { t3ProviderRow($0) }
             } header: {
                 Text("Providers")
+            } footer: {
+                if !T3UsageStore.shared.otherProviders.isEmpty {
+                    Text("Mochi shows sessions and usage for providers marked T3 Code through T3 Code, and never signs in to them.")
+                }
             }
 
             if codexNeedsManualSetup, codexHooksStatus != .installed {
@@ -53,16 +58,6 @@ struct ProvidersSettingsPane: View {
                 }
             }
 
-            if !T3UsageStore.shared.otherPools.isEmpty {
-                Section {
-                    ForEach(T3UsageStore.shared.otherPools) { t3UsageRow($0) }
-                } header: {
-                    Text("More from T3 Code")
-                } footer: {
-                    Text("Shows their usage limits on Home. Mochi never signs in to these accounts.")
-                }
-            }
-
             T3RemoteSettingsSection()
         }
         .formStyle(.grouped)
@@ -79,36 +74,12 @@ struct ProvidersSettingsPane: View {
 
     // MARK: Rows
 
-    /// Claude, Codex and Gemini have their own rows above, so only the others are listed here.
-    private func t3UsageRow(_ pool: UsagePool) -> some View {
-        HStack(spacing: 10) {
-            UsageLogoView(logo: pool.logo, color: pool.tint)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: pool.name)
-                if let detail = Self.t3UsageDetail(pool) {
-                    Text(verbatim: detail).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .lineLimit(1)
-            Spacer()
-            Toggle(pool.name, isOn: Binding(
-                get: { !T3UsageStore.shared.hiddenDrivers.contains(pool.driver) },
-                set: { T3UsageStore.shared.setHidden(!$0, driver: pool.driver) }
-            ))
-            .labelsHidden()
-            .toggleStyle(.switch)
-        }
-    }
-
-    private static func t3UsageDetail(_ pool: UsagePool) -> String? {
-        pool.accounts.count > 1 ? String(localized: "\(pool.accounts.count) accounts") : pool.accounts.first?.plan
-    }
-
     private func hookProviderRow(for provider: AgentProvider, status: AgentHookInstallStatus) -> some View {
         providerRow(
-            dotColor: provider.accentColor,
+            logo: provider.logo,
+            tint: provider.accentColor,
             title: provider.displayName,
-            detail: provider == .gemini ? "Antigravity / Gemini CLI" : nil,
+            detail: provider == .gemini ? "Antigravity / Gemini CLI" : Self.accountCount(T3UsageStore.shared.pool(for: provider)?.accounts ?? []),
             badge: provider == .codex && status == .installed ? codexSetupBadge() : hookProviderStatus(status),
             isOn: hooksEnabled(for: provider),
             isAvailable: status != .providerUnavailable,
@@ -128,7 +99,8 @@ struct ProvidersSettingsPane: View {
             account.isMochiEnabled ? .installed : .disabled
         }
         return providerRow(
-            dotColor: account.color.color,
+            logo: AgentProvider.claude.logo,
+            tint: account.color.color,
             title: AgentProvider.claude.displayName,
             detail: ClaudeAccountStore.shared.accounts.count > 1 ? account.name : nil,
             badge: hookProviderStatus(status),
@@ -139,20 +111,45 @@ struct ProvidersSettingsPane: View {
         )
     }
 
+    /// A provider Mochi only knows through T3 Code, so there is nothing to install or set up.
+    private func t3ProviderRow(_ provider: AgentProvider) -> some View {
+        let accounts = T3UsageStore.shared.accounts.filter {
+            T3CodeProviderMapper.provider(driver: $0.driver) == provider
+        }
+        return providerRow(
+            logo: provider.logo,
+            // Grok Build's white would disappear in a light window.
+            tint: provider == .grok ? .primary : provider.accentColor,
+            title: provider.displayName,
+            // "Grok Build account" under "Grok Build" says nothing new.
+            detail: Self.accountCount(accounts) ?? accounts.first?.plan.flatMap { $0.hasPrefix(provider.displayName) ? nil : $0 },
+            badge: StatusBadge(text: "T3 Code", color: Color(nsColor: .secondaryLabelColor)),
+            isOn: hooksEnabled(for: provider),
+            isAvailable: true,
+            toggle: { toggleT3Provider(provider) },
+            screen: nil
+        )
+    }
+
+    private static func accountCount(_ accounts: [T3UsageAccount]) -> String? {
+        accounts.count > 1 ? String(localized: "\(accounts.count) accounts") : nil
+    }
+
     private func providerRow(
-        dotColor: Color,
+        logo: UsageLogo,
+        tint: Color,
         title: String,
         detail: String?,
         badge: StatusBadge,
         isOn: Bool,
         isAvailable: Bool,
         toggle: @escaping () -> Void,
-        screen: SettingsScreen
+        screen: SettingsScreen?
     ) -> some View {
         HStack(spacing: 10) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 10, height: 10)
+            UsageLogoView(logo: logo, color: tint)
+                .frame(width: 16)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                 if let detail {
@@ -173,17 +170,22 @@ struct ProvidersSettingsPane: View {
                 .toggleStyle(.switch)
                 .disabled(!isAvailable)
 
-            Button {
-                navigation.path.append(screen)
-            } label: {
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 16, height: 22)
-                    .contentShape(Rectangle())
+            if let screen {
+                Button {
+                    navigation.path.append(screen)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 16, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Account settings"))
+                .accessibilityLabel(String(localized: "Account settings"))
+            } else {
+                // Keeps the switches in one column.
+                Color.clear.frame(width: 16, height: 22)
             }
-            .buttonStyle(.plain)
-            .help(String(localized: "Account settings"))
-            .accessibilityLabel(String(localized: "Account settings"))
         }
     }
 
@@ -231,6 +233,7 @@ struct ProvidersSettingsPane: View {
         case .claude: claudeHooksEnabled
         case .codex: codexHooksEnabled
         case .gemini: geminiHooksEnabled
+        case .t3(let driver): !T3UsageStore.shared.hiddenDrivers.contains(driver)
         }
     }
 
@@ -243,6 +246,20 @@ struct ProvidersSettingsPane: View {
             failedAccountKeys.insert(account.key)
         }
         claudeHooksEnabled = AppSettings.areHooksEnabled(for: .claude)
+    }
+
+    private func toggleT3Provider(_ provider: AgentProvider) {
+        guard let driver = provider.t3Driver else { return }
+        let isHidden = hooksEnabled(for: provider)
+        T3UsageStore.shared.setHidden(isHidden, driver: driver)
+        ProviderVisibility.refresh()
+        if isHidden { dismissLocalSessions(of: provider) }
+    }
+
+    private func dismissLocalSessions(of provider: AgentProvider) {
+        for session in sessionStore.localSessions where session.provider == provider {
+            MochiStateMachine.shared.dismissSession(matchingStableId: session.id)
+        }
     }
 
     private func toggleHooks(for provider: AgentProvider) {
@@ -266,11 +283,10 @@ struct ProvidersSettingsPane: View {
         case .gemini:
             geminiHooksEnabled = enabled
             geminiHooksStatus = status
-            if !enabled {
-                for session in sessionStore.localSessions where session.provider == .gemini {
-                    MochiStateMachine.shared.dismissSession(matchingStableId: session.id)
-                }
-            }
+            if !enabled { dismissLocalSessions(of: .gemini) }
+        case .t3:
+            // Nothing is installed for these; see toggleT3Provider.
+            break
         }
     }
 

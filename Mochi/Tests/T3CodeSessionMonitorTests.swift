@@ -509,6 +509,72 @@ final class T3CodeSessionMonitorTests: XCTestCase {
         XCTAssertEqual(emittedEvents[0].event, .sessionEnded)
     }
 
+    func testThreadsOfProvidersOnlyT3KnowsAreRead() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.createFixtureDatabase(at: url)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        func read(instance: String, driver: String) throws -> T3CodeThreadSnapshot? {
+            let update = """
+            UPDATE orchestration_v2_projection_runs SET provider = '\(instance)' WHERE run_id = 'run-agy';
+            UPDATE orchestration_v2_projection_provider_sessions SET provider = '\(instance)', driver = \(driver)
+                WHERE thread_id = 'thread-agy';
+            UPDATE orchestration_v2_projection_turn_items
+                SET type = 'file_change', payload_json = '{"fileName":"notes.txt","title":"Edit"}' WHERE turn_item_id = 'item-2';
+            """
+            XCTAssertEqual(sqlite3_exec(db, update, nil, nil, nil), SQLITE_OK)
+            return try XCTUnwrap(T3CodeSQLiteReader.readActiveSnapshots(databaseURL: url)).first { $0.threadId == "thread-agy" }
+        }
+
+        let grok = try XCTUnwrap(read(instance: "cursor", driver: "'cursor'"))
+        XCTAssertEqual(grok.provider, .grok)
+        XCTAssertNil(grok.nativeThreadId)
+        XCTAssertEqual(grok.toolItems.map(\.toolName), ["Bash", "Edit"])
+        XCTAssertEqual(grok.toolItems.last?.toolInput["file_path"], "notes.txt")
+
+        XCTAssertEqual(try read(instance: "work", driver: "'cursor'")?.provider, .grok)
+        XCTAssertEqual(try read(instance: "helper", driver: "'newAgent'")?.provider, .t3(driver: "newAgent"))
+        XCTAssertEqual(try read(instance: "codex_business", driver: "'codex'")?.provider, .codex)
+        // Nothing names the driver, so the instance has to.
+        XCTAssertEqual(try read(instance: "codex_business", driver: "NULL")?.provider, .codex)
+        XCTAssertEqual(try read(instance: "opencode", driver: "''")?.provider, .t3(driver: "opencode"))
+        XCTAssertNil(try read(instance: "work", driver: "NULL"))
+    }
+
+    func testAGrokChatWaitsForT3AndLeavesWhenSwitchedOff() throws {
+        let store = SessionStore.shared
+        let key = ProviderSessionKey(provider: .grok, rawSessionId: "t3:chat")
+        defer { store.dismissSession(key) }
+        var isEnabled = true
+        let monitor = T3CodeSessionMonitor(
+            homeURL: URL(fileURLWithPath: "/var/empty"),
+            hooksEnabled: { $0 != .grok || isEnabled },
+            activeHookSessionIDs: { [:] },
+            sleepRetirementAge: { nil },
+            emitEvent: { _ = store.process($0) },
+            readSnapshots: { _ in nil },
+            codexHomeForInstance: { _ in nil }
+        )
+
+        monitor.reconcile(snapshots: [Self.thread(provider: .grok)])
+        let session = try XCTUnwrap(store.session(for: key))
+        XCTAssertEqual(session.task, .working)
+        XCTAssertEqual(store.displayTitle(for: session), "Chat")
+        XCTAssertEqual(session.hostBundleIdentifier, T3CodeSessionMonitor.bundleIdentifier)
+        XCTAssertNil(session.monitoredProcessId)
+
+        monitor.reconcile(snapshots: [Self.thread(provider: .grok, request: "r", kind: "command")])
+        XCTAssertEqual(session.task, .waiting)
+        XCTAssertTrue(session.pendingQuestions.isEmpty)
+        XCTAssertNil(session.pendingQuestionResponseContext)
+
+        isEnabled = false
+        monitor.reconcile(snapshots: [Self.thread(provider: .grok)])
+        XCTAssertNil(store.session(for: key))
+    }
+
     func testHookClaimedSessionsShowTheirT3Title() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

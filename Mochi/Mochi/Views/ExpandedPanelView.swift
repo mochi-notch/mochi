@@ -279,10 +279,7 @@ struct ExpandedPanelView: View {
     }
 
     private func hasUnlimitedUsage(provider: AgentProvider) -> Bool {
-        switch provider {
-        case .codex: codexUsageService.hasUnlimitedCredits
-        case .claude, .gemini: false
-        }
+        provider == .codex && codexUsageService.hasUnlimitedCredits
     }
 
     /// Claude Code usage, shown whether or not a Claude session is active.
@@ -392,7 +389,7 @@ struct ExpandedPanelView: View {
                 onRetry: state.provider == .claude ? { claudeUsageService.retryNow() } : nil,
                 onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: .provider(state.provider)) } : nil,
                 tint: state.provider.accentColor,
-                logo: state.provider == .codex ? .codex : (state.provider == .gemini ? .gemini : .claude),
+                logo: state.provider.logo,
                 isCrowded: isCrowded
             )
             .help(state.provider == .gemini ? "Gemini / Antigravity usage" : (state.provider == .codex ? String(localized: "ChatGPT / Codex usage") : String(localized: "Claude Code usage")))
@@ -419,9 +416,14 @@ struct ExpandedPanelView: View {
     static func usageDetailDefaultTab(
         requestedTab: UsageDetailView.UsageTab?,
         contextSession: SessionData?,
-        lastUsedProvider: AgentProvider
+        lastUsedProvider: AgentProvider,
+        hasPool: @MainActor (AgentProvider) -> Bool = { T3UsageStore.shared.shownPool(for: $0) != nil }
     ) -> UsageDetailView.UsageTab {
-        requestedTab ?? .provider(contextSession?.provider ?? lastUsedProvider)
+        if let requestedTab { return requestedTab }
+        // A provider only T3 Code knows has a page just while T3 reports limits for it.
+        let provider = [contextSession?.provider, lastUsedProvider].compactMap { $0 }
+            .first { $0.t3Driver == nil || hasPool($0) }
+        return .tab(for: provider ?? .claude)
     }
 
     private var activitySection: some View {
@@ -580,7 +582,7 @@ struct ExpandedPanelView: View {
 
     /// Usage for each provider side by side, one bar each however many accounts it has.
     private var connectedUsageBars: some View {
-        let bars = HomeUsageBars.split(homeUsageTabs, inUse: usageContextSession.map { .provider($0.provider) })
+        let bars = HomeUsageBars.split(homeUsageTabs, inUse: usageContextSession.map { .tab(for: $0.provider) })
         let isCrowded = bars.shown.count > 3 || !bars.hidden.isEmpty
         return HStack(alignment: .top, spacing: isCrowded ? 12 : 14) {
             ForEach(bars.shown, id: \.self) { homeUsageBar(for: $0, isCrowded: isCrowded) }
@@ -613,6 +615,7 @@ struct ExpandedPanelView: View {
                 case .claude: usageBar(for: pinnedClaudeUsageState, isCrowded: isCrowded)
                 case .codex: usageBar(for: pinnedChatGPTUsageState, isCrowded: isCrowded)
                 case .gemini: usageBar(for: pinnedGeminiUsageState, isCrowded: isCrowded)
+                case .t3: EmptyView()
                 }
             }
         case .pool(let driver):

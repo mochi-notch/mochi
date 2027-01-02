@@ -151,7 +151,7 @@ final class NotchPanelManager {
                 claudeUsage: ClaudeUsageServices.shared.current.currentUsage,
                 codexSessionUsage: CodexUsageService.shared.currentUsage,
                 codexWeeklyUsage: CodexUsageService.shared.currentWeeklyUsage,
-                pool: T3UsageStore.shared.pool(for: provider)
+                pool: T3UsageStore.shared.shownPool(for: provider)
             ) != nil
         },
         mouseLocationProvider: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },

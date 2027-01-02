@@ -33,12 +33,15 @@ struct AppSettings {
     nonisolated private static let agentHooksDisabledProvidersKey = "agentHooksDisabledProviders"
 
     nonisolated static func areHooksEnabled(for provider: AgentProvider) -> Bool {
+        if let driver = provider.t3Driver { return !T3UsageStore.isHidden(driver: driver) }
         if provider == .gemini { return UserDefaults.standard.bool(forKey: "geminiHooksEnabled") }
         let disabledProviders = UserDefaults.standard.stringArray(forKey: agentHooksDisabledProvidersKey) ?? []
         return !disabledProviders.contains(provider.rawValue)
     }
 
+    /// Only for providers with hooks; `T3UsageStore.setHidden` switches the others.
     nonisolated static func setHooksEnabled(_ enabled: Bool, for provider: AgentProvider) {
+        guard provider.t3Driver == nil else { return }
         if provider == .gemini {
             UserDefaults.standard.set(enabled, forKey: "geminiHooksEnabled")
             return

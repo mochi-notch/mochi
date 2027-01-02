@@ -171,7 +171,7 @@ actor ConversationParser {
                 seen.insert(message.id)
                 messages.append(message)
 
-            case .gemini:
+            case .gemini, .t3:
                 continue
             case .codex:
                 guard let lineData = line.data(using: .utf8),
