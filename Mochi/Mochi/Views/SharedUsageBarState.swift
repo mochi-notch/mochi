@@ -11,8 +11,6 @@ nonisolated struct SharedUsageBarState {
     let isStale: Bool
     let recoveryAction: ClaudeUsageRecoveryAction
     let labelOverride: String?
-    /// Which Claude account the usage is for, when there's more than one.
-    let accountName: String?
     let period: MainUsageBarPeriod
 
     init(
@@ -26,7 +24,6 @@ nonisolated struct SharedUsageBarState {
         isStale: Bool,
         recoveryAction: ClaudeUsageRecoveryAction,
         labelOverride: String? = nil,
-        accountName: String? = nil,
         period: MainUsageBarPeriod = .session
     ) {
         self.provider = provider
@@ -39,7 +36,6 @@ nonisolated struct SharedUsageBarState {
         self.isStale = isStale
         self.recoveryAction = recoveryAction
         self.labelOverride = labelOverride
-        self.accountName = accountName
         self.period = period
     }
 
@@ -70,9 +66,6 @@ extension ExpandedPanelView {
         var parts: [String] = []
         if hasMixedProviderSessions(activeSessions) {
             parts.append(state.provider.displayName)
-        }
-        if let accountName = state.accountName {
-            parts.append(accountName)
         }
         if state.period == .weekly || state.period != requestedPeriod {
             let periodName = state.period.displayName(for: state.provider)

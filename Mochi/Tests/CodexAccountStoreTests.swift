@@ -25,16 +25,9 @@ final class CodexAccountStoreTests: XCTestCase {
     }
 
     private func makeStore() -> CodexAccountStore {
-        func signedOutService() -> CodexUsageService {
-            CodexUsageService(dependencies: CodexUsageServiceDependencies(
-                loadAuth: { .signedOut }, fetchAPIUsage: { _ in nil }, now: { Date() }
-            ))
-        }
-        return CodexAccountStore(
+        CodexAccountStore(
             home: home,
-            defaultHome: home.appendingPathComponent(".codex", isDirectory: true),
-            defaultService: signedOutService(),
-            makeService: { _ in signedOutService() }
+            defaultHome: home.appendingPathComponent(".codex", isDirectory: true)
         )
     }
 
@@ -149,12 +142,5 @@ final class CodexAccountStoreTests: XCTestCase {
         XCTAssertEqual(CodexAccountStore.planName("plus"), "Personal")
         XCTAssertEqual(CodexAccountStore.planName("team"), "Business")
         XCTAssertEqual(CodexAccountStore.planName(nil), "Default")
-    }
-
-    func testHomeAlwaysShowsTheAccountInUse() {
-        struct Item: Identifiable { let id: String }
-        let items = ["a", "b", "c"].map(Item.init)
-        XCTAssertEqual(CodexAccountBars.visible(items, activeId: "c").map(\.id), ["a", "c"])
-        XCTAssertEqual(CodexAccountBars.visible(items, activeId: "a").map(\.id), ["a", "b"])
     }
 }

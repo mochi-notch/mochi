@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// Watches Claude and Codex usage windows and today's spend, and shows a short notch moment the
+/// Watches every provider's usage limits and today's spend, and shows a short notch moment the
 /// first time a window passes 80% or 95%, or today's spend passes the daily budget. Each warning
 /// fires once per window (or day) and is remembered across launches.
 @MainActor
@@ -61,43 +61,29 @@ final class BudgetAlertCenter: ObservableObject {
         var codexWeekly: QuotaPeriod?
         var todaySpendUSD: Double
         var day: String
-        /// The default Codex account's name, when there are others to tell it from.
-        var codexAccountName: String?
-        var otherCodexAccounts: [CodexAccountWindows] = []
-
-        struct CodexAccountWindows {
-            let id: String
-            let name: String
-            let fiveHour: QuotaPeriod?
-            let weekly: QuotaPeriod?
-        }
+        /// Providers whose limits come from T3 Code, leaving out numbers from before it was closed.
+        var pools: [UsagePool] = []
 
         @MainActor static func current(now: Date = Date()) -> Snapshot {
-            let claude = ClaudeUsageService.shared
+            let claude = ClaudeUsageServices.shared.current
             let codex = CodexUsageService.shared
-            let codexAccounts = CodexAccountStore.shared
+            let t3 = T3UsageStore.shared
+            let claudePool = t3.pool(for: .claude)
+            let codexPool = t3.pool(for: .codex)
+            let pools = [claudePool, codexPool, t3.pool(for: .gemini)].compactMap { $0 } + t3.visibleOtherPools
             // Stale numbers are held over from an earlier window and could warn about the past.
             return Snapshot(
-                claudeFiveHour: claude.isUsageStale ? nil : claude.currentUsage,
-                claudeWeekly: claude.isWeeklyUsageHeldOver ? nil : claude.currentWeeklyUsage,
-                codexFiveHour: codex.isUsageStale ? nil : codex.currentUsage,
-                codexWeekly: codex.isUsageStale ? nil : codex.currentWeeklyUsage,
+                claudeFiveHour: claudePool != nil || claude.isUsageStale ? nil : claude.currentUsage,
+                claudeWeekly: claudePool != nil || claude.isWeeklyUsageHeldOver ? nil : claude.currentWeeklyUsage,
+                codexFiveHour: codexPool != nil || codex.isUsageStale ? nil : codex.currentUsage,
+                codexWeekly: codexPool != nil || codex.isUsageStale ? nil : codex.currentWeeklyUsage,
                 todaySpendUSD: todaySpend(
                     now: now, claude: ClaudeCostStores.shared, other: [.sharedCodex, .sharedGemini]),
                 day: BudgetAlertCenter.dayString(now),
-                codexAccountName: codexAccounts.showsAccountNames
-                    ? codexAccounts.accounts.first(where: \.isDefault)?.name : nil,
-                otherCodexAccounts: codexAccounts.accounts.filter { !$0.isDefault }.map { account in
-                    let usage = codexAccounts.service(for: account)
-                    return CodexAccountWindows(
-                        id: account.id,
-                        name: account.name,
-                        fiveHour: usage.isUsageStale ? nil : usage.currentUsage,
-                        weekly: usage.isUsageStale ? nil : usage.currentWeeklyUsage
-                    )
-                }
+                pools: pools.filter { !$0.isStale }
             )
         }
+
         static func todaySpend(now: Date, claude: ClaudeCostStores, other: [CostHistoryStore]) -> Double {
             (claude.activeStores + other).reduce(into: ModelTokenTotals()) { total, store in
                 let day = DailyCostReport.dayKey(now, calendar: store.calendar)
@@ -115,41 +101,45 @@ final class BudgetAlertCenter: ObservableObject {
         var found: [BudgetAlert] = []
 
         let usageAlertsOn = MochiPreferences.bool(MochiPreferences.usageAlertsEnabledKey, in: defaults)
-        typealias Window = (
-            provider: AgentProvider, period: BudgetAlert.Period, quota: QuotaPeriod?, accountId: String?, accountName: String?
-        )
-        var windows: [Window] = [
-            (.claude, .fiveHour, snapshot.claudeFiveHour, nil, nil),
-            (.claude, .weekly, snapshot.claudeWeekly, nil, nil),
-            (.codex, .fiveHour, snapshot.codexFiveHour, nil, snapshot.codexAccountName),
-            (.codex, .weekly, snapshot.codexWeekly, nil, snapshot.codexAccountName),
+        let windows: [(provider: AgentProvider, period: BudgetAlert.Period, quota: QuotaPeriod?)] = [
+            (.claude, .fiveHour, snapshot.claudeFiveHour),
+            (.claude, .weekly, snapshot.claudeWeekly),
+            (.codex, .fiveHour, snapshot.codexFiveHour),
+            (.codex, .weekly, snapshot.codexWeekly),
         ]
-        for account in snapshot.otherCodexAccounts {
-            windows.append((.codex, .fiveHour, account.fiveHour, account.id, account.name))
-            windows.append((.codex, .weekly, account.weekly, account.id, account.name))
-        }
         // Keys worth keeping: every threshold of each open window, plus whatever we already
         // remembered for windows we couldn't read this time (so a stale refresh never re-warns).
         var keep = Set<String>()
-        for (provider, period, quota, accountId, accountName) in windows {
+        for (provider, period, quota) in windows {
             if let quota, !quota.isExpired {
                 for threshold in BudgetAlert.usageThresholds {
-                    keep.insert(BudgetAlert.usageKey(provider: provider, period: period, threshold: threshold, resetsAt: quota.resetsAt, accountId: accountId))
+                    keep.insert(BudgetAlert.usageKey(provider: provider, period: period, threshold: threshold, resetsAt: quota.resetsAt))
                 }
                 if usageAlertsOn,
                    let result = BudgetAlert.usageAlert(
-                    provider: provider, period: period, quota: quota,
-                    accountId: accountId, accountName: accountName, alreadyFired: fired) {
+                    provider: provider, period: period, quota: quota, alreadyFired: fired) {
                     fired.insert(result.key)
                     fired.formUnion(result.alsoFired)
                     found.append(result.alert)
                 }
             } else {
                 keep.formUnion(fired.filter {
-                    $0.hasPrefix(BudgetAlert.usageKeyPrefix(provider: provider, period: period, accountId: accountId))
+                    $0.hasPrefix(BudgetAlert.usageKeyPrefix(provider: provider, period: period))
                 })
             }
         }
+
+        for pool in snapshot.pools {
+            let news = BudgetAlert.poolAlerts(pool, alreadyFired: fired)
+            keep.formUnion(news.keep)
+            guard usageAlertsOn else { continue }
+            for result in news.fired {
+                fired.insert(result.key)
+                fired.formUnion(result.alsoFired)
+                found.append(result.alert)
+            }
+        }
+        keep.formUnion(BudgetAlert.unreadPoolKeys(fired, pools: snapshot.pools))
 
         let budget = MochiPreferences.dailyBudgetUSD(in: defaults)
         if let result = BudgetAlert.spendAlert(todayUSD: snapshot.todaySpendUSD, budgetUSD: budget, day: snapshot.day, alreadyFired: fired) {
@@ -186,7 +176,7 @@ final class BudgetAlertCenter: ObservableObject {
     /// The buddies look worried: sad near a limit, sobbing at 95% or over budget.
     private func react(to alert: BudgetAlert) {
         let emotion = alert.isUrgent ? MochiEmotion.sob : .sad
-        for session in SessionStore.shared.sortedSessions where alert.provider == nil || session.provider == alert.provider {
+        for session in SessionStore.shared.sortedSessions where alert.concerns(session.provider) {
             session.emotionState.recordEmotion(emotion.rawValue, intensity: 0.9, prompt: "")
         }
     }

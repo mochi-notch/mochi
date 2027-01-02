@@ -70,7 +70,6 @@ struct NotchContentView: View {
 
     var stateMachine: MochiStateMachine = .shared
     var panelManager: NotchPanelManager = .shared
-    var usageService: ClaudeUsageService = .shared
     var codexUsageService: CodexUsageService = .shared
     var haptics: HapticService = .shared
     var animationVisibility: AnimationVisibility = .shared
@@ -106,8 +105,7 @@ struct NotchContentView: View {
     @State private var measuredApprovalHeight: CGFloat?
     @ObservedObject private var fileShelf = FileShelfStore.shared
     @State private var showingUsageDetail = false
-    @State private var usageDetailProvider: AgentProvider?
-    @State private var usageDetailClaudeAccountId: String?
+    @State private var usageDetailTab: UsageDetailView.UsageTab?
     @State private var showingSessionActivity = false
     @State private var isActivityCollapsed = false
     @AppStorage(AppSettings.showGrassIslandKey) private var showGrassIsland = true
@@ -362,21 +360,15 @@ struct NotchContentView: View {
         )
     }
 
-    private var ringClaudeUsageService: ClaudeUsageService {
-        ClaudeUsageServices.shared.service(forSession: collapsedSpriteSession ?? activeSession) ?? usageService
-    }
-
-    private var ringCodexUsageService: CodexUsageService {
-        let session = collapsedSpriteSession ?? activeSession
-        let accounts = CodexAccountStore.shared
-        guard let account = accounts.account(forSession: session), !account.isDefault else { return codexUsageService }
-        return accounts.service(for: account)
+    private var ringPool: UsagePool? {
+        T3UsageStore.shared.pool(for: ringProvider)
     }
 
     private var ringIsStale: Bool {
-        switch ringProvider {
-        case .claude: ringClaudeUsageService.isUsageStale
-        case .codex: ringCodexUsageService.isUsageStale
+        if let ringPool { return ringPool.isStale }
+        return switch ringProvider {
+        case .claude: ClaudeUsageServices.shared.current.isUsageStale
+        case .codex: codexUsageService.isUsageStale
         case .gemini: AntigravityUsageService.shared.isStale
         }
     }
@@ -385,11 +377,12 @@ struct NotchContentView: View {
         Self.collapsedRingContent(
             isUsageEnabled: AppSettings.isUsageEnabled,
             provider: ringProvider,
-            claudeUsage: ringClaudeUsageService.currentUsage,
-            codexSessionUsage: ringCodexUsageService.currentUsage,
-            codexWeeklyUsage: ringCodexUsageService.currentWeeklyUsage,
-            codexHasUnlimitedCredits: ringCodexUsageService.hasUnlimitedCredits,
-            geminiUsage: AntigravityUsageService.shared.sessionUsage ?? AntigravityUsageService.shared.primaryUsage
+            claudeUsage: ClaudeUsageServices.shared.current.currentUsage,
+            codexSessionUsage: codexUsageService.currentUsage,
+            codexWeeklyUsage: codexUsageService.currentWeeklyUsage,
+            codexHasUnlimitedCredits: codexUsageService.hasUnlimitedCredits,
+            geminiUsage: AntigravityUsageService.shared.sessionUsage ?? AntigravityUsageService.shared.primaryUsage,
+            pool: ringPool
         )
     }
 
@@ -824,6 +817,7 @@ struct NotchContentView: View {
             updateKeyboardFocus(for: expanded)
             if expanded {
                 isActivityCollapsed = false
+                T3UsageStore.shared.refreshIfOlder()
                 // A session waiting on you opens straight onto its question.
                 presentPendingAnswer()
             } else {
@@ -833,13 +827,9 @@ struct NotchContentView: View {
                 openedForApproval = false
                 showingSessionActivity = false
                 showingUsageDetail = false
-                usageDetailProvider = nil
+                usageDetailTab = nil
                 hoveredSessionId = nil
             }
-        }
-        // However usage closes (Back, Settings, collapsing), the ring's account only applies to the next ring click.
-        .onChange(of: showingUsageDetail) { _, showing in
-            if !showing { usageDetailClaudeAccountId = nil }
         }
         .animation(MochiMotion.panel, value: expandedPanelHeight)
         .onChange(of: expandedVisibleHeight, initial: true) { _, height in
@@ -898,10 +888,8 @@ struct NotchContentView: View {
 
                     ExpandedPanelView(
                         sessionStore: sessionStore,
-                        usageService: usageService,
                         codexUsageService: CodexUsageService.shared,
-                        usageDetailProvider: $usageDetailProvider,
-                        usageDetailClaudeAccountId: usageDetailClaudeAccountId,
+                        usageDetailTab: $usageDetailTab,
                         showingSessionActivity: $showingSessionActivity,
                         showingUsageDetail: $showingUsageDetail,
                         isActivityCollapsed: $isActivityCollapsed,
@@ -1041,7 +1029,7 @@ struct NotchContentView: View {
     private func goBack() {
         if showingUsageDetail {
             showingUsageDetail = false
-            usageDetailProvider = nil
+            usageDetailTab = nil
         } else if showingSessionActivity {
             showingSessionActivity = false
             sessionStore.clearSelectedSession()
@@ -1091,7 +1079,7 @@ struct NotchContentView: View {
         guard let nextId = AgentShortcutAction.cycledSessionId(from: current, by: offset, in: ids) else { return }
         panelTab = .home
         showingUsageDetail = false
-        usageDetailProvider = nil
+        usageDetailTab = nil
         showingFullPlayer = false
         haptics.playSessionSelection()
         sessionStore.selectSession(matchingStableId: nextId)
@@ -1101,7 +1089,7 @@ struct NotchContentView: View {
 
     private func selectGrassSession(_ sessionId: String) {
         showingUsageDetail = false
-        usageDetailProvider = nil
+        usageDetailTab = nil
         showingFullPlayer = false
 
         let shouldPlayHaptic = sessionStore.selectedSessionId != sessionId || !showingSessionActivity
@@ -1180,7 +1168,10 @@ struct NotchContentView: View {
     }
 
     private var currentWingWidth: CGFloat {
-        isTrackPeek ? 180 : Self.liveWingWidth(for: primaryActivity)
+        if isTrackPeek { return 180 }
+        // "Codex Business is out" needs more room than a percentage does.
+        if primaryActivity == .budget, case .accountOut = budgetAlerts.alert?.kind { return 172 }
+        return Self.liveWingWidth(for: primaryActivity)
     }
 
     private var usesWideWings: Bool { currentWingWidth > 0 }
@@ -1411,8 +1402,7 @@ struct NotchContentView: View {
                         .onChanged { _ in
                             guard !isExpanded else { return }
                             isActivityCollapsed = false
-                            usageDetailProvider = ringProvider
-                            usageDetailClaudeAccountId = ClaudeUsageServices.shared.account(forSession: collapsedSpriteSession ?? activeSession)?.id
+                            usageDetailTab = .provider(ringProvider)
                             showingUsageDetail = true
                             panelTab = .home
                             panelManager.expand()

@@ -366,12 +366,15 @@ enum UsageLogo {
     case claude
     case codex
     case gemini
+    /// A provider only T3 Code knows about, with an SF Symbol in place of its logo.
+    case other(name: String, symbol: String)
 
     var name: String {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
         case .gemini: "Gemini"
+        case .other(let name, _): name
         }
     }
 }
@@ -398,6 +401,9 @@ struct UsageLogoView: View {
                     .resizable()
                     .scaledToFit()
                     .foregroundColor(color)
+            case .other(_, let symbol):
+                Image(systemName: symbol)
+                    .resizable().scaledToFit().foregroundColor(color)
             }
         }
         .frame(width: size, height: size)

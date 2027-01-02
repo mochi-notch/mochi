@@ -193,36 +193,36 @@ final class ExpandedPanelViewTests: XCTestCase {
     func testUsageDetailOpensOnContextSessionProviderRegardlessOfLastUsed() {
         let codexSession = SessionData(sessionId: "codex-session", provider: .codex, cwd: "/tmp/project")
 
-        let provider = ExpandedPanelView.usageDetailDefaultProvider(
-            requestedProvider: nil,
+        let tab = ExpandedPanelView.usageDetailDefaultTab(
+            requestedTab: nil,
             contextSession: codexSession,
             lastUsedProvider: .claude
         )
 
-        XCTAssertEqual(provider, .codex)
+        XCTAssertEqual(tab, .provider(.codex))
     }
 
-    func testUsageDetailOpensOnRequestedProviderOverContextSession() {
+    func testUsageDetailOpensOnRequestedTabOverContextSession() {
         let codexSession = SessionData(sessionId: "codex-session", provider: .codex, cwd: "/tmp/project")
 
-        let provider = ExpandedPanelView.usageDetailDefaultProvider(
-            requestedProvider: .claude,
+        let tab = ExpandedPanelView.usageDetailDefaultTab(
+            requestedTab: .pool(driver: "cursor"),
             contextSession: codexSession,
             lastUsedProvider: .codex
         )
 
-        XCTAssertEqual(provider, .claude)
+        XCTAssertEqual(tab, .pool(driver: "cursor"))
     }
 
 
     func testUsageDetailOpensOnLastUsedProviderWhenIdle() {
-        let provider = ExpandedPanelView.usageDetailDefaultProvider(
-            requestedProvider: nil,
+        let tab = ExpandedPanelView.usageDetailDefaultTab(
+            requestedTab: nil,
             contextSession: nil,
             lastUsedProvider: .codex
         )
 
-        XCTAssertEqual(provider, .codex)
+        XCTAssertEqual(tab, .provider(.codex))
     }
 
 
@@ -255,64 +255,5 @@ final class ExpandedPanelViewTests: XCTestCase {
 
         XCTAssertFalse(ExpandedPanelView.claudeIsFastMode(activeSessions: [standard]))
         XCTAssertTrue(ExpandedPanelView.claudeIsFastMode(activeSessions: [standard, fast]))
-    }
-
-    // MARK: - Other Claude accounts
-
-    private func claudeSession(_ id: String, configDir: String?) -> SessionData {
-        let session = SessionData(sessionId: id, provider: .claude, cwd: "/tmp/project")
-        session.updateClaudeAccount(configDir: configDir, transcriptPath: nil)
-        return session
-    }
-
-    private func claudeUsageState(accountName: String?) -> SharedUsageBarState {
-        SharedUsageBarState(
-            provider: .claude,
-            usage: nil,
-            isUsingExtraUsage: false,
-            isLoading: false,
-            error: nil,
-            statusMessage: nil,
-            isStale: false,
-            recoveryAction: .none,
-            accountName: accountName
-        )
-    }
-
-    func testResetLabelNamesTheAccountWhenOnlyClaudeIsActive() {
-        let personal = claudeSession("personal", configDir: "/Users/someone/.claude-personal")
-
-        let prefix = ExpandedPanelView.sharedUsageResetLabelPrefix(
-            state: claudeUsageState(accountName: "Personal"),
-            activeSessions: [personal],
-            requestedPeriod: .session
-        )
-
-        XCTAssertEqual(prefix, "Personal")
-    }
-
-    func testResetLabelNamesTheProviderAndAccountNextToOtherProviders() {
-        let personal = claudeSession("personal", configDir: "/Users/someone/.claude-personal")
-        let codex = SessionData(sessionId: "codex", provider: .codex, cwd: "/tmp/project")
-
-        let prefix = ExpandedPanelView.sharedUsageResetLabelPrefix(
-            state: claudeUsageState(accountName: "Personal"),
-            activeSessions: [personal, codex],
-            requestedPeriod: .session
-        )
-
-        XCTAssertEqual(prefix, "Claude Personal")
-    }
-
-    func testResetLabelHasNoAccountNameWithASingleAccount() {
-        let work = claudeSession("work", configDir: nil)
-
-        let prefix = ExpandedPanelView.sharedUsageResetLabelPrefix(
-            state: claudeUsageState(accountName: nil),
-            activeSessions: [work],
-            requestedPeriod: .session
-        )
-
-        XCTAssertNil(prefix)
     }
 }

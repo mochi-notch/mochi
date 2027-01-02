@@ -67,152 +67,79 @@ final class ClaudeUsageServicesTests: XCTestCase {
         )
     }
 
-    private func makeAccounts() throws -> (store: ClaudeAccountStore, home: URL) {
-        let home = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ClaudeUsageServicesTests-\(UUID().uuidString)", isDirectory: true)
-        for folder in [".claude", ".claude-personal"] {
-            try FileManager.default.createDirectory(
-                at: home.appendingPathComponent(folder).appendingPathComponent("projects"),
-                withIntermediateDirectories: true
-            )
-        }
-        addTeardownBlock { try? FileManager.default.removeItem(at: home) }
-        let suiteName = "ClaudeUsageServicesTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
-        let store = ClaudeAccountStore(
-            home: home,
-            defaultDirectory: { home.appendingPathComponent(".claude", isDirectory: true) },
-            defaults: defaults,
-            setClaudeHooksEnabled: { _ in },
-            removeSharedScript: {},
-            hasMochiHooks: { _ in true },
-            addHooks: { _ in true },
-            removeHooks: { _ in },
-            accountsDidChange: { _ in },
-            costAccountsDidChange: { _ in }
-        )
-        store.refresh()
-        return (store, home)
-    }
-
-    func testUsagePageOpensOnTheAccountOfTheSessionItWasOpenedFrom() throws {
-        let (accounts, home) = try makeAccounts()
-        let personal = SessionData(sessionId: "personal", provider: .claude, cwd: "/tmp")
-        personal.updateClaudeAccount(
-            configDir: home.appendingPathComponent(".claude-personal").path,
-            transcriptPath: home.appendingPathComponent(".claude-personal/projects/-tmp/1b2c.jsonl").path
-        )
-
-        let account = makeRegistry().account(forSession: personal, accounts: accounts)
-
-        XCTAssertEqual(account?.directory.lastPathComponent, ".claude-personal")
-    }
-
-    func testUsagePageWithoutAClaudeSessionOpensOnTheMostRecentlyActiveAccount() throws {
-        let (accounts, home) = try makeAccounts()
-        accounts.noteSession(directory: home.appendingPathComponent(".claude-personal"), rawConfigDir: nil)
-        let codex = SessionData(sessionId: "codex", provider: .codex, cwd: "/tmp")
-
-        let account = makeRegistry().account(forSession: codex, accounts: accounts)
-
-        XCTAssertEqual(account?.directory.lastPathComponent, ".claude-personal")
-    }
-
-    func testDefaultAccountUsesTheSharedService() {
+    func testTheDefaultAccountIsReadAlone() {
         let registry = makeRegistry()
 
-        XCTAssertTrue(registry.service(for: .default) === defaultService)
+        registry.sync(with: [Self.workAccount, .default, Self.personalAccount])
+
+        XCTAssertTrue(registry.current === defaultService)
+        XCTAssertEqual(createdAccounts, [])
     }
 
-    func testAnAccountKeepsTheSameServiceAcrossLookups() {
+    func testTheFirstAccountStandsInWhenTheDefaultDoesNotRunMochi() {
         let registry = makeRegistry()
-        registry.sync(with: [.default, Self.workAccount])
 
-        XCTAssertTrue(registry.service(for: Self.workAccount) === registry.service(for: Self.workAccount))
+        registry.sync(with: [Self.workAccount, Self.personalAccount])
+        let standIn = registry.current
+        registry.sync(with: [Self.workAccount, Self.personalAccount])
+
+        XCTAssertFalse(standIn === defaultService)
+        XCTAssertTrue(registry.current === standIn, "syncing the same accounts again keeps the service")
+        XCTAssertEqual(createdAccounts, [Self.workAccount])
     }
 
-    func testSyncCreatesAServicePerAccountWithMochiOn() {
+    func testTheDefaultTakesOverAgain() {
         let registry = makeRegistry()
-
-        registry.sync(with: [.default, Self.workAccount, Self.personalAccount])
-
-        XCTAssertEqual(Set(createdAccounts), [Self.workAccount, Self.personalAccount])
-    }
-
-    func testSyncDropsServicesForAccountsSwitchedOff() {
-        let registry = makeRegistry()
-        registry.sync(with: [.default, Self.workAccount, Self.personalAccount])
+        registry.sync(with: [Self.workAccount])
 
         registry.sync(with: [.default, Self.workAccount])
+        XCTAssertTrue(registry.current === defaultService)
 
-        XCTAssertEqual(registry.trackedAccounts, [Self.workAccount])
+        registry.sync(with: [Self.workAccount])
+        registry.sync(with: [])
+        XCTAssertTrue(registry.current === defaultService)
     }
 
-    func testLookingUpASwitchedOffAccountDoesNotPollIt() async {
-        let registry = makeRegistry(isUsageEnabled: true)
-        registry.sync(with: [.default, Self.workAccount])
-        registry.sync(with: [.default])
-
-        _ = registry.service(for: Self.workAccount)
-        registry.startPolling()
+    func testTheStandInIsPolledOnlyWhileUsageIsOn() async {
+        let off = makeRegistry(isUsageEnabled: false)
+        off.sync(with: [Self.workAccount])
         await settle()
+        XCTAssertEqual(credentialReads, [])
 
+        let on = makeRegistry(isUsageEnabled: true)
+        on.sync(with: [Self.workAccount])
+        await settle()
         XCTAssertEqual(credentialReads, [Self.workAccount])
     }
 
-    func testAnAccountLookedUpBeforeItsSwitchIsOnStartsPollingWhenSynced() async {
-        let registry = makeRegistry(isUsageEnabled: true)
-        _ = registry.service(for: Self.workAccount)
-
-        registry.sync(with: [.default, Self.workAccount])
-        await settle()
-
-        XCTAssertEqual(credentialReads, [Self.workAccount])
-    }
-
-    func testConnectingReadsEveryAccountsLoginAgain() async {
+    func testConnectingReadsTheStandInsLoginAgain() async {
         let registry = makeRegistry()
-        registry.sync(with: [.default, Self.workAccount, Self.personalAccount])
+        registry.sync(with: [Self.workAccount])
 
         registry.connectAndStartPolling()
         await settle()
 
-        XCTAssertEqual(Set(credentialReads), [Self.workAccount, Self.personalAccount])
+        XCTAssertEqual(Set(credentialReads), [Self.workAccount])
     }
 
-    func testSyncingTheSameAccountsAgainCreatesNoNewServices() {
+    func testUsageIsConnectedWhenEitherServiceIs() {
         let registry = makeRegistry()
-        registry.sync(with: [.default, Self.workAccount])
+        registry.sync(with: [Self.workAccount])
+        XCTAssertFalse(registry.isAnyAccountConnected)
 
-        registry.sync(with: [.default, Self.workAccount])
-
-        XCTAssertEqual(createdAccounts, [Self.workAccount])
-    }
-
-    func testUsageIsConnectedWhenOnlyAnotherAccountWithMochiOnIsConnected() {
-        let registry = makeRegistry()
-        registry.sync(with: [.default, Self.workAccount])
-
-        registry.service(for: Self.workAccount).isConnected = true
-
+        registry.current.isConnected = true
         XCTAssertTrue(registry.isAnyAccountConnected)
-    }
 
-    func testUsageIsConnectedWhenOnlyTheDefaultAccountIsConnected() {
-        let registry = makeRegistry()
-        registry.sync(with: [.default, Self.workAccount])
-
+        registry.current.isConnected = false
         defaultService.isConnected = true
-
         XCTAssertTrue(registry.isAnyAccountConnected)
     }
 
     func testWakeRetriesHaltedAccounts() async {
-        // With no login to read, every account halts waiting to reconnect.
+        // With no login to read, both services halt waiting to reconnect.
         let wakeCenter = NotificationCenter()
         let registry = makeRegistry(isUsageEnabled: true, wakeCenter: wakeCenter)
-        registry.sync(with: [.default, Self.workAccount])
+        registry.sync(with: [Self.workAccount])
         defaultService.startPolling()
         await settle()
         XCTAssertFalse(defaultService.isConnected)
@@ -226,26 +153,15 @@ final class ClaudeUsageServicesTests: XCTestCase {
         XCTAssertEqual(credentialReads, [Self.workAccount])
     }
 
-    func testWakeSkipsOtherAccountsWhileUsageIsOff() async {
+    func testWakeSkipsTheStandInWhileUsageIsOff() async {
         let wakeCenter = NotificationCenter()
         let registry = makeRegistry(isUsageEnabled: false, wakeCenter: wakeCenter)
-        registry.sync(with: [.default, Self.workAccount])
-        _ = registry.service(for: Self.workAccount)
-        await settle()
-        credentialReads.removeAll()
+        registry.sync(with: [Self.workAccount])
 
         wakeCenter.post(name: .mochiDidWake, object: nil)
         await settle()
 
-        XCTAssertFalse(credentialReads.contains(Self.workAccount))
-    }
-
-    func testUsageIsNotConnectedWhenOnlyASwitchedOffAccountIsConnected() {
-        let registry = makeRegistry()
-
-        registry.service(for: Self.workAccount).isConnected = true
-
-        XCTAssertFalse(registry.isAnyAccountConnected)
+        XCTAssertEqual(credentialReads, [])
     }
 }
 

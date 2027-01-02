@@ -47,9 +47,10 @@ final class MochiStateMachine {
         await EmotionAnalyzer.shared.analyze(prompt)
     }
     var onCodexSessionsEnded: () -> Void = {
-        Task { await CodexAccountStore.shared.refreshUsage() }
+        Task { await CodexUsageService.shared.refreshFromAPI() }
     }
     var onExternalHookEvent: ((HookEvent) -> Void)?
+    var onTurnEnded: () -> Void = {}
 
     private static let syncDebounce: Duration = .milliseconds(100)
     private static let waitingClearGuard: TimeInterval = 2.0
@@ -236,6 +237,7 @@ final class MochiStateMachine {
             if event.provider == .gemini, !event.sessionKey.isRemote {
                 Task { await AntigravityUsageService.shared.refreshFromCLI() }
             }
+            onTurnEnded()
             stopFileWatcher(sessionKey: event.sessionKey)
             if let transcriptPath {
                 scheduleFileSync(sessionKey: event.sessionKey, transcriptPath: transcriptPath)
@@ -693,7 +695,7 @@ final class MochiStateMachine {
             }
             async let metadataUpdates = self.sessionStore.resolveCodexThreadMetadata(requests)
             async let compactionUpdates = self.sessionStore.resolveCodexCompactionSignals(compactionRequests)
-            async let usageRefresh: Void = CodexAccountStore.shared.refreshUsage()
+            async let usageRefresh: Void = CodexUsageService.shared.refreshFromAPI()
             let updates = await metadataUpdates
             let signals = await compactionUpdates
             _ = await usageRefresh
@@ -795,9 +797,10 @@ final class MochiStateMachine {
         sleepRetirementTimer = nil
         emotionDecayInterval = EmotionState.decayInterval
         onCodexSessionsEnded = {
-            Task { await CodexAccountStore.shared.refreshUsage() }
+            Task { await CodexUsageService.shared.refreshFromAPI() }
         }
         onExternalHookEvent = nil
+        onTurnEnded = {}
         processMonitorTask?.cancel()
         processMonitorTask = nil
         codexThreadMetadataMonitorTask?.cancel()

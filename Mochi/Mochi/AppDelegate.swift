@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installMinimizeShortcutGuard()
         observeScreenChanges()
         observePanelExpansionChanges()
-        // The registry refreshes every Claude account, the default included, when the Mac wakes.
+        // Created now so that it refreshes Claude usage when the Mac wakes.
         _ = ClaudeUsageServices.shared
         startProviderServices()
         MusicService.shared.start()
@@ -64,14 +64,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MochiStateMachine.shared.onExternalHookEvent = { event in
                     T3CodeSessionMonitor.shared.reconcileIfHookClaimed(event)
                 }
+                MochiStateMachine.shared.onTurnEnded = { T3UsageStore.shared.refreshIfOlder() }
                 T3CodeSessionMonitor.shared.start()
                 T3RemoteStore.shared.start()
             }
             await ClaudeUsageService.shared.startPolling()
-            // Builds the account list after the hooks install, which also starts each other account's usage.
+            // Builds the account list after the hooks install, which also picks the account to read usage for.
             await ClaudeAccountStore.shared.refreshInBackground()
-            await CodexAccountStore.shared.startPolling()
+            await CodexAccountStore.shared.refreshAccounts()
+            await CodexUsageService.shared.startPolling()
             await AntigravityUsageService.shared.startPolling()
+            await T3UsageStore.shared.startPolling()
             await CostHistoryStore.shared.start()
             await CostHistoryStore.sharedCodex.start()
             await CostHistoryStore.sharedGemini.start()
@@ -90,8 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         T3RemoteStore.shared.stop()
         ClaudeUsageService.shared.stopPolling()
         ClaudeUsageServices.shared.stopPolling()
-        CodexAccountStore.shared.stopPolling()
+        CodexUsageService.shared.stopPolling()
         AntigravityUsageService.shared.stopPolling()
+        T3UsageStore.shared.stopPolling()
     }
 
     @MainActor private func setupNotchWindow() {

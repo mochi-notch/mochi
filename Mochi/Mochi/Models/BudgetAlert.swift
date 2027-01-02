@@ -17,16 +17,38 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         /// A provider's usage window just crossed `threshold` percent.
         case usage(provider: AgentProvider, period: Period, threshold: Int)
+        /// The average across a provider's T3 accounts just crossed `threshold` percent.
+        case pooled(source: Source, limit: String, threshold: Int)
+        /// One of several T3 accounts is used up.
+        case accountOut(source: Source, account: String)
         /// Today's combined Claude and Codex spend just passed the daily budget.
         case spend(budgetUSD: Double)
+    }
+
+    /// A provider as T3 Code knows it, which may be one Mochi has no sessions for.
+    struct Source: Equatable, Sendable {
+        let driver: String
+        let name: String
+        let provider: AgentProvider?
+
+        init(_ pool: UsagePool) {
+            driver = pool.driver
+            name = pool.name
+            provider = pool.agentProvider
+        }
+    }
+
+    /// The account with the most room while another is out.
+    struct Spare: Equatable, Sendable {
+        let name: String
+        let percentLeft: Int
     }
 
     let kind: Kind
     /// Percent of the window used, for usage alerts.
     var percent: Int = 0
     var resetText: String?
-    /// Whose limit it is, when the provider has more than one account.
-    var accountName: String?
+    var spare: Spare?
     /// Today's spend, for budget alerts.
     var spentUSD: Double = 0
 
@@ -35,14 +57,23 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
 
     var isUrgent: Bool {
         switch kind {
-        case .usage(_, _, let threshold): threshold >= 95
-        case .spend: true
+        case .usage(_, _, let threshold), .pooled(_, _, let threshold): threshold >= 95
+        case .accountOut, .spend: true
         }
     }
 
     var provider: AgentProvider? {
-        if case .usage(let provider, _, _) = kind { return provider }
-        return nil
+        switch kind {
+        case .usage(let provider, _, _): provider
+        case .pooled(let source, _, _), .accountOut(let source, _): source.provider
+        case .spend: nil
+        }
+    }
+
+    /// Spending is everyone's; a limit only worries its own provider's buddies.
+    func concerns(_ sessionProvider: AgentProvider) -> Bool {
+        if case .spend = kind { return true }
+        return provider == sessionProvider
     }
 
     // MARK: Deciding
@@ -55,39 +86,124 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
         let alsoFired: [String]
     }
 
-    /// What every key for one window starts with. The default account keeps the original form.
-    static func usageKeyPrefix(provider: AgentProvider, period: Period, accountId: String? = nil) -> String {
-        "usage|\(provider.rawValue)\(accountId.map { ":\($0)" } ?? "")|\(period.rawValue)|"
+    /// What every key for one window starts with.
+    static func usageKeyPrefix(provider: AgentProvider, period: Period) -> String {
+        "usage|\(provider.rawValue)|\(period.rawValue)|"
     }
 
-    static func usageKey(
-        provider: AgentProvider, period: Period, threshold: Int, resetsAt: String?, accountId: String? = nil
-    ) -> String {
-        usageKeyPrefix(provider: provider, period: period, accountId: accountId) + "\(threshold)|\(resetsAt ?? "-")"
+    static func usageKey(provider: AgentProvider, period: Period, threshold: Int, resetsAt: String?) -> String {
+        usageKeyPrefix(provider: provider, period: period) + "\(threshold)|\(resetsAt ?? "-")"
     }
 
     static func spendKey(day: String) -> String { "spend|\(day)" }
 
     /// The highest threshold this window has newly crossed, if any.
     static func usageAlert(
-        provider: AgentProvider, period: Period, quota: QuotaPeriod?,
-        accountId: String? = nil, accountName: String? = nil, alreadyFired: Set<String>
+        provider: AgentProvider, period: Period, quota: QuotaPeriod?, alreadyFired: Set<String>
     ) -> Fired? {
         guard let quota else { return nil }
         let percent = quota.usagePercentage
         let crossed = usageThresholds.filter { percent >= $0 }
         guard let highest = crossed.last else { return nil }
-        let key = usageKey(provider: provider, period: period, threshold: highest, resetsAt: quota.resetsAt, accountId: accountId)
+        let key = usageKey(provider: provider, period: period, threshold: highest, resetsAt: quota.resetsAt)
         guard !alreadyFired.contains(key) else { return nil }
         let skipped = crossed.dropLast()
-            .map { usageKey(provider: provider, period: period, threshold: $0, resetsAt: quota.resetsAt, accountId: accountId) }
+            .map { usageKey(provider: provider, period: period, threshold: $0, resetsAt: quota.resetsAt) }
             .filter { !alreadyFired.contains($0) }
-        let resetText = quota.formattedResetTime.map { String(localized: "resets in \($0)") }
         return Fired(
-            alert: BudgetAlert(kind: .usage(provider: provider, period: period, threshold: highest), percent: percent, resetText: resetText, accountName: accountName),
+            alert: BudgetAlert(kind: .usage(provider: provider, period: period, threshold: highest), percent: percent, resetText: resetText(quota)),
             key: key,
             alsoFired: skipped
         )
+    }
+
+    private static let poolKeysPrefix = "usage|t3:"
+    private static let accountOutKeyPrefix = "usage|t3out|"
+    /// How far under a threshold the average has to fall before crossing it again is news.
+    private static let poolRearmMargin = 10
+
+    private static func poolKeyPrefix(driver: String) -> String { "\(poolKeysPrefix)\(driver)|" }
+
+    static func poolKey(driver: String, limitId: String, threshold: Int) -> String {
+        "\(poolKeyPrefix(driver: driver))\(limitId)|\(threshold)"
+    }
+
+    static func accountOutKey(accountId: String) -> String { accountOutKeyPrefix + accountId }
+
+    /// What's new in a T3 pool, and the keys that still hold for it. These keys leave out the reset time:
+    /// accounts reset one after another, so a pool's next reset keeps moving while its average stays high.
+    static func poolAlerts(
+        _ pool: UsagePool, alreadyFired: Set<String>, now: Date = Date()
+    ) -> (fired: [Fired], keep: Set<String>) {
+        let source = Source(pool)
+        var fired: [Fired] = []
+        var keep = Set<String>()
+
+        let mainLimits = pool.limits(now: now).filter { UsagePool.mainKinds.contains($0.id) }
+        let limits = mainLimits.isEmpty ? [pool.mainLimit(preferring: .session, now: now)].compactMap { $0 } : mainLimits
+        for limit in limits {
+            func key(_ threshold: Int) -> String { poolKey(driver: pool.driver, limitId: limit.id, threshold: threshold) }
+            keep.formUnion(usageThresholds.filter { limit.percentUsed >= $0 - poolRearmMargin }.map(key))
+            let crossed = usageThresholds.filter { limit.percentUsed >= $0 }
+            guard let highest = crossed.last, !alreadyFired.contains(key(highest)) else { continue }
+            fired.append(Fired(
+                alert: BudgetAlert(
+                    kind: .pooled(source: source, limit: limit.title, threshold: highest),
+                    percent: limit.percentUsed,
+                    resetText: resetText(limit.quota)
+                ),
+                key: key(highest),
+                alsoFired: crossed.dropLast().map(key).filter { !alreadyFired.contains($0) }
+            ))
+        }
+
+        guard pool.accounts.count > 1 else { return (fired, keep) }
+        for account in pool.accounts where account.isOut(now: now) {
+            let key = accountOutKey(accountId: account.id)
+            keep.insert(key)
+            guard !alreadyFired.contains(key) else { continue }
+            // Every limit that's used up has to reset before the account works again.
+            let reset = account.windows
+                .filter { UsagePool.mainKinds.contains($0.kind) && $0.percentUsed(now: now) >= 100 }
+                .max { ($0.quota.resetDate ?? .distantPast) < ($1.quota.resetDate ?? .distantPast) }
+            fired.append(Fired(
+                alert: BudgetAlert(
+                    kind: .accountOut(source: source, account: account.name),
+                    percent: 100,
+                    resetText: reset.flatMap { resetText($0.quota) },
+                    spare: spare(in: pool, now: now)
+                ),
+                key: key,
+                alsoFired: []
+            ))
+        }
+        return (fired, keep)
+    }
+
+    /// The account with the most left in its session, or in its week when it has no session limit.
+    private static func spare(in pool: UsagePool, now: Date) -> Spare? {
+        pool.accounts
+            .filter { !$0.isOut(now: now) }
+            .compactMap { account in
+                UsagePool.mainKinds.lazy
+                    .compactMap { kind in account.windows.first { $0.kind == kind } }.first
+                    .map { Spare(name: account.name, percentLeft: Int((100 - $0.percentUsed(now: now)).rounded())) }
+            }
+            .max { $0.percentLeft < $1.percentLeft }
+    }
+
+    /// Keys of pools and accounts that can't be read right now, which mustn't warn again when they're back.
+    static func unreadPoolKeys(_ keys: Set<String>, pools: [UsagePool]) -> Set<String> {
+        let read = pools.map { poolKeyPrefix(driver: $0.driver) }
+        let readAccounts = Set(pools.flatMap(\.accounts).map { accountOutKey(accountId: $0.id) })
+        return keys.filter { key in
+            if key.hasPrefix(accountOutKeyPrefix) { return !readAccounts.contains(key) }
+            return key.hasPrefix(poolKeysPrefix) && !read.contains { key.hasPrefix($0) }
+        }
+    }
+
+    private static func resetText(_ quota: QuotaPeriod) -> String? {
+        quota.formattedResetTime.map { String(localized: "resets in \($0)") }
     }
 
     /// Fires once a day when today's spend reaches a budget above zero.
@@ -114,7 +230,9 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
 
     var title: String {
         switch kind {
-        case .usage(let provider, _, _): String(localized: "\(accountName ?? provider.displayName) \(percent)%")
+        case .usage(let provider, _, _): String(localized: "\(provider.displayName) \(percent)%")
+        case .pooled(let source, _, _): String(localized: "\(source.name) \(percent)%")
+        case .accountOut(_, let account): String(localized: "\(account) is out")
         case .spend: String(localized: "Over Budget")
         }
     }
@@ -122,6 +240,9 @@ nonisolated struct BudgetAlert: Equatable, Sendable {
     var detail: String {
         switch kind {
         case .usage(_, let period, _): resetText ?? period.title
+        case .pooled(_, let limit, _): resetText ?? limit
+        case .accountOut:
+            spare.map { String(localized: "\($0.name) has \($0.percentLeft)% left") } ?? resetText ?? ""
         case .spend(let budget): String(localized: "\(Self.money(spentUSD)) of \(Self.money(budget)) today")
         }
     }

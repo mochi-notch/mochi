@@ -7,49 +7,32 @@ struct UsageDetailView: View {
     let costStore: CostHistoryStore
     let codexCostStore: CostHistoryStore
     let geminiCostStore: CostHistoryStore
-    let defaultProvider: AgentProvider
-    /// Every Claude account running mochi; with two or more, the Claude tab can switch between them.
-    let claudeAccounts: [ClaudeAccountUsage]
-    /// Every Codex login; with two or more, the Codex tab shows their limits side by side.
-    let codexAccounts: [CodexAccountUsage]
+    let defaultTab: UsageTab
+    /// Every Claude account running mochi, whose spend the All tab can list one by one.
+    let claudeAccounts: [ClaudeAccountCost]
+    let t3Usage: T3UsageStore
 
-    struct ClaudeAccountUsage: Identifiable {
+    struct ClaudeAccountCost: Identifiable {
         let id: String
         let name: String
         let color: Color
-        let usage: ClaudeUsageService
         /// Nil until the account's cost history has been set up.
         let cost: CostHistoryStore?
-
-        init(id: String, name: String, color: Color, usage: ClaudeUsageService, cost: CostHistoryStore? = nil) {
-            self.id = id
-            self.name = name
-            self.color = color
-            self.usage = usage
-            self.cost = cost
-        }
     }
-
-    struct CodexAccountUsage: Identifiable {
-        let id: String
-        let name: String
-        let color: Color
-        let usage: CodexUsageService
-    }
-
-    /// Picks every Claude account at once: one chart stacked by account, without usage rows.
-    static let allClaudeAccountsId = "mochi.allClaudeAccounts"
 
     enum UsageTab: Hashable {
         case provider(AgentProvider)
+        /// A provider only T3 Code knows about.
+        case pool(driver: String)
         case all
     }
 
     @State private var selectedTab: UsageTab
-    @State private var selectedClaudeAccountId: String?
     @State private var isClaudeAccountsExpanded = false
+    @State private var isShowingPoolAccounts = false
     @AppStorage(AppSettings.showGrassIslandKey) private var showGrassIsland = true
     @Environment(\.panelScale) private var panelScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         claudeUsage: ClaudeUsageService,
@@ -57,34 +40,23 @@ struct UsageDetailView: View {
         costStore: CostHistoryStore,
         codexCostStore: CostHistoryStore,
         geminiCostStore: CostHistoryStore,
-        defaultProvider: AgentProvider,
-        claudeAccounts: [ClaudeAccountUsage] = [],
-        initialClaudeAccountId: String? = nil,
-        codexAccounts: [CodexAccountUsage] = []
+        defaultTab: UsageTab,
+        claudeAccounts: [ClaudeAccountCost] = [],
+        t3Usage: T3UsageStore = .shared
     ) {
         self.claudeUsage = claudeUsage
         self.codexUsage = codexUsage
         self.costStore = costStore
         self.codexCostStore = codexCostStore
         self.geminiCostStore = geminiCostStore
-        self.defaultProvider = defaultProvider
+        self.defaultTab = defaultTab
         self.claudeAccounts = claudeAccounts
-        _selectedClaudeAccountId = State(initialValue: initialClaudeAccountId)
-        self.codexAccounts = codexAccounts
-        _selectedTab = State(initialValue: .provider(defaultProvider))
+        self.t3Usage = t3Usage
+        _selectedTab = State(initialValue: defaultTab)
     }
 
     var claudeHasData: Bool {
-        claudeUsage.hasUsageData || claudeAccounts.contains { $0.usage.hasUsageData }
-            || claudeCostStores.contains { !$0.buckets.isEmpty }
-    }
-
-    var showsClaudeAccountPicker: Bool {
-        claudeAccounts.count > 1
-    }
-
-    var isShowingAllClaudeAccounts: Bool {
-        showsClaudeAccountPicker && selectedClaudeAccountId == Self.allClaudeAccountsId
+        claudeUsage.hasUsageData || claudeCostStores.contains { !$0.buckets.isEmpty }
     }
 
     /// The Claude spend that counts: every account's running mochi, else the default one's.
@@ -100,17 +72,8 @@ struct UsageDetailView: View {
         return (start, today)
     }
 
-    /// Every Claude account's spend, one stack per account; nil while no account has a cost history.
-    var claudeAccountsCostReport: DailyCostReport? {
-        let series = claudeAccounts.compactMap { account in account.cost.map { (key: account.id, buckets: $0.buckets) } }
-        guard !series.isEmpty else { return nil }
-        let window = costWindow
-        return DailyCostReport.combined(
-            series, provider: .claude, windowStart: window.start, today: window.today, calendar: costStore.calendar)
-    }
-
     /// The accounts the All tab lists under Claude when expanded, in account order.
-    var claudeAccountsWithSpend: [ClaudeAccountUsage] {
+    var claudeAccountsWithSpend: [ClaudeAccountCost] {
         claudeAccounts.filter { account in account.cost.map { !$0.buckets.isEmpty } ?? false }
     }
 
@@ -119,35 +82,19 @@ struct UsageDetailView: View {
         claudeAccountsWithSpend.count > 1
     }
 
-    private var claudeAccountSeries: [CostSeries] {
-        claudeAccounts.map { CostSeries(key: $0.id, name: $0.name, color: $0.color) }
-    }
-
-    /// The Claude tab's chart: the picked account's spend, or every account's under All.
+    /// Every account's Claude spend together.
     var claudeCostReport: DailyCostReport? {
-        if isShowingAllClaudeAccounts { return claudeAccountsCostReport }
-        guard let selectedClaudeAccount else { return costStore.report }
-        return selectedClaudeAccount.cost?.report
-    }
-
-    /// All Claude spend, for the tab comparing providers.
-    private var claudeTotalCostReport: DailyCostReport? {
-        claudeAccountsCostReport ?? claudeCostStores.first?.report
+        let stores = claudeCostStores
+        guard stores.count > 1 else { return stores.first?.report }
+        let window = costWindow
+        return DailyCostReport.make(
+            provider: .claude, buckets: claudeCostBuckets,
+            windowStart: window.start, today: window.today, calendar: costStore.calendar)
     }
 
     private var claudeCostBuckets: DayModelBuckets {
         let stores = claudeCostStores
         return stores.count == 1 ? stores[0].buckets : DailyCostReport.merged(stores.map(\.buckets))
-    }
-
-    /// The picked account, else the first one listed, which the picker then shows as picked.
-    private var selectedClaudeAccount: ClaudeAccountUsage? {
-        claudeAccounts.first { $0.id == selectedClaudeAccountId } ?? claudeAccounts.first
-    }
-
-    /// The Claude usage the tab shows: the picked account's, else the one this view was given.
-    private var selectedClaudeUsage: ClaudeUsageService {
-        selectedClaudeAccount?.usage ?? claudeUsage
     }
 
     static func claudePeriods(_ usage: ClaudeUsageService) -> [UsagePeriodDisplay] {
@@ -163,15 +110,6 @@ struct UsageDetailView: View {
                 isStale: heldOver
             ),
         ].compactMap { $0 }
-    }
-
-    var showsCodexAccountColumns: Bool {
-        codexAccounts.count > 1
-    }
-
-    /// The usage shown for a single account, which may not be the default home's.
-    private var singleCodexUsage: CodexUsageService {
-        codexAccounts.first?.usage ?? codexUsage
     }
 
     static func codexPeriods(_ usage: CodexUsageService) -> [UsagePeriodDisplay] {
@@ -195,7 +133,7 @@ struct UsageDetailView: View {
     }
 
     var codexHasData: Bool {
-        codexUsage.hasUsageData || codexAccounts.contains { $0.usage.hasUsageData } || !codexCostStore.buckets.isEmpty
+        codexUsage.hasUsageData || !codexCostStore.buckets.isEmpty
     }
 
     var showsGeminiCosts: Bool {
@@ -208,99 +146,76 @@ struct UsageDetailView: View {
 
     private var costsByProvider: [(provider: AgentProvider, report: DailyCostReport?)] {
         [
-            (.claude, claudeTotalCostReport),
+            (.claude, claudeCostReport),
             (.codex, codexCostStore.report),
             (.gemini, geminiCostStore.report),
         ]
     }
 
     private var providersWithData: [AgentProvider] {
-        Self.providersWithData(claudeHasData: claudeHasData, codexHasData: codexHasData, geminiHasData: geminiHasData)
-    }
-
-    var showsToggle: Bool {
-        providersWithData.count > 1
+        [(AgentProvider.claude, claudeHasData), (.codex, codexHasData), (.gemini, geminiHasData)]
+            .filter { $0.1 || t3Usage.pool(for: $0.0) != nil }
+            .map(\.0)
     }
 
     private var showsAllTab: Bool {
         costsByProvider.filter { $0.report?.hasRequests ?? false }.count > 1
     }
 
+    /// The pools with a tab of their own, including one left out of Home while it's the page that was opened.
+    private var tabPools: [UsagePool] {
+        t3Usage.otherPools.filter {
+            !t3Usage.hiddenDrivers.contains($0.driver) || defaultTab == .pool(driver: $0.driver)
+        }
+    }
+
     var tabs: [UsageTab] {
-        providersWithData.map(UsageTab.provider) + (showsAllTab ? [.all] : [])
+        providersWithData.map(UsageTab.provider)
+            + tabPools.map { UsageTab.pool(driver: $0.driver) }
+            + (showsAllTab ? [.all] : [])
     }
 
-    private var resolvedTab: UsageTab {
-        switch selectedTab {
-        case .all where showsAllTab:
-            return .all
-        case .all:
-            return .provider(Self.resolvedProvider(
-                selected: defaultProvider,
-                claudeHasData: claudeHasData,
-                codexHasData: codexHasData,
-                geminiHasData: geminiHasData
-            ))
-        case .provider(let provider):
-            return .provider(Self.resolvedProvider(
-                selected: provider,
-                claudeHasData: claudeHasData,
-                codexHasData: codexHasData,
-                geminiHasData: geminiHasData
-            ))
-        }
+    /// The picked tab, or the closest one that still has something to show.
+    var resolvedTab: UsageTab {
+        let tabs = tabs
+        if tabs.contains(selectedTab) { return selectedTab }
+        if tabs.contains(defaultTab) { return defaultTab }
+        return tabs.first ?? (selectedTab == .all ? defaultTab : selectedTab)
     }
 
-    private var resolvedProvider: AgentProvider {
+    /// T3's limits for the tab, when they stand in for Mochi's own or are the only ones there are.
+    var resolvedPool: UsagePool? {
         switch resolvedTab {
-        case .provider(let provider): provider
-        case .all: defaultProvider
+        case .provider(let provider): t3Usage.pool(for: provider)
+        case .pool(let driver): t3Usage.otherPools.first { $0.driver == driver }
+        case .all: nil
         }
     }
 
-    static func resolvedProvider(
-        selected: AgentProvider,
-        claudeHasData: Bool,
-        codexHasData: Bool,
-        geminiHasData: Bool = false
-    ) -> AgentProvider {
-        let withData = providersWithData(claudeHasData: claudeHasData, codexHasData: codexHasData, geminiHasData: geminiHasData)
-        guard let firstWithData = withData.first, !withData.contains(selected) else {
-            return selected
-        }
-        return firstWithData
-    }
-
-    private static func providersWithData(claudeHasData: Bool, codexHasData: Bool, geminiHasData: Bool = false) -> [AgentProvider] {
-        [(AgentProvider.claude, claudeHasData), (.codex, codexHasData), (.gemini, geminiHasData)]
-            .filter(\.1)
-            .map(\.0)
+    private var resolvedProvider: AgentProvider? {
+        if case .provider(let provider) = resolvedTab { provider } else { nil }
     }
 
     var periods: [UsagePeriodDisplay] {
         switch resolvedProvider {
-        case .gemini:
-            return Self.geminiPeriods(antigravityUsage)
-        case .claude:
-            return Self.claudePeriods(selectedClaudeUsage)
-        case .codex:
-            return Self.codexPeriods(singleCodexUsage)
+        case .gemini: Self.geminiPeriods(antigravityUsage)
+        case .claude: Self.claudePeriods(claudeUsage)
+        case .codex: Self.codexPeriods(codexUsage)
+        case nil: []
         }
     }
 
     /// Grid rows to keep room for: the most any tab with the shared grid needs, so the bars line up across tabs.
     var reservedQuotaRows: Int {
-        providersWithData.map { provider in
+        providersWithData.filter { t3Usage.pool(for: $0) == nil }.map { provider in
             switch provider {
             case .claude:
-                guard !isShowingAllClaudeAccounts else { return 0 }
-                let extra = UsageMetrics.extraUsageDisplay(selectedClaudeUsage.currentExtraUsage) == nil ? 0 : 1
-                return Self.quotaRowCount(periods: Self.claudePeriods(selectedClaudeUsage), extraCells: extra)
+                let extra = UsageMetrics.extraUsageDisplay(claudeUsage.currentExtraUsage) == nil ? 0 : 1
+                return Self.quotaRowCount(periods: Self.claudePeriods(claudeUsage), extraCells: extra)
             case .codex:
-                guard !showsCodexAccountColumns else { return 0 }
-                let hasExtra = singleCodexUsage.hasUnlimitedCredits
-                    || Self.visibleCredits(singleCodexUsage.currentExtraCreditsUSD) != nil
-                return Self.quotaRowCount(periods: Self.codexPeriods(singleCodexUsage), extraCells: hasExtra ? 1 : 0)
+                let hasExtra = codexUsage.hasUnlimitedCredits
+                    || Self.visibleCredits(codexUsage.currentExtraCreditsUSD) != nil
+                return Self.quotaRowCount(periods: Self.codexPeriods(codexUsage), extraCells: hasExtra ? 1 : 0)
             case .gemini:
                 return Self.quotaRowCount(periods: Self.geminiPeriods(antigravityUsage), extraCells: 0)
             }
@@ -316,19 +231,9 @@ struct UsageDetailView: View {
         (UsageMetrics.quotaCells(periods).count + extraCells + 1) / 2
     }
 
-    /// Tabs with the shared grid; the others scroll a list under a chart of fixed height.
-    private var usesSharedQuotaGrid: Bool {
-        switch resolvedTab {
-        case .all: false
-        case .provider(.claude): !isShowingAllClaudeAccounts
-        case .provider(.codex): !showsCodexAccountColumns
-        case .provider(.gemini): true
-        }
-    }
-
     private var codexCreditsUSD: Double? {
-        resolvedProvider == .codex && !singleCodexUsage.hasUnlimitedCredits
-            ? Self.visibleCredits(singleCodexUsage.currentExtraCreditsUSD) : nil
+        resolvedProvider == .codex && !codexUsage.hasUnlimitedCredits
+            ? Self.visibleCredits(codexUsage.currentExtraCreditsUSD) : nil
     }
 
     /// An empty balance isn't worth a row.
@@ -338,7 +243,7 @@ struct UsageDetailView: View {
 
     private var extraUsage: ExtraUsageDisplay? {
         resolvedProvider == .claude
-            ? UsageMetrics.extraUsageDisplay(selectedClaudeUsage.currentExtraUsage)
+            ? UsageMetrics.extraUsageDisplay(claudeUsage.currentExtraUsage)
             : nil
     }
 
@@ -379,20 +284,36 @@ struct UsageDetailView: View {
         showGrassIsland ? 10 : 15
     }
 
+    /// The account table and the chart only fit together while the island is off.
+    private static let chartHeightBesideAccounts: CGFloat = 70
+
+    private var isShowingAccountTable: Bool {
+        isShowingPoolAccounts && (resolvedPool?.accounts.count ?? 0) > 1
+    }
+
+    private var showsCostDashboard: Bool {
+        switch resolvedTab {
+        case .all: true
+        case .pool: false
+        // Without costs this chart draws Mochi's own quota readings, which a pool replaces.
+        case .provider(.gemini) where !showsGeminiCosts && resolvedPool != nil: false
+        case .provider: !(isShowingAccountTable && showGrassIsland)
+        }
+    }
+
     @ViewBuilder private var costDashboard: some View {
-        // Account names add a line under the chart; the chart gives up the room for it.
-        let isShowingCodexColumns = resolvedTab == .provider(.codex) && showsCodexAccountColumns
-        let chartHeight = usesSharedQuotaGrid ? nil : Self.chartHeight(showGrassIsland: showGrassIsland)
-            - (isShowingCodexColumns ? Self.codexAccountHeaderAllowance : 0)
+        let chartHeight: CGFloat? = switch resolvedTab {
+        case .all: Self.chartHeight(showGrassIsland: showGrassIsland)
+        default: isShowingAccountTable ? Self.chartHeightBesideAccounts : nil
+        }
         switch resolvedTab {
         case .provider(.gemini) where !showsGeminiCosts:
             GeminiUsageDashboard(service: antigravityUsage, chartHeight: chartHeight)
         case .provider(let provider):
             CostDashboardView(
-                report: costReport(for: provider),
+                report: costsByProvider.first { $0.provider == provider }?.report,
                 sizingPeerReports: (costsByProvider.filter { $0.provider != provider }.map(\.report)
                     + [combinedReport]).compactMap { $0 },
-                series: provider == .claude && isShowingAllClaudeAccounts ? claudeAccountSeries : [],
                 chartHeight: chartHeight)
         case .all:
             CostDashboardView(
@@ -400,15 +321,17 @@ struct UsageDetailView: View {
                 sizingPeerReports: costsByProvider.compactMap(\.report),
                 series: allTabSeries,
                 chartHeight: chartHeight)
+        case .pool:
+            EmptyView()
         }
     }
 
     var showsUnlimitedCredits: Bool {
-        resolvedProvider == .codex && singleCodexUsage.hasUnlimitedCredits
+        resolvedProvider == .codex && codexUsage.hasUnlimitedCredits
     }
 
     var showsStaleUnlimitedCredits: Bool {
-        showsUnlimitedCredits && singleCodexUsage.isUsageStale
+        showsUnlimitedCredits && codexUsage.isUsageStale
     }
 
     @ViewBuilder private var usageRows: some View {
@@ -447,21 +370,23 @@ struct UsageDetailView: View {
             header
                 .padding(.bottom, -4)
 
-            costDashboard
-                .padding(.bottom, showGrassIsland ? -4 : 2)
+            if showsCostDashboard {
+                costDashboard
+                    .padding(.bottom, showGrassIsland ? -4 : 2)
+                    .transition(.opacity)
+            }
 
-            switch resolvedTab {
-            case .provider(.claude) where isShowingAllClaudeAccounts:
-                claudeAccountBreakdown
-            case .provider(.codex) where showsCodexAccountColumns:
-                codexAccountColumns
-            case .provider:
-                if showsQuotaSection { quotaSection }
-            case .all:
+            if resolvedTab == .all {
                 providerBreakdown
+            } else if let resolvedPool {
+                PooledLimitsView(pool: resolvedPool, isShowingAccounts: $isShowingPoolAccounts)
+                    .id(resolvedPool.id)
+            } else if showsQuotaSection {
+                quotaSection
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .animation(reduceMotion ? nil : MochiMotion.standard, value: isShowingPoolAccounts)
     }
 
     /// An invisible grid holds the reserved height, so a tab with fewer rows starts its bars at the same place.
@@ -496,82 +421,25 @@ struct UsageDetailView: View {
         }
     }
 
-    private static let accountDotSize: CGFloat = 8
-    private static let accountDotHitSize: CGFloat = 16
-    private static let selectedAccountRingWidth: CGFloat = 1.5
-    private static let selectedAccountRingInset: CGFloat = -2.5
-
-    /// Sits on the header line, so switching accounts never changes the page's height.
-    private var claudeAccountPicker: some View {
-        HStack(spacing: 6) {
-            // The highlighted All chip already says it, so no label then.
-            if !isShowingAllClaudeAccounts, let selected = selectedClaudeAccount {
-                Text(selected.name)
-                    .panelFont(.footnote, weight: .semibold)
-                    .foregroundColor(TerminalColors.secondaryText)
-                    .lineLimit(1)
-            }
-            HStack(spacing: 2) {
-                Button(action: { selectedClaudeAccountId = Self.allClaudeAccountsId }) {
-                    Text("All")
-                        .panelFont(.caption, weight: .semibold)
-                        .foregroundColor(isShowingAllClaudeAccounts ? TerminalColors.primaryText : TerminalColors.dimmedText)
-                        .padding(.horizontal, 4)
-                        .frame(height: Self.accountDotHitSize * panelScale)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(isShowingAllClaudeAccounts ? TerminalColors.hoverBackground : .clear)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(String(localized: "All accounts"))
-                .accessibilityLabel(String(localized: "All accounts"))
-                .accessibilityAddTraits(isShowingAllClaudeAccounts ? .isSelected : [])
-                ForEach(claudeAccounts) { account in
-                    let isSelected = !isShowingAllClaudeAccounts && account.id == selectedClaudeAccount?.id
-                    Button(action: { selectedClaudeAccountId = account.id }) {
-                        Circle()
-                            .fill(account.color)
-                            .frame(width: Self.accountDotSize * panelScale, height: Self.accountDotSize * panelScale)
-                            .overlay {
-                                if isSelected {
-                                    Circle()
-                                        .stroke(TerminalColors.primaryText, lineWidth: Self.selectedAccountRingWidth)
-                                        .padding(Self.selectedAccountRingInset)
-                                }
-                            }
-                            .frame(width: Self.accountDotHitSize * panelScale, height: Self.accountDotHitSize * panelScale)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(account.name)
-                    .accessibilityLabel(account.name)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                }
-            }
-        }
-    }
-
     private var header: some View {
-        HStack(spacing: 10) {
-            if showsToggle {
-                providerToggle
+        HStack(spacing: 4) {
+            let tabs = tabs
+            if tabs.count > 1 {
+                ForEach(tabs.filter { $0 != .all }, id: \.self, content: tabButton)
+                    .offset(x: -6)
+                Spacer(minLength: 0)
+                if tabs.contains(.all) {
+                    tabButton(.all)
+                }
             } else {
-                Text(resolvedProvider.displayName)
+                Text(tabTitle(resolvedTab))
                     .panelFont(.title, weight: .bold)
                     .foregroundColor(TerminalColors.primaryText)
-            }
-
-            Spacer()
-
-            if resolvedTab == .provider(.claude), showsClaudeAccountPicker {
-                claudeAccountPicker
+                Spacer(minLength: 0)
             }
         }
     }
 
-    private static let codexAccountHeaderAllowance: CGFloat = 32
     private static let breakdownChevronSize: CGFloat = 9
     private static let accountRowIndent: CGFloat = 12
 
@@ -611,75 +479,6 @@ struct UsageDetailView: View {
         .scrollBounceBehavior(.basedOnSize)
     }
 
-    /// Scrolls within the panel's fixed height, which only fits a handful of accounts.
-    @ViewBuilder private var claudeAccountBreakdown: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(claudeAccounts) { account in
-                    providerBreakdownRow(name: account.name, color: account.color, report: account.cost?.report)
-                }
-            }
-            .padding(.top, 5)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    /// Every account at once, since the point is seeing which one has room left.
-    private var codexAccountColumns: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .topLeading), count: 2),
-                spacing: 14
-            ) {
-                ForEach(codexAccounts) { account in
-                    codexAccountColumn(account)
-                }
-            }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private func codexAccountColumn(_ account: CodexAccountUsage) -> some View {
-        let periods = Self.codexPeriods(account.usage)
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
-                Circle().fill(account.color).frame(width: 6, height: 6)
-                Text(account.name)
-                    .panelFont(.footnote, weight: .semibold)
-                    .foregroundColor(TerminalColors.secondaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if account.usage.hasUnlimitedCredits {
-                    Text("No spending cap")
-                        .panelFont(.caption)
-                        .foregroundColor(TerminalColors.secondaryText)
-                        .lineLimit(1)
-                } else if let credits = Self.visibleCredits(account.usage.currentExtraCreditsUSD) {
-                    Text(String(localized: "\(String(format: "$%.2f", credits)) remaining"))
-                        .panelFont(.caption)
-                        .foregroundColor(TerminalColors.secondaryText)
-                        .lineLimit(1)
-                }
-            }
-            ForEach(periods) { period in
-                UsagePeriodRowView(display: period)
-            }
-            if periods.isEmpty, !account.usage.hasUnlimitedCredits {
-                Text("No usage data yet")
-                    .panelFont(.caption)
-                    .foregroundColor(TerminalColors.secondaryText)
-            }
-        }
-    }
-
-    private func costReport(for provider: AgentProvider) -> DailyCostReport? {
-        switch provider {
-        case .claude: claudeCostReport
-        case .codex: codexCostStore.report
-        case .gemini: geminiCostStore.report
-        }
-    }
-
     @ViewBuilder private func providerBreakdownRow(
         name: String, color: Color, report: DailyCostReport?, isExpanded: Bool? = nil) -> some View
     {
@@ -716,36 +515,56 @@ struct UsageDetailView: View {
         return parts.joined(separator: " · ")
     }
 
-    private static func tabTitle(_ tab: UsageTab) -> String {
+    func tabTitle(_ tab: UsageTab) -> String {
         switch tab {
         case .provider(let provider): provider.displayName
+        case .pool(let driver): tabPools.first { $0.driver == driver }?.name ?? UsagePool.providerName(driver)
         case .all: String(localized: "All")
         }
     }
 
-    private var providerToggle: some View {
-        HStack(spacing: 4) {
-            ForEach(tabs, id: \.self) { tab in
-                Button(action: { selectedTab = tab }) {
-                    Text(Self.tabTitle(tab))
-                        .panelFont(.title, weight: .semibold)
-                        .foregroundColor(
-                            resolvedTab == tab
-                                ? TerminalColors.primaryText
-                                : TerminalColors.dimmedText
-                        )
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(resolvedTab == tab ? TerminalColors.hoverBackground : .clear)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
+    private func tabLogo(_ tab: UsageTab) -> (logo: UsageLogo, tint: Color)? {
+        switch tab {
+        case .provider(.claude): (.claude, AgentProvider.claude.accentColor)
+        case .provider(.codex): (.codex, AgentProvider.codex.accentColor)
+        case .provider(.gemini): (.gemini, AgentProvider.gemini.accentColor)
+        case .pool(let driver): tabPools.first { $0.driver == driver }.map { ($0.logo, $0.tint) }
+        case .all: nil
         }
-        .padding(.leading, -6)
     }
+
+    /// A logo each, so any number of providers fits; only the open one spells out its name.
+    private func tabButton(_ tab: UsageTab) -> some View {
+        let isSelected = resolvedTab == tab
+        let logo = tabLogo(tab)
+        return Button(action: { selectedTab = tab }) {
+            HStack(spacing: 6) {
+                if let logo {
+                    UsageLogoView(logo: logo.logo, color: isSelected ? logo.tint : TerminalColors.secondaryText)
+                }
+                if isSelected || logo == nil {
+                    Text(tabTitle(tab))
+                        .panelFont(.title, weight: .semibold)
+                        .foregroundColor(isSelected ? TerminalColors.primaryText : TerminalColors.dimmedText)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 7)
+            .frame(height: Self.tabHeight * panelScale)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isSelected ? TerminalColors.hoverBackground : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(tabTitle(tab))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tabTitle(tab))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private static let tabHeight: CGFloat = 26
 }
 
 private struct UsageProgressBar: View {

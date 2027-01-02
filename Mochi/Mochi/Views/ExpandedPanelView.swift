@@ -21,13 +21,11 @@ enum ActivityItem: Identifiable {
 
 struct ExpandedPanelView: View {
     let sessionStore: SessionStore
-    let usageService: ClaudeUsageService
     private var antigravityUsage: AntigravityUsageService { .shared }
     let codexUsageService: CodexUsageService
-    /// The provider whose ring or usage bar opened the usage page; nil follows the session in view.
-    @Binding var usageDetailProvider: AgentProvider?
-    /// The Claude account whose ring opened the usage page, which can differ from the session in view.
-    let usageDetailClaudeAccountId: String?
+    private var t3Usage: T3UsageStore { .shared }
+    /// The page whose ring or usage bar was clicked; nil follows the session in view.
+    @Binding var usageDetailTab: UsageDetailView.UsageTab?
     @Binding var showingSessionActivity: Bool
     @Binding var showingUsageDetail: Bool
     @Binding var isActivityCollapsed: Bool
@@ -73,10 +71,8 @@ struct ExpandedPanelView: View {
 
     init(
         sessionStore: SessionStore,
-        usageService: ClaudeUsageService,
         codexUsageService: CodexUsageService,
-        usageDetailProvider: Binding<AgentProvider?>,
-        usageDetailClaudeAccountId: String? = nil,
+        usageDetailTab: Binding<UsageDetailView.UsageTab?>,
         showingSessionActivity: Binding<Bool>,
         showingUsageDetail: Binding<Bool>,
         isActivityCollapsed: Binding<Bool>,
@@ -105,10 +101,8 @@ struct ExpandedPanelView: View {
         _showingFullPlayer = showingFullPlayer
         _showingLyrics = showingLyrics
         self.sessionStore = sessionStore
-        self.usageService = usageService
         self.codexUsageService = codexUsageService
-        _usageDetailProvider = usageDetailProvider
-        self.usageDetailClaudeAccountId = usageDetailClaudeAccountId
+        _usageDetailTab = usageDetailTab
         _showingSessionActivity = showingSessionActivity
         _showingUsageDetail = showingUsageDetail
         _isActivityCollapsed = isActivityCollapsed
@@ -135,58 +129,25 @@ struct ExpandedPanelView: View {
         hoveredSession ?? effectiveSession
     }
 
-    /// The Claude usage for the account being looked at, else the most recently active one.
     private var claudeUsageService: ClaudeUsageService {
-        ClaudeUsageServices.shared.service(forSession: usageContextSession) ?? usageService
+        ClaudeUsageServices.shared.current
     }
 
-    /// The Codex usage for the account being looked at, else the most recently active one.
-    private var activeCodexUsage: CodexUsageService {
-        let accounts = CodexAccountStore.shared
-        guard let account = accounts.account(forSession: usageContextSession), !account.isDefault else {
-            return codexUsageService
-        }
-        return accounts.service(for: account)
-    }
-
-    private var codexAccountUsages: [UsageDetailView.CodexAccountUsage] {
-        let accounts = CodexAccountStore.shared
-        return accounts.accounts.map { account in
-            UsageDetailView.CodexAccountUsage(
-                id: account.id,
-                name: account.name,
-                color: account.color.color,
-                usage: account.isDefault ? codexUsageService : accounts.service(for: account)
-            )
-        }
-    }
-
-    private var visibleCodexAccounts: [UsageDetailView.CodexAccountUsage] {
-        let activeId = CodexAccountStore.shared.account(forSession: usageContextSession)?.id
-        return CodexAccountBars.visible(codexAccountUsages, activeId: activeId)
-    }
-
-    private var claudeAccountUsages: [UsageDetailView.ClaudeAccountUsage] {
+    private var claudeAccountCosts: [UsageDetailView.ClaudeAccountCost] {
         let accounts = ClaudeAccountStore.shared
         return accounts.accounts.filter(\.isMochiEnabled).map { account in
-            let usageAccount = accounts.usageAccount(for: account)
-            return UsageDetailView.ClaudeAccountUsage(
+            UsageDetailView.ClaudeAccountCost(
                 id: account.id,
                 name: account.name,
                 color: account.color.color,
-                usage: usageAccount == .default ? usageService : ClaudeUsageServices.shared.service(for: usageAccount),
                 cost: ClaudeCostStores.shared.store(for: account)
             )
         }
     }
 
-    private var claudeUsageAccountName: String? {
-        ClaudeUsageServices.shared.accountName(forSession: usageContextSession)
-    }
-
-    private var usageDetailDefaultProvider: AgentProvider {
-        Self.usageDetailDefaultProvider(
-            requestedProvider: usageDetailProvider,
+    private var usageDetailDefaultTab: UsageDetailView.UsageTab {
+        Self.usageDetailDefaultTab(
+            requestedTab: usageDetailTab,
             contextSession: usageContextSession,
             lastUsedProvider: AppSettings.lastUsedAgentProvider
         )
@@ -194,15 +155,15 @@ struct ExpandedPanelView: View {
 
     /// Counted like the usage page does: accounts running mochi, else the default store.
     private var hasClaudeCostData: Bool {
-        let accounts = claudeAccountUsages
+        let accounts = claudeAccountCosts
         return accounts.isEmpty
             ? !CostHistoryStore.shared.buckets.isEmpty
             : accounts.contains { $0.cost?.buckets.isEmpty == false }
     }
 
     private var hasUsageDetailData: Bool {
-        usageService.hasUsageData || claudeUsageService.hasUsageData
-            || codexUsageService.hasUsageData || CodexAccountStore.shared.hasUsageData || antigravityUsage.hasData
+        claudeUsageService.hasUsageData
+            || codexUsageService.hasUsageData || antigravityUsage.hasData || !t3Usage.pools.isEmpty
             || hasClaudeCostData || !CostHistoryStore.sharedCodex.buckets.isEmpty
             || !CostHistoryStore.sharedGemini.buckets.isEmpty
     }
@@ -301,17 +262,13 @@ struct ExpandedPanelView: View {
                 .allowsHitTesting(false)
 
             UsageDetailView(
-                claudeUsage: usageService,
+                claudeUsage: claudeUsageService,
                 codexUsage: codexUsageService,
                 costStore: CostHistoryStore.shared,
                 codexCostStore: CostHistoryStore.sharedCodex,
                 geminiCostStore: CostHistoryStore.sharedGemini,
-                defaultProvider: usageDetailDefaultProvider,
-                claudeAccounts: claudeAccountUsages,
-                // Opens on the account whose ring or usage bar led here.
-                initialClaudeAccountId: usageDetailClaudeAccountId
-                    ?? ClaudeUsageServices.shared.account(forSession: usageContextSession)?.id,
-                codexAccounts: codexAccountUsages
+                defaultTab: usageDetailDefaultTab,
+                claudeAccounts: claudeAccountCosts
             )
             .padding(.horizontal, 12)
             .padding(.top, 8)
@@ -323,7 +280,7 @@ struct ExpandedPanelView: View {
 
     private func hasUnlimitedUsage(provider: AgentProvider) -> Bool {
         switch provider {
-        case .codex: activeCodexUsage.hasUnlimitedCredits
+        case .codex: codexUsageService.hasUnlimitedCredits
         case .claude, .gemini: false
         }
     }
@@ -351,7 +308,6 @@ struct ExpandedPanelView: View {
             ),
             recoveryAction: service.recoveryAction,
             labelOverride: String(localized: "Claude Code"),
-            accountName: claudeUsageAccountName,
             period: period
         )
     }
@@ -360,25 +316,24 @@ struct ExpandedPanelView: View {
     private var pinnedChatGPTUsageState: SharedUsageBarState {
         let period = Self.effectiveMainUsagePeriod(
             for: mainUsageBarPeriod,
-            sessionUsage: activeCodexUsage.currentUsage,
-            weeklyUsage: activeCodexUsage.currentWeeklyUsage
+            sessionUsage: codexUsageService.currentUsage,
+            weeklyUsage: codexUsageService.currentWeeklyUsage
         )
         return SharedUsageBarState(
             provider: .codex,
             usage: Self.mainUsage(
                 for: period,
-                sessionUsage: activeCodexUsage.currentUsage,
-                weeklyUsage: activeCodexUsage.currentWeeklyUsage
+                sessionUsage: codexUsageService.currentUsage,
+                weeklyUsage: codexUsageService.currentWeeklyUsage
             ),
             isUsingExtraUsage: false,
             isLoading: false,
             error: nil,
-            statusMessage: activeCodexUsage.hasUnlimitedCredits && activeCodexUsage.displayUsage == nil
+            statusMessage: codexUsageService.hasUnlimitedCredits && codexUsageService.displayUsage == nil
                 ? String(localized: "No spending cap") : nil,
-            isStale: activeCodexUsage.isUsageStale,
+            isStale: codexUsageService.isUsageStale,
             recoveryAction: .none,
             labelOverride: String(localized: "ChatGPT"),
-            accountName: CodexAccountStore.shared.accountName(forSession: usageContextSession),
             period: period
         )
     }
@@ -429,13 +384,13 @@ struct ExpandedPanelView: View {
                 recoveryAction: state.recoveryAction,
                 label: state.label,
                 resetLabelPrefix: sharedUsageResetLabelPrefix,
-                compact: !shouldShowSessionPicker && panelMode == .islandOnly,
+                compact: usesCompactUsageBars,
                 isEnabled: Self.sharedUsageBarIsEnabled(provider: state.provider, appUsageEnabled: claudeUsageService.isUsageEnabled),
                 onConnect: state.provider == .claude ? {
                     ClaudeUsageServices.shared.connectAndStartPolling()
                 } : nil,
                 onRetry: state.provider == .claude ? { claudeUsageService.retryNow() } : nil,
-                onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: state.provider) } : nil,
+                onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: .provider(state.provider)) } : nil,
                 tint: state.provider.accentColor,
                 logo: state.provider == .codex ? .codex : (state.provider == .gemini ? .gemini : .claude),
                 isCrowded: isCrowded
@@ -444,10 +399,14 @@ struct ExpandedPanelView: View {
         }
     }
 
-    private func openUsageDetail(for provider: AgentProvider) {
+    private var usesCompactUsageBars: Bool {
+        !shouldShowSessionPicker && panelMode == .islandOnly
+    }
+
+    private func openUsageDetail(for tab: UsageDetailView.UsageTab) {
         withAnimation(MochiMotion.panel) {
             isActivityCollapsed = false
-            usageDetailProvider = provider
+            usageDetailTab = tab
             showingUsageDetail = true
         }
     }
@@ -457,12 +416,12 @@ struct ExpandedPanelView: View {
         return String(localized: "Reply directly in the Codex app or CLI")
     }
 
-    static func usageDetailDefaultProvider(
-        requestedProvider: AgentProvider?,
+    static func usageDetailDefaultTab(
+        requestedTab: UsageDetailView.UsageTab?,
         contextSession: SessionData?,
         lastUsedProvider: AgentProvider
-    ) -> AgentProvider {
-        requestedProvider ?? contextSession?.provider ?? lastUsedProvider
+    ) -> UsageDetailView.UsageTab {
+        requestedTab ?? .provider(contextSession?.provider ?? lastUsedProvider)
     }
 
     private var activitySection: some View {
@@ -608,64 +567,71 @@ struct ExpandedPanelView: View {
         }
     }
 
-    /// Usage for each connected agent side by side, with a bar for each Codex account.
-    private var connectedUsageBars: some View {
+    /// Every provider with a place on Home: Mochi's own, then the ones only T3 Code knows.
+    private var homeUsageTabs: [UsageDetailView.UsageTab] {
         let showsCodex = ProviderVisibility.isShown(.codex)
         let showsClaude = ProviderVisibility.isShown(.claude) || !showsCodex
-        let showsGemini = antigravityUsage.hasData || sessionStore.localSessions.contains { $0.provider == .gemini }
-        let codexAccounts = showsCodex && CodexAccountStore.shared.showsAccountNames ? visibleCodexAccounts : []
-        let count = (showsClaude ? 1 : 0) + (showsCodex ? max(codexAccounts.count, 1) : 0) + (showsGemini ? 1 : 0)
-        let isCrowded = count > 3
+        let showsGemini = antigravityUsage.hasData || t3Usage.pool(for: .gemini) != nil
+            || sessionStore.localSessions.contains { $0.provider == .gemini }
+        let providers: [(AgentProvider, Bool)] = [(.claude, showsClaude), (.codex, showsCodex), (.gemini, showsGemini)]
+        return providers.filter(\.1).map { .provider($0.0) }
+            + t3Usage.visibleOtherPools.map { .pool(driver: $0.driver) }
+    }
+
+    /// Usage for each provider side by side, one bar each however many accounts it has.
+    private var connectedUsageBars: some View {
+        let bars = HomeUsageBars.split(homeUsageTabs, inUse: usageContextSession.map { .provider($0.provider) })
+        let isCrowded = bars.shown.count > 3 || !bars.hidden.isEmpty
         return HStack(alignment: .top, spacing: isCrowded ? 12 : 14) {
-            if showsClaude {
-                usageBar(for: pinnedClaudeUsageState, isCrowded: isCrowded)
-            }
-            if showsCodex {
-                if codexAccounts.isEmpty {
-                    usageBar(for: pinnedChatGPTUsageState, isCrowded: isCrowded)
-                } else {
-                    ForEach(codexAccounts, id: \.id) { codexAccountBar($0, isCrowded: isCrowded) }
+            ForEach(bars.shown, id: \.self) { homeUsageBar(for: $0, isCrowded: isCrowded) }
+            if let next = bars.hidden.first {
+                Button { openUsageDetail(for: next) } label: {
+                    Text("+\(bars.hidden.count) more")
+                        .panelFont(.footnote, weight: .medium)
+                        .foregroundColor(TerminalColors.secondaryText)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(MochiFill.secondary))
+                        .contentShape(Capsule())
                 }
-            }
-            if showsGemini {
-                usageBar(for: pinnedGeminiUsageState, isCrowded: isCrowded)
+                .buttonStyle(.plain)
+                .padding(.top, 5)
             }
         }
     }
 
-    /// The same bar as every other agent, in the account's own color. Its name shows on hover.
-    private func codexAccountBar(_ account: UsageDetailView.CodexAccountUsage, isCrowded: Bool) -> some View {
-        let service = account.usage
-        let period = Self.effectiveMainUsagePeriod(
-            for: mainUsageBarPeriod,
-            sessionUsage: service.currentUsage,
-            weeklyUsage: service.currentWeeklyUsage
+    @ViewBuilder
+    private func homeUsageBar(for tab: UsageDetailView.UsageTab, isCrowded: Bool) -> some View {
+        switch tab {
+        case .provider(let provider):
+            if let pool = t3Usage.pool(for: provider) {
+                pooledUsageBar(pool, tab: tab, isCrowded: isCrowded)
+            } else {
+                switch provider {
+                case .claude: usageBar(for: pinnedClaudeUsageState, isCrowded: isCrowded)
+                case .codex: usageBar(for: pinnedChatGPTUsageState, isCrowded: isCrowded)
+                case .gemini: usageBar(for: pinnedGeminiUsageState, isCrowded: isCrowded)
+                }
+            }
+        case .pool(let driver):
+            if let pool = t3Usage.visibleOtherPools.first(where: { $0.driver == driver }) {
+                pooledUsageBar(pool, tab: tab, isCrowded: isCrowded)
+            }
+        case .all:
+            EmptyView()
+        }
+    }
+
+    private func pooledUsageBar(_ pool: UsagePool, tab: UsageDetailView.UsageTab, isCrowded: Bool) -> some View {
+        PooledUsageBarView(
+            pool: pool,
+            period: mainUsageBarPeriod,
+            compact: usesCompactUsageBars,
+            isCrowded: isCrowded,
+            onOpenDetail: { openUsageDetail(for: tab) }
         )
-        let usage = Self.mainUsage(
-            for: period,
-            sessionUsage: service.currentUsage,
-            weeklyUsage: service.currentWeeklyUsage
-        )
-        let resetTime = usage?.formattedResetTime
-        return UsageBarView(
-            usage: usage,
-            hasUnlimitedCredits: service.hasUnlimitedCredits,
-            unlimitedLabel: isCrowded ? "∞" : String(localized: "No spending cap"),
-            isLoading: false,
-            error: nil,
-            statusMessage: nil,
-            isStale: service.isUsageStale,
-            recoveryAction: .none,
-            label: account.name,
-            isEnabled: true,
-            onOpenDetail: hasUsageDetailData ? { openUsageDetail(for: .codex) } : nil,
-            tint: account.color,
-            logo: .codex,
-            isCrowded: isCrowded
-        )
-        .help(resetTime.map { String(localized: "\(account.name) resets in \($0)") } ?? account.name)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(account.name)
     }
 
     private var forestSpacer: some View {

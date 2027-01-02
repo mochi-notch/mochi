@@ -253,6 +253,30 @@ final class NotchContentViewTests: XCTestCase {
         )
     }
 
+    func testCollapsedRingShowsTheAverageAcrossT3Accounts() {
+        let pool = UsagePool(driver: "codex", accounts: [10, 50].enumerated().map { index, used in
+            T3UsageAccount(
+                id: "\(index)", driver: "codex", name: "Account \(index)", plan: nil, checkedAt: nil,
+                windows: [.init(id: "primary", kind: "session", label: "Session", quota: QuotaPeriod(utilization: used, resetDate: nil))]
+            )
+        })
+
+        func content(isUsageEnabled: Bool) -> NotchContentView.CollapsedRingContent? {
+            NotchContentView.collapsedRingContent(
+                isUsageEnabled: isUsageEnabled,
+                provider: .codex,
+                claudeUsage: nil,
+                codexSessionUsage: QuotaPeriod(utilization: 10, resetDate: nil),
+                codexWeeklyUsage: nil,
+                codexHasUnlimitedCredits: false,
+                pool: pool
+            )
+        }
+
+        XCTAssertEqual(content(isUsageEnabled: true), .percentage(30))
+        XCTAssertNil(content(isUsageEnabled: false))
+    }
+
     func testGrassIslandRendersOnlyForExpandedActivityView() {
         XCTAssertTrue(
             NotchContentView.shouldRenderGrassIsland(

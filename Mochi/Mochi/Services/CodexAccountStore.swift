@@ -6,13 +6,12 @@ nonisolated struct CodexAccount: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let homeKeys: Set<String>
-    let authFile: URL
     let isDefault: Bool
     let color: ClaudeAccountColor
 }
 
-/// The Codex accounts on this Mac, each with its own usage limits. Sessions, config and hooks can be
-/// shared between homes (T3 Code's "shadow home"), so only `auth.json` tells accounts apart.
+/// The Codex accounts on this Mac, for naming sessions and finding their logs. Sessions, config and hooks
+/// can be shared between homes (T3 Code's "shadow home"), so only `auth.json` tells accounts apart.
 @MainActor @Observable
 final class CodexAccountStore {
     static let shared = CodexAccountStore()
@@ -23,28 +22,18 @@ final class CodexAccountStore {
     private let home: URL
     private let defaultHome: URL
     private let t3SettingsFile: URL
-    private let defaultService: CodexUsageService
-    private let makeService: @MainActor (URL) -> CodexUsageService
-    private var services: [String: CodexUsageService] = [:]
     private var sessionHomes: Set<String> = []
     private var unknownT3Instances: Set<String> = []
     private var homesByT3Instance: [String: URL] = [:]
-    private var isPolling = false
 
     init(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         defaultHome: URL = CodexUsageAPI.authFileURL().deletingLastPathComponent(),
-        t3SettingsFile: URL? = nil,
-        defaultService: CodexUsageService = .shared,
-        makeService: @escaping @MainActor (URL) -> CodexUsageService = {
-            CodexUsageService(dependencies: .live(authFile: $0))
-        }
+        t3SettingsFile: URL? = nil
     ) {
         self.home = home
         self.defaultHome = defaultHome
         self.t3SettingsFile = t3SettingsFile ?? home.appendingPathComponent(".t3/userdata/settings.json")
-        self.defaultService = defaultService
-        self.makeService = makeService
     }
 
     // The isolated-deinit back-deploy shim aborts on macOS 15; this deinit only releases stored properties.
@@ -58,19 +47,6 @@ final class CodexAccountStore {
         }
     }
 
-    var hasUsageData: Bool {
-        defaultService.hasUsageData || services.values.contains { $0.hasUsageData }
-    }
-
-    func service(for account: CodexAccount) -> CodexUsageService {
-        if account.isDefault { return defaultService }
-        if let service = services[account.id] { return service }
-        let service = makeService(account.authFile)
-        services[account.id] = service
-        if isPolling { service.startPolling() }
-        return service
-    }
-
     /// The account a Codex session runs under, else the most recently active one.
     func account(forSession session: SessionData?) -> CodexAccount? {
         if let session, session.provider == .codex, let codexHome = session.codexHome {
@@ -79,11 +55,7 @@ final class CodexAccountStore {
         return accounts.first { $0.id == mostRecentlyActiveAccountId } ?? accounts.first { $0.isDefault }
     }
 
-    func service(forSession session: SessionData?) -> CodexUsageService {
-        account(forSession: session).map(service(for:)) ?? defaultService
-    }
-
-    /// The name to show next to Codex usage, only when there's more than one account.
+    /// The name to show next to a Codex session, only when there's more than one account.
     func accountName(forSession session: SessionData?) -> String? {
         showsAccountNames ? account(forSession: session)?.name : nil
     }
@@ -102,26 +74,6 @@ final class CodexAccountStore {
     func home(forT3Instance id: String) -> String? {
         if homesByT3Instance[id] == nil, id != "codex", unknownT3Instances.insert(id).inserted { refreshAccounts() }
         return (homesByT3Instance[id] ?? (id == "codex" ? defaultHome : nil))?.path
-    }
-
-    func startPolling() {
-        isPolling = true
-        refreshAccounts()
-        defaultService.startPolling()
-        services.values.forEach { $0.startPolling() }
-    }
-
-    func stopPolling() {
-        isPolling = false
-        defaultService.stopPolling()
-        services.values.forEach { $0.stopPolling() }
-    }
-
-    /// Each service keeps to its own minimum refresh interval.
-    func refreshUsage() async {
-        let others = Array(services.values)
-        await defaultService.refreshFromAPI()
-        for service in others { await service.refreshFromAPI() }
     }
 
     func refreshAccounts() {
@@ -158,20 +110,11 @@ final class CodexAccountStore {
                 name: keys.compactMap { names[$0] }.first
                     ?? (isDefault ? Self.planName(plans[id]) : Self.folderName(for: first, isDefault: false)),
                 homeKeys: Set(keys),
-                authFile: first.appendingPathComponent("auth.json"),
                 isDefault: isDefault,
                 // Starts on blue: Codex's own tint, where Claude's first account is orange.
                 color: palette[(index + 1) % palette.count]
             )
         }
-
-        // The default login keeps the shared service even while it's signed out.
-        let wanted = Set(accounts.filter { !$0.isDefault }.map(\.id))
-        for (id, service) in services where !wanted.contains(id) {
-            service.stopPolling()
-            services[id] = nil
-        }
-        accounts.forEach { _ = service(for: $0) }
     }
 
     private func account(forHome codexHome: String) -> CodexAccount? {

@@ -6,80 +6,135 @@ import XCTest
 final class UsageDetailViewTests: XCTestCase {
 
 
-
-
-    func testResolvedProviderKeepsSelectionWhenItHasData() {
-        XCTAssertEqual(
-            UsageDetailView.resolvedProvider(selected: .claude, claudeHasData: true, codexHasData: true),
-            .claude
-        )
-        XCTAssertEqual(
-            UsageDetailView.resolvedProvider(selected: .codex, claudeHasData: true, codexHasData: true),
-            .codex
-        )
-        XCTAssertEqual(
-            UsageDetailView.resolvedProvider(selected: .codex, claudeHasData: false, codexHasData: true),
-            .codex
-        )
-    }
-
-    func testResolvedProviderReroutesDatalessClaudeToCodexWithData() {
-        XCTAssertEqual(
-            UsageDetailView.resolvedProvider(selected: .claude, claudeHasData: false, codexHasData: true),
-            .codex
-        )
-    }
-
-    func testResolvedProviderReroutesDatalessCodexToClaudeWithData() {
-        XCTAssertEqual(
-            UsageDetailView.resolvedProvider(selected: .codex, claudeHasData: true, codexHasData: false),
-            .claude
-        )
-    }
-
-    func testResolvedProviderKeepsSelectionWhenNoProviderHasData() {
-        XCTAssertEqual(
-            UsageDetailView.resolvedProvider(selected: .claude, claudeHasData: false, codexHasData: false),
-            .claude
-        )
-        XCTAssertEqual(
-            UsageDetailView.resolvedProvider(selected: .codex, claudeHasData: false, codexHasData: false),
-            .codex
-        )
-    }
-
-    // MARK: - Claude accounts
-
     private func usageView(
-        claude: ClaudeUsageService,
+        claude: ClaudeUsageService = ClaudeUsageService(),
         codex: CodexUsageService = CodexUsageService(),
         codexCostStore: CostHistoryStore = CostHistoryStore(provider: .codex) { _ in [:] },
         geminiCostStore: CostHistoryStore = CostHistoryStore(provider: .gemini) { _ in [:] },
-        defaultProvider: AgentProvider = .claude,
-        accounts: [UsageDetailView.ClaudeAccountUsage] = [],
-        initialAccountId: String? = nil
+        defaultTab: UsageDetailView.UsageTab = .provider(.claude),
+        accounts: [UsageDetailView.ClaudeAccountCost] = [],
+        t3Usage: T3UsageStore? = nil
     ) -> UsageDetailView {
         UsageDetailView(
             claudeUsage: claude, codexUsage: codex,
             costStore: CostHistoryStore { _ in [:] },
             codexCostStore: codexCostStore,
             geminiCostStore: geminiCostStore,
-            defaultProvider: defaultProvider,
+            defaultTab: defaultTab,
             claudeAccounts: accounts,
-            initialClaudeAccountId: initialAccountId
+            t3Usage: t3Usage ?? t3Store(json: "")
         )
     }
 
-    private func account(_ name: String, sessionPercent: Double?, cost: CostHistoryStore? = nil) -> UsageDetailView.ClaudeAccountUsage {
+    private func withUsage(_ percent: Double) -> ClaudeUsageService {
         let usage = ClaudeUsageService()
-        usage.currentUsage = sessionPercent.map { QuotaPeriod(utilization: $0, resetDate: nil) }
-        return UsageDetailView.ClaudeAccountUsage(id: name, name: name, color: .orange, usage: usage, cost: cost)
+        usage.currentUsage = QuotaPeriod(utilization: percent, resetDate: nil)
+        return usage
+    }
+
+    // MARK: - Tabs
+
+    func testOpensOnTheAskedForProviderWhenItHasData() {
+        let codex = CodexUsageService()
+        codex.currentUsage = QuotaPeriod(utilization: 5, resetDate: nil)
+        let view = usageView(claude: withUsage(5), codex: codex, defaultTab: .provider(.codex))
+
+        XCTAssertEqual(view.tabs, [.provider(.claude), .provider(.codex)])
+        XCTAssertEqual(view.resolvedTab, .provider(.codex))
+    }
+
+    func testOpensOnAProviderWithDataWhenTheAskedForOneHasNone() {
+        XCTAssertEqual(
+            usageView(claude: withUsage(5), defaultTab: .provider(.codex)).resolvedTab, .provider(.claude))
+        XCTAssertEqual(
+            usageView(claude: withUsage(5), defaultTab: .pool(driver: "gone")).resolvedTab, .provider(.claude))
+    }
+
+    func testKeepsTheAskedForProviderWhenNothingHasData() {
+        XCTAssertEqual(usageView(defaultTab: .provider(.codex)).resolvedTab, .provider(.codex))
+    }
+
+    // MARK: - T3 Code accounts
+
+    private func t3Store(json: String, mochiReads: Bool = true) -> T3UsageStore {
+        let suite = "UsageDetailViewTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return T3UsageStore(
+            defaults: defaults,
+            hasLauncher: { true },
+            read: { Data(json.utf8) },
+            hasOwnReading: { _ in mochiReads })
+    }
+
+    private func t3Store(accounts: [(id: String, driver: String, name: String)], mochiReads: Bool = true) async -> T3UsageStore {
+        let entries = accounts.map {
+            #"{"id":"\#($0.id)","driver":"\#($0.driver)","displayName":"\#($0.name)","limits":{"windows":"#
+                + #"[{"id":"primary","kind":"session","label":"Session","usedPercent":20}]}}"#
+        }
+        let store = t3Store(json: #"{"accounts":[\#(entries.joined(separator: ","))]}"#, mochiReads: mochiReads)
+        await store.refreshNow()
+        return store
+    }
+
+    func testSeveralAccountsShowT3sLimitsInsteadOfMochis() async {
+        let store = await t3Store(accounts: [("1", "codex", "Codex"), ("2", "codex", "Codex Business")])
+        let view = usageView(defaultTab: .provider(.codex), t3Usage: store)
+
+        XCTAssertEqual(view.tabs, [.provider(.codex)])
+        XCTAssertEqual(view.resolvedPool?.accounts.map(\.name), ["Codex", "Codex Business"])
+    }
+
+    func testOneAccountKeepsMochisOwnLimitsWhenThereAreSome() async {
+        let accounts = [(id: "1", driver: "claudeAgent", name: "Claude")]
+        let own = usageView(claude: withUsage(12), t3Usage: await t3Store(accounts: accounts))
+        XCTAssertNil(own.resolvedPool)
+        XCTAssertEqual(own.periods.first?.percentUsed, 12)
+
+        let borrowed = usageView(t3Usage: await t3Store(accounts: accounts, mochiReads: false))
+        XCTAssertEqual(borrowed.resolvedPool?.driver, "claudeAgent")
+    }
+
+    func testProvidersOnlyT3KnowsGetTheirOwnTabs() async {
+        let store = await t3Store(accounts: [("1", "cursor", "Grok Build"), ("2", "opencode", "OpenCode")])
+        let view = usageView(claude: withUsage(5), defaultTab: .pool(driver: "cursor"), t3Usage: store)
+
+        XCTAssertEqual(view.tabs, [.provider(.claude), .pool(driver: "cursor"), .pool(driver: "opencode")])
+        XCTAssertEqual(view.resolvedPool?.driver, "cursor")
+        XCTAssertEqual(view.tabTitle(.pool(driver: "cursor")), "Grok Build")
+    }
+
+    func testAProviderHiddenFromHomeHasATabOnlyWhileItIsOpened() async {
+        let store = await t3Store(accounts: [("1", "cursor", "Grok Build")])
+        store.setHidden(true, driver: "cursor")
+
+        XCTAssertEqual(usageView(claude: withUsage(5), t3Usage: store).tabs, [.provider(.claude)])
+        XCTAssertEqual(
+            usageView(claude: withUsage(5), defaultTab: .pool(driver: "cursor"), t3Usage: store).tabs,
+            [.provider(.claude), .pool(driver: "cursor")])
+    }
+
+    func testLimitDetailNamesTheOnlyAccountThatHasIt() {
+        func account(_ name: String, _ kinds: [String]) -> T3UsageAccount {
+            T3UsageAccount(
+                id: name, driver: "codex", name: name, plan: nil, checkedAt: nil,
+                windows: kinds.map { .init(id: $0, kind: $0, label: $0, quota: QuotaPeriod(utilization: 50, resetDate: nil)) })
+        }
+        let pool = UsagePool(driver: "codex", accounts: [account("Codex", ["session"]), account("Codex Business", ["session", "monthly"])])
+        let limits = pool.limits()
+
+        XCTAssertNil(PooledLimitsView.detail(for: limits[0], in: pool))
+        XCTAssertEqual(PooledLimitsView.detail(for: limits[1], in: pool), String(localized: "\("Codex Business") only"))
+    }
+
+    // MARK: - Claude accounts
+
+    private func account(_ name: String, cost: CostHistoryStore? = nil) -> UsageDetailView.ClaudeAccountCost {
+        UsageDetailView.ClaudeAccountCost(id: name, name: name, color: .orange, cost: cost)
     }
 
     private static let workSpendNanos = 2_000_000_000
     private static let personalSpendNanos = 5_000_000_000
-    private static let workSpendUSD = 2.0
-    private static let personalSpendUSD = 5.0
     private static let bothAccountsSpendUSD = 7.0
 
     /// A cost history that spent `nanos` today.
@@ -92,53 +147,25 @@ final class UsageDetailViewTests: XCTestCase {
         return store
     }
 
-    private func workAndPersonalWithSpend(initialAccountId: String?) async -> UsageDetailView {
+    private func workAndPersonalWithSpend() async -> UsageDetailView {
         usageView(
             claude: ClaudeUsageService(),
             accounts: [
-                account("Work", sessionPercent: 3, cost: await costStore(spendingTodayNanos: Self.workSpendNanos)),
-                account("Personal", sessionPercent: 50, cost: await costStore(spendingTodayNanos: Self.personalSpendNanos)),
-            ],
-            initialAccountId: initialAccountId
+                account("Work", cost: await costStore(spendingTodayNanos: Self.workSpendNanos)),
+                account("Personal", cost: await costStore(spendingTodayNanos: Self.personalSpendNanos)),
+            ]
         )
     }
 
-    func testClaudeChartShowsThePickedAccountsSpend() async throws {
-        let view = await workAndPersonalWithSpend(initialAccountId: "Personal")
+    func testClaudeChartAddsUpEveryAccountsSpendByModel() async throws {
+        let view = await workAndPersonalWithSpend()
 
-        XCTAssertEqual(try XCTUnwrap(view.claudeCostReport).windowCostUSD, Self.personalSpendUSD, accuracy: 1e-9)
-    }
-
-    func testAllAccountsChartAddsUpEveryAccountsSpend() async throws {
-        let view = await workAndPersonalWithSpend(initialAccountId: UsageDetailView.allClaudeAccountsId)
-
+        XCTAssertEqual(try XCTUnwrap(view.claudeCostReport?.entries.last).segments.map(\.models), [["claude-opus-4"]])
         XCTAssertEqual(try XCTUnwrap(view.claudeCostReport).windowCostUSD, Self.bothAccountsSpendUSD, accuracy: 1e-9)
     }
 
-    func testAllAccountsChartStacksOneSegmentPerAccount() async throws {
-        let view = await workAndPersonalWithSpend(initialAccountId: UsageDetailView.allClaudeAccountsId)
-
-        XCTAssertEqual(try XCTUnwrap(view.claudeCostReport?.entries.last).segments.map(\.models), [["Work"], ["Personal"]])
-    }
-
-    func testAllAccountsIsIgnoredWithOneAccount() async {
-        let view = usageView(
-            claude: ClaudeUsageService(),
-            accounts: [account("Work", sessionPercent: 3, cost: await costStore(spendingTodayNanos: Self.workSpendNanos))],
-            initialAccountId: UsageDetailView.allClaudeAccountsId
-        )
-
-        XCTAssertFalse(view.isShowingAllClaudeAccounts)
-    }
-
-    func testOneAccountsChartShowsItsOwnSpendOnly() async throws {
-        let view = await workAndPersonalWithSpend(initialAccountId: "Work")
-
-        XCTAssertEqual(try XCTUnwrap(view.claudeCostReport).windowCostUSD, Self.workSpendUSD, accuracy: 1e-9)
-    }
-
     func testAllTabCanExpandClaudeWithTwoAccountsWithSpend() async {
-        let view = await workAndPersonalWithSpend(initialAccountId: nil)
+        let view = await workAndPersonalWithSpend()
 
         XCTAssertTrue(view.canExpandClaudeAccounts)
     }
@@ -147,8 +174,8 @@ final class UsageDetailViewTests: XCTestCase {
         let view = usageView(
             claude: ClaudeUsageService(),
             accounts: [
-                account("Work", sessionPercent: nil, cost: CostHistoryStore { _ in [:] }),
-                account("Personal", sessionPercent: nil, cost: await costStore(spendingTodayNanos: Self.personalSpendNanos)),
+                account("Work", cost: CostHistoryStore { _ in [:] }),
+                account("Personal", cost: await costStore(spendingTodayNanos: Self.personalSpendNanos)),
             ]
         )
 
@@ -156,27 +183,27 @@ final class UsageDetailViewTests: XCTestCase {
     }
 
     func testAllTabExpandedClaudeListsEveryAccountWithSpendInOrder() async {
-        let view = await workAndPersonalWithSpend(initialAccountId: nil)
+        let view = await workAndPersonalWithSpend()
 
         XCTAssertEqual(view.claudeAccountsWithSpend.map(\.name), ["Work", "Personal"])
     }
 
     func testAllTabChartStacksOneClaudeSegmentWhileCollapsed() async throws {
-        let view = await workAndPersonalWithSpend(initialAccountId: nil)
+        let view = await workAndPersonalWithSpend()
 
         let today = try XCTUnwrap(view.allTabCostReport(splittingClaudeAccounts: false)?.entries.last)
         XCTAssertEqual(today.segments.map(\.models), [[CostProvider.claude.rawValue]])
     }
 
     func testAllTabChartStacksOneSegmentPerClaudeAccountWhileExpanded() async throws {
-        let view = await workAndPersonalWithSpend(initialAccountId: nil)
+        let view = await workAndPersonalWithSpend()
 
         let today = try XCTUnwrap(view.allTabCostReport(splittingClaudeAccounts: true)?.entries.last)
         XCTAssertEqual(today.segments.map(\.models), [["Work"], ["Personal"]])
     }
 
     func testAllTabChartKeepsTheSameTotalWhileExpanded() async throws {
-        let view = await workAndPersonalWithSpend(initialAccountId: nil)
+        let view = await workAndPersonalWithSpend()
 
         let report = try XCTUnwrap(view.allTabCostReport(splittingClaudeAccounts: true))
         XCTAssertEqual(report.windowCostUSD, Self.bothAccountsSpendUSD, accuracy: 1e-9)
@@ -186,9 +213,9 @@ final class UsageDetailViewTests: XCTestCase {
         let view = usageView(
             claude: ClaudeUsageService(),
             accounts: [
-                account("Work", sessionPercent: nil, cost: CostHistoryStore { _ in [:] }),
-                account("Personal", sessionPercent: nil, cost: await costStore(spendingTodayNanos: Self.personalSpendNanos)),
-                account("Side", sessionPercent: nil, cost: nil),
+                account("Work", cost: CostHistoryStore { _ in [:] }),
+                account("Personal", cost: await costStore(spendingTodayNanos: Self.personalSpendNanos)),
+                account("Side", cost: nil),
             ]
         )
 
@@ -199,62 +226,20 @@ final class UsageDetailViewTests: XCTestCase {
         let view = usageView(
             claude: ClaudeUsageService(),
             accounts: [
-                account("Work", sessionPercent: nil, cost: CostHistoryStore { _ in [:] }),
-                account("Personal", sessionPercent: nil, cost: await costStore(spendingTodayNanos: Self.personalSpendNanos)),
+                account("Work", cost: CostHistoryStore { _ in [:] }),
+                account("Personal", cost: await costStore(spendingTodayNanos: Self.personalSpendNanos)),
             ]
         )
 
         XCTAssertTrue(view.claudeHasData)
     }
 
-    func testClaudeTabStartsOnTheGivenAccount() {
-        let view = usageView(
-            claude: ClaudeUsageService(),
-            accounts: [account("Work", sessionPercent: 3), account("Personal", sessionPercent: 50)],
-            initialAccountId: "Personal"
-        )
-
-        XCTAssertEqual(view.periods.first?.percentUsed, 50)
-    }
-
-    func testClaudeTabWithoutAStartingAccountShowsTheAccountThePickerHighlights() {
-        let claude = ClaudeUsageService()
-        claude.currentUsage = QuotaPeriod(utilization: 12, resetDate: nil)
-        let view = usageView(claude: claude, accounts: [account("Work", sessionPercent: 3), account("Personal", sessionPercent: 50)])
-
-        XCTAssertEqual(view.periods.first?.percentUsed, 3)
-    }
-
     func testClaudeTabWithoutAccountsShowsTheGivenService() {
         let claude = ClaudeUsageService()
         claude.currentUsage = QuotaPeriod(utilization: 12, resetDate: nil)
-        let view = usageView(claude: claude, accounts: [])
+        let view = usageView(claude: claude)
 
         XCTAssertEqual(view.periods.first?.percentUsed, 12)
-    }
-
-    func testAccountPickerShowsWithTwoClaudeAccounts() {
-        let view = usageView(
-            claude: ClaudeUsageService(),
-            accounts: [account("Work", sessionPercent: 3), account("Personal", sessionPercent: 50)]
-        )
-
-        XCTAssertTrue(view.showsClaudeAccountPicker)
-    }
-
-    func testAccountPickerIsHiddenWithOneClaudeAccount() {
-        let view = usageView(claude: ClaudeUsageService(), accounts: [account("Work", sessionPercent: 3)])
-
-        XCTAssertFalse(view.showsClaudeAccountPicker)
-    }
-
-    func testClaudeHasDataWhenOnlyAnotherAccountHasUsage() {
-        let view = usageView(
-            claude: ClaudeUsageService(),
-            accounts: [account("Work", sessionPercent: nil), account("Personal", sessionPercent: 50)]
-        )
-
-        XCTAssertTrue(view.claudeHasData)
     }
 
     // MARK: - Quota rows
@@ -322,7 +307,7 @@ final class UsageDetailViewTests: XCTestCase {
             costStore: CostHistoryStore { _ in [:] },
             codexCostStore: CostHistoryStore(provider: .codex) { _ in [:] },
             geminiCostStore: CostHistoryStore(provider: .gemini) { _ in [:] },
-            defaultProvider: .claude)
+            defaultTab: .provider(.claude), t3Usage: t3Store(json: ""))
         XCTAssertEqual(view.reservedQuotaRows, 1)
         codex.currentExtraCreditsUSD = 12
         XCTAssertEqual(view.reservedQuotaRows, 2)
@@ -341,14 +326,14 @@ final class UsageDetailViewTests: XCTestCase {
 
     func testGeminiTabShowsCostsOnceThereAreSome() async {
         let gemini = await costStore(provider: .gemini, spendingTodayNanos: 3_000_000_000, model: "gemini-4-helium")
-        let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultProvider: .gemini)
+        let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultTab: .provider(.gemini))
 
         XCTAssertTrue(view.showsGeminiCosts)
         XCTAssertTrue(view.geminiHasData)
     }
 
     func testGeminiTabKeepsTheQuotaChartWithoutCosts() {
-        let view = usageView(claude: ClaudeUsageService(), defaultProvider: .gemini)
+        let view = usageView(claude: ClaudeUsageService(), defaultTab: .provider(.gemini))
 
         XCTAssertFalse(view.showsGeminiCosts)
     }
@@ -360,7 +345,7 @@ final class UsageDetailViewTests: XCTestCase {
             [tomorrow: ["gemini-helium": ModelTokenTotals(input: 10, requestCount: 1)]]
         }
         await gemini.refresh()
-        let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultProvider: .gemini)
+        let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultTab: .provider(.gemini))
 
         XCTAssertFalse(view.showsGeminiCosts)
 
@@ -368,14 +353,14 @@ final class UsageDetailViewTests: XCTestCase {
         let codex = CostHistoryStore(provider: .codex) { _ in [:] }
         let both = UsageDetailView(
             claudeUsage: ClaudeUsageService(), codexUsage: CodexUsageService(), costStore: claude,
-            codexCostStore: codex, geminiCostStore: gemini, defaultProvider: .claude)
+            codexCostStore: codex, geminiCostStore: gemini, defaultTab: .provider(.claude), t3Usage: t3Store(json: ""))
         XCTAssertFalse(both.tabs.contains(.all))
     }
 
     func testGeminiHasATabWithCostsButNoQuota() async {
         XCTAssertFalse(AntigravityUsageService.shared.hasData)
         let gemini = await costStore(provider: .gemini, spendingTodayNanos: 3_000_000_000, model: "gemini-4-helium")
-        let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultProvider: .claude)
+        let view = usageView(claude: ClaudeUsageService(), geminiCostStore: gemini, defaultTab: .provider(.claude))
 
         XCTAssertTrue(view.geminiHasData)
         XCTAssertEqual(view.tabs, [.provider(.gemini)])
@@ -391,7 +376,7 @@ final class UsageDetailViewTests: XCTestCase {
             costStore: claude,
             codexCostStore: codex,
             geminiCostStore: gemini,
-            defaultProvider: .claude
+            defaultTab: .provider(.claude), t3Usage: t3Store(json: "")
         )
 
         XCTAssertEqual(view.tabs, [.provider(.claude), .provider(.codex), .provider(.gemini), .all])
@@ -414,7 +399,7 @@ final class UsageDetailViewTests: XCTestCase {
                 costStore: CostHistoryStore { _ in [:] },
                 codexCostStore: CostHistoryStore(provider: .codex) { _ in [:] },
                 geminiCostStore: CostHistoryStore(provider: .gemini) { _ in [:] },
-                defaultProvider: .codex)
+                defaultTab: .provider(.codex), t3Usage: t3Store(json: ""))
         }
         let codex = CodexUsageService()
         XCTAssertFalse(view(codex).showsQuotaSection)

@@ -144,12 +144,14 @@ final class NotchPanelManager {
                   AppSettings.notchLeftContent == .ring || AppSettings.notchRightContent == .ring else {
                 return false
             }
+            let provider = AppSettings.lastUsedAgentProvider
             return NotchContentView.collapsedRingPercentage(
                 isUsageEnabled: AppSettings.isUsageEnabled,
-                provider: AppSettings.lastUsedAgentProvider,
-                claudeUsage: (ClaudeUsageServices.shared.service(forSession: nil) ?? ClaudeUsageService.shared).currentUsage,
-                codexSessionUsage: CodexAccountStore.shared.service(forSession: nil).currentUsage,
-                codexWeeklyUsage: CodexAccountStore.shared.service(forSession: nil).currentWeeklyUsage
+                provider: provider,
+                claudeUsage: ClaudeUsageServices.shared.current.currentUsage,
+                codexSessionUsage: CodexUsageService.shared.currentUsage,
+                codexWeeklyUsage: CodexUsageService.shared.currentWeeklyUsage,
+                pool: T3UsageStore.shared.pool(for: provider)
             ) != nil
         },
         mouseLocationProvider: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },

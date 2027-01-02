@@ -27,9 +27,12 @@ extension NotchContentView {
         claudeUsage: QuotaPeriod?,
         codexSessionUsage: QuotaPeriod?,
         codexWeeklyUsage: QuotaPeriod?,
-        geminiUsage: QuotaPeriod? = nil
+        geminiUsage: QuotaPeriod? = nil,
+        pool: UsagePool? = nil
     ) -> Int? {
         guard isUsageEnabled else { return nil }
+        // T3's average across accounts, when there is one, stands for the provider.
+        if let limit = pool?.mainLimit(preferring: .session) { return limit.percentUsed }
         return collapsedRingUsage(
             provider: provider,
             claudeUsage: claudeUsage,
@@ -51,7 +54,8 @@ extension NotchContentView {
         codexSessionUsage: QuotaPeriod?,
         codexWeeklyUsage: QuotaPeriod?,
         codexHasUnlimitedCredits: Bool,
-        geminiUsage: QuotaPeriod? = nil
+        geminiUsage: QuotaPeriod? = nil,
+        pool: UsagePool? = nil
     ) -> CollapsedRingContent? {
         guard isUsageEnabled else { return nil }
         if let percentage = collapsedRingPercentage(
@@ -60,7 +64,8 @@ extension NotchContentView {
             claudeUsage: claudeUsage,
             codexSessionUsage: codexSessionUsage,
             codexWeeklyUsage: codexWeeklyUsage,
-            geminiUsage: geminiUsage
+            geminiUsage: geminiUsage,
+            pool: pool
         ) {
             return .percentage(percentage)
         }

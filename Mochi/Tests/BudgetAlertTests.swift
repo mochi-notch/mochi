@@ -143,22 +143,88 @@ final class BudgetAlertTests: XCTestCase {
         XCTAssertEqual(center.alert?.kind, .spend(budgetUSD: 10), "usage warnings are off; the budget still counts")
     }
 
+    // MARK: T3 pools
+
+    private func pool(
+        _ used: [(name: String, session: Double, weekly: Double)], driver: String = "codex", resetsIn: TimeInterval = 3600
+    ) -> UsagePool {
+        let reset = Date().addingTimeInterval(resetsIn)
+        return UsagePool(driver: driver, accounts: used.map { account in
+            T3UsageAccount(
+                id: "env:\(account.name)", driver: driver, name: account.name, plan: nil, checkedAt: nil,
+                windows: [
+                    .init(id: "primary", kind: "session", label: "Session", quota: QuotaPeriod(utilization: account.session, resetDate: reset)),
+                    .init(id: "secondary", kind: "weekly", label: "Weekly", quota: QuotaPeriod(utilization: account.weekly, resetDate: reset)),
+                ])
+        })
+    }
+
+    func testAPoolWarnsOnItsAverageOnceEvenWhenItsNextResetMoves() {
+        let first = BudgetAlert.poolAlerts(pool([("Codex", 75, 0), ("Codex Work", 90, 0)]), alreadyFired: [])
+        XCTAssertEqual(first.fired.map(\.alert.title), ["Codex 82%"])
+
+        let later = BudgetAlert.poolAlerts(
+            pool([("Codex", 76, 0), ("Codex Work", 90, 0)], resetsIn: 9000), alreadyFired: Set(first.fired.map(\.key)))
+        XCTAssertEqual(later.fired.count, 0)
+    }
+
+    func testAPoolCanWarnAgainOnlyAfterItsAverageFellWell() {
+        let key = BudgetAlert.poolKey(driver: "codex", limitId: "session", threshold: 80)
+        XCTAssertTrue(BudgetAlert.poolAlerts(pool([("Codex", 72, 0)]), alreadyFired: [key]).keep.contains(key))
+        XCTAssertFalse(BudgetAlert.poolAlerts(pool([("Codex", 69, 0)]), alreadyFired: [key]).keep.contains(key))
+    }
+
+    func testAnAccountRunningOutNamesTheOneWithRoom() {
+        let result = BudgetAlert.poolAlerts(pool([("Codex", 40, 10), ("Codex Work", 20, 100), ("Codex Old", 70, 0)]), alreadyFired: [])
+        XCTAssertEqual(result.fired.count, 1)
+        XCTAssertEqual(result.fired.first?.alert.title, "Codex Work is out")
+        XCTAssertEqual(result.fired.first?.alert.detail, "Codex has 60% left")
+        XCTAssertTrue(result.fired.first?.alert.isUrgent ?? false)
+        XCTAssertTrue(result.keep.contains(BudgetAlert.accountOutKey(accountId: "env:Codex Work")))
+    }
+
+    func testALoneAccountRunningOutIsOnlyTheUsualWarning() {
+        let result = BudgetAlert.poolAlerts(pool([("Codex", 100, 0)]), alreadyFired: [])
+        XCTAssertEqual(result.fired.map(\.alert.title), ["Codex 100%"])
+    }
+
+    func testAPoolOnlyWorriesItsOwnBuddies() throws {
+        let codex = try XCTUnwrap(BudgetAlert.poolAlerts(pool([("Codex", 85, 0)]), alreadyFired: []).fired.first?.alert)
+        XCTAssertTrue(codex.concerns(.codex))
+        XCTAssertFalse(codex.concerns(.claude))
+
+        let other = try XCTUnwrap(BudgetAlert.poolAlerts(pool([("Cursor", 85, 0)], driver: "cursor"), alreadyFired: []).fired.first?.alert)
+        XCTAssertFalse(AgentProvider.allCases.contains(where: other.concerns))
+    }
+
+    func testPoolsThatCannotBeReadKeepTheirKeys() {
+        let codexKey = BudgetAlert.poolKey(driver: "codex", limitId: "session", threshold: 80)
+        let outKey = BudgetAlert.accountOutKey(accountId: "env:Codex")
+        let keys: Set<String> = [codexKey, outKey, "spend|2026-12-09"]
+        XCTAssertEqual(BudgetAlert.unreadPoolKeys(keys, pools: []), [codexKey, outKey])
+        XCTAssertEqual(BudgetAlert.unreadPoolKeys(keys, pools: [pool([("Codex", 5, 0)])]), [])
+    }
+
     @MainActor
-    func testEachCodexAccountWarnsForItself() throws {
+    func testCenterRemembersPoolWarningsWhileT3IsClosed() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "BudgetAlertTests-\(UUID().uuidString)"))
+        let full = pool([("Codex", 85, 0), ("Codex Work", 85, 0)])
         let center = BudgetAlertCenter(defaults: defaults, displayDuration: .seconds(60))
-        let future = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
-        let full = QuotaPeriod(utilization: 85, resetsAt: future)
-        // The default account already warned for a window that resets at the same moment.
-        defaults.set(
-            [BudgetAlert.usageKey(provider: .codex, period: .fiveHour, threshold: 80, resetsAt: future)],
-            forKey: BudgetAlertCenter.firedKeysKey)
-        center.check(BudgetAlertCenter.Snapshot(
-            claudeFiveHour: nil, claudeWeekly: nil, codexFiveHour: full, codexWeekly: nil,
-            todaySpendUSD: 0, day: "2026-12-09", codexAccountName: "Personal",
-            otherCodexAccounts: [.init(id: "work", name: "Business", fiveHour: full, weekly: nil)]
-        ))
-        XCTAssertEqual(center.alert?.accountName, "Business")
-        XCTAssertEqual(center.alert?.title, "Business 85%")
+        center.check(.init(todaySpendUSD: 0, day: "2026-12-09", pools: [full]))
+        XCTAssertEqual(center.alert?.title, "Codex 85%")
+        center.check(.init(todaySpendUSD: 0, day: "2026-12-09"))
+
+        let fresh = BudgetAlertCenter(defaults: defaults, displayDuration: .seconds(60))
+        fresh.check(.init(todaySpendUSD: 0, day: "2026-12-09", pools: [full]))
+        XCTAssertFalse(fresh.isShowing)
+    }
+
+    @MainActor
+    func testPoolsRespectTheUsageSwitch() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "BudgetAlertTests-\(UUID().uuidString)"))
+        defaults.set(false, forKey: MochiPreferences.usageAlertsEnabledKey)
+        let center = BudgetAlertCenter(defaults: defaults, displayDuration: .seconds(60))
+        center.check(.init(todaySpendUSD: 0, day: "2026-12-09", pools: [pool([("Codex", 100, 0), ("Codex Work", 99, 0)])]))
+        XCTAssertFalse(center.isShowing)
     }
 }

@@ -505,23 +505,28 @@ struct ApprovalCountBadge: View {
     }
 }
 
-/// Left wing for a budget alert: a gauge in the provider's colour and "Claude 82%".
+/// Left wing for a budget alert: a gauge in the provider's colour and "Claude 82%" or "Codex Business is out".
 struct BudgetWingLabel: View {
     let alert: BudgetAlert?
 
     private var tint: Color {
         guard let alert else { return .white }
-        if case .spend = alert.kind { return MochiAccent.warning }
-        return alert.isUrgent ? MochiAccent.warning : (alert.provider?.accentColor ?? .white)
+        if alert.isUrgent { return MochiAccent.warning }
+        return switch alert.kind {
+        case .usage(let provider, _, _): provider.accentColor
+        case .pooled(let source, _, _), .accountOut(let source, _): UsagePool(driver: source.driver, accounts: []).tint
+        case .spend: MochiAccent.warning
+        }
     }
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: alert.map { if case .spend = $0.kind { "dollarsign.circle.fill" } else { "gauge.with.dots.needle.67percent" } } ?? "gauge")
                 .foregroundStyle(tint)
+            // Account names can be long, such as "Codex Business is out".
             Text(alert?.title ?? "")
                 .lineLimit(1)
-                .fixedSize()
+                .minimumScaleFactor(0.7)
                 .monospacedDigit()
         }
         .font(.system(size: PanelTextStyle.headline.rawValue, weight: .semibold))
@@ -531,7 +536,7 @@ struct BudgetWingLabel: View {
     }
 }
 
-/// Right wing for a budget alert: when the window resets, or today's spend against the budget.
+/// Right wing for a budget alert: when the window resets, which account still has room, or today's spend.
 struct BudgetWingDetail: View {
     let alert: BudgetAlert?
 

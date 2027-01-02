@@ -682,8 +682,8 @@ struct UsageSettingsPane: View {
 
     private var usageState: PanelUsageBadgeState {
         PanelUsageBadgeState.resolve(
-            isClaudeUsageConnected: ClaudeUsageServices.shared.isAnyAccountConnected,
-            hasCodexUsageData: CodexAccountStore.shared.hasUsageData
+            isClaudeUsageConnected: ClaudeUsageServices.shared.current.isConnected,
+            hasCodexUsageData: CodexUsageService.shared.hasUsageData
         )
     }
 
@@ -733,8 +733,8 @@ struct UsageSettingsPane: View {
 
     private func connectUsage() {
         // Codex usage comes from its own service, independently of session hooks.
-        Task { await CodexAccountStore.shared.refreshUsage() }
-        if !ClaudeUsageServices.shared.isAnyAccountConnected, IntegrationCoordinator.shared.isProviderAvailable(for: .claude) {
+        Task { await CodexUsageService.shared.refreshFromAPI() }
+        if !ClaudeUsageServices.shared.current.isConnected, IntegrationCoordinator.shared.isProviderAvailable(for: .claude) {
             ClaudeUsageServices.shared.connectAndStartPolling()
         }
     }

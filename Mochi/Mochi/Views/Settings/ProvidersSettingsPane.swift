@@ -53,6 +53,16 @@ struct ProvidersSettingsPane: View {
                 }
             }
 
+            if !T3UsageStore.shared.otherPools.isEmpty {
+                Section {
+                    ForEach(T3UsageStore.shared.otherPools) { t3UsageRow($0) }
+                } header: {
+                    Text("More from T3 Code")
+                } footer: {
+                    Text("Shows their usage limits on Home. Mochi never signs in to these accounts.")
+                }
+            }
+
             T3RemoteSettingsSection()
         }
         .formStyle(.grouped)
@@ -68,6 +78,31 @@ struct ProvidersSettingsPane: View {
     }
 
     // MARK: Rows
+
+    /// Claude, Codex and Gemini have their own rows above, so only the others are listed here.
+    private func t3UsageRow(_ pool: UsagePool) -> some View {
+        HStack(spacing: 10) {
+            UsageLogoView(logo: pool.logo, color: pool.tint)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: pool.name)
+                if let detail = Self.t3UsageDetail(pool) {
+                    Text(verbatim: detail).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            Spacer()
+            Toggle(pool.name, isOn: Binding(
+                get: { !T3UsageStore.shared.hiddenDrivers.contains(pool.driver) },
+                set: { T3UsageStore.shared.setHidden(!$0, driver: pool.driver) }
+            ))
+            .labelsHidden()
+            .toggleStyle(.switch)
+        }
+    }
+
+    private static func t3UsageDetail(_ pool: UsagePool) -> String? {
+        pool.accounts.count > 1 ? String(localized: "\(pool.accounts.count) accounts") : pool.accounts.first?.plan
+    }
 
     private func hookProviderRow(for provider: AgentProvider, status: AgentHookInstallStatus) -> some View {
         providerRow(
